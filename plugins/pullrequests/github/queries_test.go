@@ -134,7 +134,7 @@ func TestPullRequestsReadDraftHeadCommitAndAuthor(t *testing.T) {
 	}
 }
 
-func TestPullRequestsReadTheHeadBranchOfEachPullRequest(t *testing.T) {
+func TestPullRequestsReadTheHeadAndBaseBranchOfEachPullRequest(t *testing.T) {
 	pullRequests, _, _ := loadCannedPullRequests(t)
 
 	first, second := pullRequestNumbered(t, pullRequests, 1), pullRequestNumbered(t, pullRequests, 2)
@@ -142,13 +142,6 @@ func TestPullRequestsReadTheHeadBranchOfEachPullRequest(t *testing.T) {
 	if first.HeadBranch != "feature/first" || second.HeadBranch != "renovate/dependency" {
 		t.Fatalf("head branches = %q and %q", first.HeadBranch, second.HeadBranch)
 	}
-}
-
-func TestPullRequestsReadTheBaseBranchOfEachPullRequest(t *testing.T) {
-	pullRequests, _, _ := loadCannedPullRequests(t)
-
-	first, second := pullRequestNumbered(t, pullRequests, 1), pullRequestNumbered(t, pullRequests, 2)
-
 	if first.BaseBranch != "main" || second.BaseBranch != "develop" {
 		t.Fatalf("base branches = %q and %q", first.BaseBranch, second.BaseBranch)
 	}

@@ -41,8 +41,8 @@ func (pr PullRequest) requestsTeam(reviewTeam string) bool {
 }
 
 // stateMarks summarises the pull request as emoji: review state, whether it waits on the
-// viewer, merge queue and auto-merge, merge conflicts, then CI. The data is the loaded CIState, or nil while
-// it is still loading.
+// viewer, merge queue and auto-merge, merge conflicts, then CI. The data is the loaded
+// CIState, or nil while it is still loading.
 func (row Row) stateMarks(reviewTeam string, data any) string {
 	pr := row.PullRequest
 	var marks []string
