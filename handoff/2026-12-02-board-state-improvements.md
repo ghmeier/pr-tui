@@ -1,6 +1,6 @@
 ---
 title: Base column, conflict mark, ready-on-merge, and header marks
-status: open
+status: closed
 tags: [pullrequests]
 created: 2026-12-02
 updated: 2026-12-02
@@ -23,4 +23,4 @@ Plan: [plan/2026-12-02-board-state-improvements](../plan/2026-12-02-board-state-
 
 ## Next steps
 
-- Review and merge #25, #26, #27. They merge cleanly in any order.
+- None. #25, #26, and #27 are merged and released in v0.6.1.

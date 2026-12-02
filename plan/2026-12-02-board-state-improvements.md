@@ -4,7 +4,7 @@ status: completed
 tags: [plugins, pullrequests]
 created: 2026-12-02
 updated: 2026-12-02
-next_step: Done; the three pull requests (#25, #26, #27) await review and merge.
+next_step: Done; merged and released in v0.6.1.
 ---
 # Base branch, conflict mark, ready-on-merge, and state marks in screen headers
 
