@@ -111,8 +111,8 @@ type Selection struct {
 
 // Cell is the row's cell of the column with the given header, drawn from this selection's copy
 // of the loaded data and followed by the cells of the columns drawn within it, exactly as the
-// table draws them. It is nil for a header the board does not have. It calls Column.Cell, so like
-// Cell it runs on the update loop.
+// table draws them. It is nil for a header the board does not have. It calls Column.Cell, so it runs
+// on the update loop.
 func (selection Selection) Cell(columnHeader string) []ui.Segment {
 	if selection.cell == nil {
 		return nil
