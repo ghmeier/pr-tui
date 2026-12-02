@@ -715,7 +715,7 @@ func (screen *diffScreen) View(width, height int) string {
 	screen.width, screen.height = width, height
 	screen.keepPositionVisible()
 	pr := screen.pullRequest
-	header := ui.BoldStyle.Render(pr.label()) + "  " + pr.Title
+	header := headerLabel(pr, screen.selection) + "  " + pr.Title
 	if screen.refreshing {
 		header += ui.DimStyle.Render("  Refreshing…")
 	}

@@ -1,6 +1,7 @@
 package plugin
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 
@@ -102,6 +103,41 @@ func TestColumnWithinAnotherDeliversItsDataToSelectionData(t *testing.T) {
 
 	if seen != "*" {
 		t.Fatalf("data = %v", seen)
+	}
+}
+
+func TestSelectionCellIsTheColumnsCellFollowedByTheCellsWithinIt(t *testing.T) {
+	rows := groceries()
+	board := boardWithMarks(rows, markColumn("Group", "*", rows[0].Key()))
+	var drawn []ui.Segment
+	board.Actions = []Action{{Key: "x", Run: func(selection Selection) Effect {
+		drawn = selection.Cell("Group")
+		return Effect{}
+	}}}
+	model := modelForBoard(t, board)
+
+	plugintest.Press(t, model, "x")
+
+	tableCell := model.current().cells()[0][1]
+	if ui.PlainText(drawn) != rows[0].(fakeRow).group+" *" || !reflect.DeepEqual(drawn, tableCell) {
+		t.Fatalf("selection cell = %q, table cell = %q", ui.PlainText(drawn), ui.PlainText(tableCell))
+	}
+}
+
+func TestSelectionCellIsNilForAHeaderTheBoardDoesNotHaveAndForAnEmptySelection(t *testing.T) {
+	rows := groceries()
+	var unknown []ui.Segment
+	board := groceryBoard(newRowSource(rows...))
+	board.Actions = []Action{{Key: "x", Run: func(selection Selection) Effect {
+		unknown = selection.Cell("No such column")
+		return Effect{}
+	}}}
+	model := modelForBoard(t, board)
+
+	plugintest.Press(t, model, "x")
+
+	if unknown != nil || (Selection{}).Cell("Group") != nil {
+		t.Fatalf("unknown = %v", unknown)
 	}
 }
 

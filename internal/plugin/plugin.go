@@ -97,6 +97,9 @@ type Selection struct {
 	Value any
 
 	boardIndex int
+	// cell draws the row's cell of the column with the given header from the data this selection
+	// copied.
+	cell func(columnHeader string) []ui.Segment
 	// latest is the selection for the same row built from the board's rows and data as they are
 	// now, which differ from this selection's copy once more has loaded. It is false when the
 	// board no longer has the row.
@@ -104,6 +107,17 @@ type Selection struct {
 	// offerable are the board's actions that take a kind of value. They never change after setup,
 	// so a selection shares them safely with any goroutine.
 	offerable []Action
+}
+
+// Cell is the row's cell of the column with the given header, drawn from this selection's copy
+// of the loaded data and followed by the cells of the columns drawn within it, exactly as the
+// table draws them. It is nil for a header the board does not have. It calls Column.Cell, so it runs
+// on the update loop.
+func (selection Selection) Cell(columnHeader string) []ui.Segment {
+	if selection.cell == nil {
+		return nil
+	}
+	return selection.cell(columnHeader)
 }
 
 // Run has the host carry out an effect for this selection's board, from a screen or a
