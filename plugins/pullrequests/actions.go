@@ -195,21 +195,39 @@ func (board *pullRequestBoard) chooseMerge(selection plugin.Selection) plugin.Ef
 	}}
 }
 
+// mergeNow marks a draft ready first, because GitHub will not merge a draft. If marking it ready
+// fails, nothing is merged.
 func (board *pullRequestBoard) mergeNow(selection plugin.Selection) plugin.Effect {
 	pr := pullRequestOf(selection)
 	return plugin.Effect{
-		Confirm:    "Merge " + pr.label() + " now (squash)? This cannot be undone.",
-		Notice:     "Merging " + pr.label() + "…",
-		Command:    func() error { return board.provider.Merge(pr) },
+		Confirm: pr.mergeNowConfirmation(),
+		Notice:  pr.mergeNowNotice(),
+		Command: func() error {
+			if pr.IsDraft {
+				if err := board.provider.SetDraft(pr, false); err != nil {
+					return err
+				}
+			}
+			return board.provider.Merge(pr)
+		},
 		RefreshRow: selection.Row,
 	}
 }
 
+// setAutoMerge marks a draft ready before enabling auto-merge, because GitHub will not merge a
+// draft. Disabling auto-merge leaves the draft state alone.
 func (board *pullRequestBoard) setAutoMerge(selection plugin.Selection, enabled bool) plugin.Effect {
 	pr := pullRequestOf(selection)
 	return plugin.Effect{
-		Notice:     pr.autoMergeNotice(enabled),
-		Command:    func() error { return board.provider.SetAutoMerge(pr, enabled) },
+		Notice: pr.autoMergeNotice(enabled),
+		Command: func() error {
+			if enabled && pr.IsDraft {
+				if err := board.provider.SetDraft(pr, false); err != nil {
+					return err
+				}
+			}
+			return board.provider.SetAutoMerge(pr, enabled)
+		},
 		RefreshRow: selection.Row,
 	}
 }
@@ -269,8 +287,25 @@ func (pr PullRequest) toggleDraftNotice() string {
 	return "Converting " + pr.label() + " back to draft…"
 }
 
+func (pr PullRequest) mergeNowConfirmation() string {
+	if pr.IsDraft {
+		return "Merge " + pr.label() + " now (squash)? It will be marked ready first. This cannot be undone."
+	}
+	return "Merge " + pr.label() + " now (squash)? This cannot be undone."
+}
+
+func (pr PullRequest) mergeNowNotice() string {
+	if pr.IsDraft {
+		return "Marking " + pr.label() + " ready and merging…"
+	}
+	return "Merging " + pr.label() + "…"
+}
+
 func (pr PullRequest) autoMergeNotice(enabled bool) string {
 	if enabled {
+		if pr.IsDraft {
+			return "Marking " + pr.label() + " ready and enabling auto-merge…"
+		}
 		return "Enabling auto-merge on " + pr.label() + "…"
 	}
 	return "Disabling auto-merge on " + pr.label() + "…"

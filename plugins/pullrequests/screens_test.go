@@ -782,7 +782,7 @@ func TestMergeKeyOnAScreenOffersTheMergeChoices(t *testing.T) {
 			if !strings.Contains(asked, "Merge "+selected.label()) || !strings.Contains(asked, enableAutoMergeOption) {
 				t.Fatalf("view while asking:\n%s", asked)
 			}
-			assertCalls(t, provider, autoMergeCall(selected, true))
+			assertCalls(t, provider, draftCall(selected, false), autoMergeCall(selected, true))
 		})
 	}
 }
