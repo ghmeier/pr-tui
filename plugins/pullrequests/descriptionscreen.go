@@ -411,7 +411,7 @@ func (screen *descriptionScreen) View(width, height int) string {
 	}
 	screen.keepVisible()
 	pr := screen.pullRequest
-	header := ansi.Truncate(ui.BoldStyle.Render(pr.label())+"  "+cmp.Or(screen.title, pr.Title), screen.width, "…")
+	header := ansi.Truncate(headerLabel(pr, screen.selection)+"  "+cmp.Or(screen.title, pr.Title), screen.width, "…")
 	body := []string{ui.DimStyle.Render("Loading description…")}
 	if !screen.loading {
 		body = screen.lines[min(screen.offset, len(screen.lines)):]

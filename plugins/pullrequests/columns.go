@@ -43,6 +43,16 @@ func (pr PullRequest) requestsTeam(reviewTeam string) bool {
 // stateMarks summarises the pull request as emoji: review state, whether it waits on the
 // viewer, merge queue and auto-merge, then CI. The data is the loaded CIState, or nil while
 // it is still loading.
+// headerLabel is a pull request's label for the top of a screen, followed by the same marks the
+// State column shows, which follow the board as it reloads.
+func headerLabel(pr PullRequest, selection plugin.Selection) string {
+	label := ui.BoldStyle.Render(pr.label())
+	if marks := selection.Latest().Cell(StateColumn); len(marks) > 0 {
+		label += "  " + ui.StyledText(marks)
+	}
+	return label
+}
+
 func (row Row) stateMarks(reviewTeam string, data any) string {
 	pr := row.PullRequest
 	var marks []string

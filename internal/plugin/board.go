@@ -104,8 +104,18 @@ func (board *boardState) selectionOf(row Row) Selection {
 		}
 	}
 	return Selection{
-		Row:        row,
-		Data:       func(header string) any { return loaded[header] },
+		Row:  row,
+		Data: func(header string) any { return loaded[header] },
+		cell: func(header string) []ui.Segment {
+			for columnIndex, column := range board.spec.Columns {
+				if column.Header == header {
+					return joinedCell(board.spec.Columns, columnIndex, row, func(joinedIndex int) any {
+						return loaded[board.spec.Columns[joinedIndex].Header]
+					})
+				}
+			}
+			return nil
+		},
 		boardIndex: board.index,
 		latest: func() (Selection, bool) {
 			current, found := board.rowWithKey(row.Key())
@@ -171,13 +181,25 @@ func (board *boardState) drawnColumns() []Column {
 	return slices.DeleteFunc(slices.Clone(board.spec.Columns), func(column Column) bool { return column.Within != "" })
 }
 
-func (board *boardState) cell(columnIndex int, row Row) []ui.Segment {
-	return board.spec.Columns[columnIndex].Cell(row, board.data[columnIndex][row.Key()])
+// joinedCell draws the column's cell for the row, then the cells of the columns drawn within it
+// in the order they were added, each after a space when both sides have content. The table and
+// a selection both draw through it, so a screen shows exactly what the table does.
+func joinedCell(columns []Column, columnIndex int, row Row, valueOf func(columnIndex int) any) []ui.Segment {
+	cell := columns[columnIndex].Cell(row, valueOf(columnIndex))
+	for joinedIndex, joined := range columns {
+		if joined.Within != columns[columnIndex].Header {
+			continue
+		}
+		extra := joined.Cell(row, valueOf(joinedIndex))
+		if len(cell) > 0 && len(extra) > 0 {
+			cell = append(cell[:len(cell):len(cell)], ui.Segment{Text: " "})
+		}
+		cell = append(cell[:len(cell):len(cell)], extra...)
+	}
+	return cell
 }
 
-// cells draws the visible rows, one cell for each of the drawn columns. The columns drawn within
-// a column add their cells after its own, in the order they were added, each after a space when
-// both sides have content.
+// cells draws the visible rows, one cell for each of the drawn columns.
 func (board *boardState) cells() [][][]ui.Segment {
 	cells := make([][][]ui.Segment, len(board.visible))
 	for rowIndex, row := range board.visible {
@@ -185,18 +207,9 @@ func (board *boardState) cells() [][][]ui.Segment {
 			if column.Within != "" {
 				continue
 			}
-			cell := board.cell(columnIndex, row)
-			for joinedIndex, joined := range board.spec.Columns {
-				if joined.Within != column.Header {
-					continue
-				}
-				extra := board.cell(joinedIndex, row)
-				if len(cell) > 0 && len(extra) > 0 {
-					cell = append(cell[:len(cell):len(cell)], ui.Segment{Text: " "})
-				}
-				cell = append(cell[:len(cell):len(cell)], extra...)
-			}
-			cells[rowIndex] = append(cells[rowIndex], cell)
+			cells[rowIndex] = append(cells[rowIndex], joinedCell(board.spec.Columns, columnIndex, row, func(joinedIndex int) any {
+				return board.data[joinedIndex][row.Key()]
+			}))
 		}
 	}
 	return cells

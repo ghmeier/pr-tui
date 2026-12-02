@@ -40,6 +40,20 @@ func TestDiffHeaderNamesThePullRequestAndShowsItsLoadedLineCount(t *testing.T) {
 	}
 }
 
+func TestDiffHeaderShowsTheStateMarksOfTheBoardOnceTheyHaveLoaded(t *testing.T) {
+	provider := newFakeProvider()
+	selected := provider.pullRequest(1)
+	marks := rowFor(selected).stateMarks(testReviewTeam, provider.ciStates[selected.URL])
+
+	model := loadedBoardWith(t, provider)
+	press(t, model, "enter")
+
+	header := strings.Split(view(model), "\n")[0]
+	if !strings.Contains(header, selected.label()+"  "+marks+"  "+selected.Title) {
+		t.Fatalf("header %q should show %q between the label and the title", header, marks)
+	}
+}
+
 func TestDiffHeaderShowsAPlaceholderForALineCountThatIsNotLoaded(t *testing.T) {
 	provider := newFakeProvider()
 	provider.fail("LineCounts", errorForTests)
