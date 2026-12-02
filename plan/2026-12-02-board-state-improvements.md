@@ -1,10 +1,10 @@
 ---
 title: Base branch, conflict mark, ready-on-merge, and state marks in screen headers
-status: active
+status: completed
 tags: [plugins, pullrequests]
 created: 2026-12-02
 updated: 2026-12-02
-next_step: Get approval, then dispatch the three branches in parallel.
+next_step: Done; the three pull requests (#25, #26, #27) await review and merge.
 ---
 # Base branch, conflict mark, ready-on-merge, and state marks in screen headers
 
@@ -41,9 +41,9 @@ No configuration changes.
 
 ## Steps
 
-1. **`base-branch-and-conflicts`** from main: provider fields, query fields, Base column, 💥 mark. Tests: provider parses `baseRefName` and `mergeable` from a canned response (CONFLICTING and MERGEABLE); board shows the base branch; State shows 💥 for a conflicting pull request and not otherwise.
-2. **`merge-marks-draft-ready`** from main: actions only. Tests drive the board with the fake provider: merging a draft calls SetDraft(false) then Merge; enabling auto-merge on a draft does the same with SetAutoMerge; a failed SetDraft skips the merge; a ready pull request is merged without SetDraft.
-3. **`state-marks-in-screen-headers`** from main: `Selection.Cell` in `internal/plugin`, used by both screens. Tests: host test with a fake board where a within-column adds to a column, asserting `Selection.Cell` matches what the table draws; screen tests that the diff and description headers show the loaded CI mark.
+1. **Done, #27.** **`base-branch-and-conflicts`** from main: provider fields, query fields, Base column, 💥 mark. Tests: provider parses `baseRefName` and `mergeable` from a canned response (CONFLICTING and MERGEABLE); board shows the base branch; State shows 💥 for a conflicting pull request and not otherwise.
+2. **Done, #25.** **`merge-marks-draft-ready`** from main: actions only. Tests drive the board with the fake provider: merging a draft calls SetDraft(false) then Merge; enabling auto-merge on a draft does the same with SetAutoMerge; a failed SetDraft skips the merge; a ready pull request is merged without SetDraft.
+3. **Done, #26.** **`state-marks-in-screen-headers`** from main: `Selection.Cell` in `internal/plugin`, used by both screens. Tests: host test with a fake board where a within-column adds to a column, asserting `Selection.Cell` matches what the table draws; screen tests that the diff and description headers show the loaded CI mark.
 
 The three touch different files (step 1: types, github queries, columns; step 2: actions; step 3: internal/plugin and the two screens), so they run in parallel. Shared test fixtures in `support_test.go` are the only likely overlap.
 
@@ -57,3 +57,6 @@ The three touch different files (step 1: types, github queries, columns; step 2:
 
 - 2026-12-02: The user asked for a "head" column; they meant the base branch. Header "Base".
 - 2026-12-02: Conflict mark is 💥 (user's choice).
+- 2026-12-02: Asking for `mergeable` showed no measurable slowdown in a read-only run, so it stays in the main query.
+- 2026-12-02: Marking a draft ready first is now one helper, `afterMarkingReady` in actions.go, shared by merge now, auto-merge, and review requests.
+- 2026-12-02: The three branches merge together cleanly; the combined tree passes all tests.
