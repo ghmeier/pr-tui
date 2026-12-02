@@ -195,21 +195,27 @@ func (board *pullRequestBoard) chooseMerge(selection plugin.Selection) plugin.Ef
 	}}
 }
 
+// afterMarkingReady returns a command that first marks a draft ready, when needed is true, and
+// then runs command. If marking it ready fails, command does not run.
+func (board *pullRequestBoard) afterMarkingReady(pr PullRequest, needed bool, command func() error) func() error {
+	return func() error {
+		if needed && pr.IsDraft {
+			if err := board.provider.SetDraft(pr, false); err != nil {
+				return err
+			}
+		}
+		return command()
+	}
+}
+
 // mergeNow marks a draft ready first, because GitHub will not merge a draft. If marking it ready
 // fails, nothing is merged.
 func (board *pullRequestBoard) mergeNow(selection plugin.Selection) plugin.Effect {
 	pr := pullRequestOf(selection)
 	return plugin.Effect{
-		Confirm: pr.mergeNowConfirmation(),
-		Notice:  pr.mergeNowNotice(),
-		Command: func() error {
-			if pr.IsDraft {
-				if err := board.provider.SetDraft(pr, false); err != nil {
-					return err
-				}
-			}
-			return board.provider.Merge(pr)
-		},
+		Confirm:    pr.mergeNowConfirmation(),
+		Notice:     pr.mergeNowNotice(),
+		Command:    board.afterMarkingReady(pr, true, func() error { return board.provider.Merge(pr) }),
 		RefreshRow: selection.Row,
 	}
 }
@@ -219,15 +225,8 @@ func (board *pullRequestBoard) mergeNow(selection plugin.Selection) plugin.Effec
 func (board *pullRequestBoard) setAutoMerge(selection plugin.Selection, enabled bool) plugin.Effect {
 	pr := pullRequestOf(selection)
 	return plugin.Effect{
-		Notice: pr.autoMergeNotice(enabled),
-		Command: func() error {
-			if enabled && pr.IsDraft {
-				if err := board.provider.SetDraft(pr, false); err != nil {
-					return err
-				}
-			}
-			return board.provider.SetAutoMerge(pr, enabled)
-		},
+		Notice:     pr.autoMergeNotice(enabled),
+		Command:    board.afterMarkingReady(pr, enabled, func() error { return board.provider.SetAutoMerge(pr, enabled) }),
 		RefreshRow: selection.Row,
 	}
 }
@@ -253,15 +252,8 @@ func (board *pullRequestBoard) chooseReviewer(selection plugin.Selection) plugin
 func (board *pullRequestBoard) requestReview(selection plugin.Selection, reviewer Reviewer) plugin.Effect {
 	pr := pullRequestOf(selection)
 	return plugin.Effect{
-		Notice: pr.requestReviewNotice(reviewer.Login),
-		Command: func() error {
-			if pr.IsDraft {
-				if err := board.provider.SetDraft(pr, false); err != nil {
-					return err
-				}
-			}
-			return board.provider.RequestReview(pr, reviewer)
-		},
+		Notice:     pr.requestReviewNotice(reviewer.Login),
+		Command:    board.afterMarkingReady(pr, true, func() error { return board.provider.RequestReview(pr, reviewer) }),
 		RefreshRow: selection.Row,
 	}
 }
