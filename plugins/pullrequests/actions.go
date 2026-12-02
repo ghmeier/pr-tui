@@ -208,7 +208,7 @@ func (board *pullRequestBoard) afterMarkingReady(pr PullRequest, needed bool, co
 	}
 }
 
-// mergeNow marks a draft ready first, because GitHub will not merge a draft. If marking it ready
+// mergeNow marks a draft ready first, because a draft cannot be merged. If marking it ready
 // fails, nothing is merged.
 func (board *pullRequestBoard) mergeNow(selection plugin.Selection) plugin.Effect {
 	pr := pullRequestOf(selection)
