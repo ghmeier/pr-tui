@@ -139,7 +139,7 @@ func newFakeProvider() *fakeProvider {
 	pullRequests := []PullRequest{
 		{
 			Repository: storefrontRepository, Number: 1, Title: "Draft from a person", URL: "https://example.test/storefront/1",
-			Author: "person", IsDraft: true, HeadCommit: "first-commit", HeadBranch: "draft-from-a-person", UpdatedAt: updated(12),
+			Author: "person", IsDraft: true, HeadCommit: "first-commit", HeadBranch: "draft-from-a-person", BaseBranch: "main", UpdatedAt: updated(12),
 		},
 		{
 			Repository: storefrontRepository, Number: 2, Title: "Dependency update", URL: "https://example.test/storefront/2",
@@ -147,7 +147,7 @@ func newFakeProvider() *fakeProvider {
 		},
 		{
 			Repository: billingRepository, Number: 3, Title: "Ready with reviewers", URL: "https://example.test/billing/3",
-			Author: "person", AutoMerge: true, HeadBranch: "ready-with-reviewers", UpdatedAt: updated(10),
+			Author: "person", AutoMerge: true, HeadBranch: "ready-with-reviewers", BaseBranch: "release/2026-11", UpdatedAt: updated(10),
 			RequestedUsers: []string{testViewer, "someone-else"}, RequestedTeams: []string{testReviewTeam},
 		},
 	}

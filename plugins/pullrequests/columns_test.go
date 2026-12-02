@@ -50,6 +50,7 @@ func TestStateMarksCoverEachState(t *testing.T) {
 		"✋ ⏩ 🟢":  {PullRequest{Author: "person", RequestedUsers: []string{testViewer}, AutoMerge: true}, passing},
 		"🟢":      {PullRequest{Author: "person", RequestedUsers: []string{"someone-else"}}, passing},
 		"🔴":      {PullRequest{}, failing},
+		"⏩ 💥 🔴":  {PullRequest{AutoMerge: true, HasConflicts: true}, failing},
 	}
 
 	for expected, given := range cases {
@@ -125,7 +126,7 @@ func TestBoardHasTheColumnsOfAPullRequestInOrder(t *testing.T) {
 	header := lineWith(t, model, "Review requested")
 
 	last := -1
-	for _, name := range []string{"Repo", "#", "Title", "Branch", "Author", "Lines", "State", "Review requested", "Updated"} {
+	for _, name := range []string{"Repo", "#", "Title", "Branch", "Base", "Author", "Lines", "State", "Review requested", "Updated"} {
 		position := strings.Index(header, name)
 		if position <= last {
 			t.Fatalf("header %q has %q out of order", header, name)
@@ -137,8 +138,10 @@ func TestBoardHasTheColumnsOfAPullRequestInOrder(t *testing.T) {
 func TestBoardShowsTheRepositoryNumberAndAuthorOfEachPullRequest(t *testing.T) {
 	provider := newFakeProvider()
 	pr := provider.pullRequest(3)
+	model := loadedBoardWith(t, provider)
+	plugintest.Resize(t, model, 200, 30)
 
-	line := lineWith(t, loadedBoardWith(t, provider), pr.Title)
+	line := lineWith(t, model, pr.Title)
 
 	for _, expected := range []string{pr.Repository.Name, fmt.Sprint(pr.Number), pr.Author, "you, engineering, someone-else"} {
 		if !strings.Contains(line, expected) {
@@ -167,6 +170,17 @@ func TestBoardShowsTheHeadBranchOfEachPullRequest(t *testing.T) {
 
 	if !strings.Contains(line, pr.HeadBranch) {
 		t.Fatalf("line %q should contain the branch %q", line, pr.HeadBranch)
+	}
+}
+
+func TestBoardShowsTheBaseBranchOfEachPullRequest(t *testing.T) {
+	provider := newFakeProvider()
+	pr := provider.pullRequest(3)
+
+	line := lineWith(t, loadedBoardWith(t, provider), pr.Title)
+
+	if !strings.Contains(line, pr.BaseBranch) {
+		t.Fatalf("line %q should contain the base branch %q", line, pr.BaseBranch)
 	}
 }
 

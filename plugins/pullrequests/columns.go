@@ -51,8 +51,8 @@ func headerLabel(pr PullRequest, selection plugin.Selection) string {
 }
 
 // stateMarks summarises the pull request as emoji: review state, whether it waits on the
-// viewer, merge queue and auto-merge, then CI. The data is the loaded CIState, or nil while
-// it is still loading.
+// viewer, merge queue and auto-merge, merge conflicts, then CI. The data is the loaded
+// CIState, or nil while it is still loading.
 func (row Row) stateMarks(reviewTeam string, data any) string {
 	pr := row.PullRequest
 	var marks []string
@@ -72,6 +72,9 @@ func (row Row) stateMarks(reviewTeam string, data any) string {
 	}
 	if pr.AutoMerge {
 		marks = append(marks, "⏩")
+	}
+	if pr.HasConflicts {
+		marks = append(marks, "💥")
 	}
 	state, loaded := data.(CIState)
 	switch {
@@ -152,6 +155,9 @@ func (board *pullRequestBoard) columns() []plugin.Column {
 		}},
 		{Header: "Branch", MaxWidth: 30, Cell: func(row plugin.Row, _ any) []ui.Segment {
 			return ui.PlainSegments(row.(Row).PullRequest.HeadBranch)
+		}},
+		{Header: "Base", MaxWidth: 20, Cell: func(row plugin.Row, _ any) []ui.Segment {
+			return ui.PlainSegments(row.(Row).PullRequest.BaseBranch)
 		}},
 		{Header: "Author", MaxWidth: 20, Cell: func(row plugin.Row, _ any) []ui.Segment {
 			pr := row.(Row).PullRequest
