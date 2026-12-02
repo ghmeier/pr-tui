@@ -202,14 +202,14 @@ func TestMergeKeyOffersDisablingAutoMergeWhenAutoMergeIsOn(t *testing.T) {
 	}
 }
 
-func TestChoosingToEnableAutoMergeEnablesItWithoutAsking(t *testing.T) {
+func TestChoosingToEnableAutoMergeOnADraftMarksItReadyThenEnablesItWithoutAsking(t *testing.T) {
 	provider := newFakeProvider()
 	model := loadedBoardWith(t, provider)
-	selected := provider.pullRequest(1)
+	draft := provider.pullRequest(1)
 
 	press(t, model, "m", "2")
 
-	assertCalls(t, provider, autoMergeCall(selected, true))
+	assertCalls(t, provider, draftCall(draft, false), autoMergeCall(draft, true))
 }
 
 func TestChoosingToDisableAutoMergeDisablesItWithoutAsking(t *testing.T) {
@@ -225,9 +225,9 @@ func TestChoosingToDisableAutoMergeDisablesItWithoutAsking(t *testing.T) {
 func TestChoosingToMergeNowAsksBeforeMerging(t *testing.T) {
 	provider := newFakeProvider()
 	model := loadedBoardWith(t, provider)
-	selected := provider.pullRequest(1)
+	selected := provider.pullRequest(3)
 
-	press(t, model, "m", "1")
+	press(t, model, "down", "m", "1")
 	asked := view(model)
 	callsWhileAsking := provider.recorded()
 	press(t, model, "y")
@@ -236,6 +236,34 @@ func TestChoosingToMergeNowAsksBeforeMerging(t *testing.T) {
 		t.Fatalf("view while asking:\n%s\ncalls = %v", asked, callsWhileAsking)
 	}
 	assertCalls(t, provider, mergeCall(selected))
+}
+
+func TestChoosingToMergeNowOnADraftSaysItIsMarkedReadyThenMarksItReadyAndMerges(t *testing.T) {
+	provider := newFakeProvider()
+	model := loadedBoardWith(t, provider)
+	draft := provider.pullRequest(1)
+
+	press(t, model, "m", "1")
+	asked := view(model)
+	press(t, model, "y")
+
+	if !strings.Contains(asked, "now (squash)? It will be marked ready first.") {
+		t.Fatalf("view while asking:\n%s", asked)
+	}
+	assertCalls(t, provider, draftCall(draft, false), mergeCall(draft))
+}
+
+func TestMergingADraftNowDoesNotMergeWhenMarkingItReadyFails(t *testing.T) {
+	provider := newFakeProvider()
+	provider.fail("SetDraft", errorForTests)
+	model := loadedBoardWith(t, provider)
+
+	press(t, model, "m", "1", "y")
+
+	assertCalls(t, provider, draftCall(provider.pullRequest(1), false))
+	if !strings.Contains(view(model), "Failed: "+errorForTests.Error()) {
+		t.Fatalf("view:\n%s", view(model))
+	}
 }
 
 func TestDecliningTheMergeConfirmationMergesNothing(t *testing.T) {

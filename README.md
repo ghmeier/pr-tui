@@ -117,7 +117,7 @@ Board keys:
 | `v` | Check out the branch with `wt switch` and open it, with its changed files, in the configured editor |
 | `d` | Mark a draft ready for review, or convert a ready pull request back to draft; the help line shows which |
 | `t` | Request review: opens a list of the review team and its members, which you narrow by typing and pick with enter. The team is left out once it is requested, and so are the author and anyone already requested. A draft is marked ready for review first. Hidden when nobody is left to ask |
-| `m` | Merge now (squash, after a confirmation), or enable or disable auto-merge (squash) |
+| `m` | Merge now (squash, after a confirmation), or enable or disable auto-merge (squash). A draft is marked ready for review first |
 | `a` | Review: approve, request changes, or comment, written in your editor. It submits the pending comments you have collected in the diff view, after a confirmation, and the help line shows how many are pending. On your own pull request only a comment review is offered |
 | `f` | Filter by repository and by people or bots: `j`/`k` move, `space` toggles, `1` to `9` toggle the first nine options, `b` switches people and bots |
 | `tab` / `shift+tab` | Switch tabs, when plugins add more than one |
@@ -145,7 +145,7 @@ Diff view keys:
 | `c` | Write a comment in your editor on the line under the cursor, then choose where it goes: post it now, add it to the pending review, or, when the agent sessions plugin finds a session working on the pull request, send it to that session. Esc keeps the text for the next `c` on that line. Each file starts with a dim "whole file" row; `c` on it comments on the file as a whole, which is posted at once (or sent to a session) because a review cannot carry it, and comments already on the file show under that row. On a posted thread it replies, with the same choice minus the review (a reply is posted at once when nothing else is offered), and on a pending comment it edits it (saving nothing removes it) |
 | `d` | Mark a draft ready for review, or convert a ready pull request back to draft; the help line shows which |
 | `t` | Request review from the team or one of its members, as on the board; hidden when nobody is left to ask |
-| `m` | Merge now (squash, after a confirmation), or enable or disable auto-merge (squash) |
+| `m` | Merge now (squash, after a confirmation), or enable or disable auto-merge (squash). A draft is marked ready for review first |
 | `a` | Review: approve, request changes, or comment, written in your editor. It submits the pending comments you have collected in the diff view, after a confirmation, and the help line shows how many are pending. On your own pull request only a comment review is offered |
 | `esc` / `q` | Back; asks first when comments are still pending, which stay pending if you go back |
 
@@ -170,7 +170,7 @@ Description view keys:
 | `e` | Edit the title and the description in your editor: the title on the first line, a blank line, then the description. Saving changes either or both; an empty title is refused. Comments are not part of what you edit |
 | `d` | Mark a draft ready for review, or convert a ready pull request back to draft; the help line shows which |
 | `t` | Request review from the team or one of its members, as on the board; hidden when nobody is left to ask |
-| `m` | Merge now (squash, after a confirmation), or enable or disable auto-merge (squash) |
+| `m` | Merge now (squash, after a confirmation), or enable or disable auto-merge (squash). A draft is marked ready for review first |
 | `a` | Review: approve, request changes, or comment, written in your editor. It submits the pending comments you have collected in the diff view, after a confirmation, and the help line shows how many are pending. On your own pull request only a comment review is offered |
 | `esc` | Back |
 
