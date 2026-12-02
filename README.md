@@ -103,9 +103,10 @@ The State column uses these marks:
 | ✋ | Someone else's pull request with a review requested from you or the team |
 | ♻️ | In the merge queue |
 | ⏩ | Auto-merge enabled |
+| 💥 | Merge conflicts with the base branch |
 | 🟢 / 🔴 / 🟡 | CI passing / failing / running |
 
-The board's Branch column shows each pull request's head branch.
+The board's Branch column shows each pull request's head branch, and the Base column the branch it merges into.
 
 Board keys:
 

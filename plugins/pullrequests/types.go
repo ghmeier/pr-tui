@@ -61,7 +61,11 @@ type PullRequest struct {
 	HeadCommit string
 	// HeadBranch is the name of the branch the pull request comes from, which other plugins
 	// can match their own rows against.
-	HeadBranch     string
+	HeadBranch string
+	// BaseBranch is the branch the pull request merges into.
+	BaseBranch string
+	// HasConflicts is true when the pull request cannot merge cleanly into its base branch.
+	HasConflicts   bool
 	AutoMerge      bool
 	InMergeQueue   bool
 	ReviewDecision ReviewDecision

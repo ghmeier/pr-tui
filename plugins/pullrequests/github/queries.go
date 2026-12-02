@@ -27,6 +27,8 @@ fragment pullRequestNodeFields on PullRequest {
   isDraft
   headRefOid
   headRefName
+  baseRefName
+  mergeable
   autoMergeRequest { enabledAt }
   isInMergeQueue
   updatedAt
@@ -77,6 +79,8 @@ type pullRequestNode struct {
 	IsDraft          bool
 	HeadRefOid       string
 	HeadRefName      string
+	BaseRefName      string
+	Mergeable        string
 	AutoMergeRequest *struct{ EnabledAt string }
 	IsInMergeQueue   bool
 	UpdatedAt        time.Time
@@ -120,14 +124,17 @@ func ciStateFrom(text string) pullrequests.CIState {
 
 func (node pullRequestNode) pullRequest(source pullrequests.Repository) pullrequests.PullRequest {
 	result := pullrequests.PullRequest{
-		Repository:     source,
-		Number:         node.Number,
-		Title:          node.Title,
-		URL:            node.URL,
-		Author:         "ghost",
-		IsDraft:        node.IsDraft,
-		HeadCommit:     node.HeadRefOid,
-		HeadBranch:     node.HeadRefName,
+		Repository: source,
+		Number:     node.Number,
+		Title:      node.Title,
+		URL:        node.URL,
+		Author:     "ghost",
+		IsDraft:    node.IsDraft,
+		HeadCommit: node.HeadRefOid,
+		HeadBranch: node.HeadRefName,
+		BaseBranch: node.BaseRefName,
+		// GitHub reports UNKNOWN while it is still working the answer out, which is not a conflict.
+		HasConflicts:   node.Mergeable == "CONFLICTING",
 		AutoMerge:      node.AutoMergeRequest != nil,
 		InMergeQueue:   node.IsInMergeQueue,
 		ReviewDecision: reviewDecisionFrom(node.ReviewDecision),
