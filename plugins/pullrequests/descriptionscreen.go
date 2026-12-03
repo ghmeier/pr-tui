@@ -85,6 +85,7 @@ type descriptionScreen struct {
 	renderedWidth int
 	loading       bool
 	viewport      ui.Viewport
+	mouse         ui.LineMouse
 	// selected is the index of the conversation entry that a comment would reply to, or -1 for
 	// none. headerLines holds the index in lines of each entry's header, so that selecting an entry
 	// can mark it and scroll to it without laying the whole conversation out again.
@@ -130,6 +131,7 @@ func (screen *descriptionScreen) showConversation(entries []ConversationEntry, e
 func (screen *descriptionScreen) layOut() {
 	conversationLines, headers := screen.renderConversation()
 	screen.lines = append(slices.Clone(screen.descriptionLines), conversationLines...)
+	screen.mouse.Selection.Clear()
 	screen.headerLines = nil
 	for _, header := range headers {
 		screen.headerLines = append(screen.headerLines, len(screen.descriptionLines)+header)
@@ -342,14 +344,27 @@ func (screen *descriptionScreen) update(message tea.Msg) (plugin.Screen, tea.Cmd
 	case plugin.CommandFinished:
 		return screen, screen.finishOffer(message.Err)
 	case tea.MouseMsg:
-		screen.viewport.Offset += ui.WheelScroll(message)
+		return screen, screen.handleMouse(message)
 	case tea.KeyMsg:
 		return screen.handleKey(message.String())
 	}
 	return screen, nil
 }
 
+// handleMouse scrolls with the wheel, and selects and copies lines with the left button.
+func (screen *descriptionScreen) handleMouse(event tea.MouseMsg) tea.Cmd {
+	lines := screen.lines
+	if screen.loading {
+		lines = nil
+	}
+	if text, copied := screen.mouse.HandleScrolled(event, &screen.viewport, screen.rows(), lines); copied {
+		return screen.selection.Run(plugin.Effect{Copy: text})
+	}
+	return nil
+}
+
 func (screen *descriptionScreen) handleKey(key string) (plugin.Screen, tea.Cmd) {
+	screen.mouse.Selection.Clear()
 	if screen.viewport.Scroll(key, len(screen.lines), screen.rows()) {
 		return screen, nil
 	}
@@ -394,6 +409,7 @@ func (screen *descriptionScreen) View(width, height int) string {
 	body := []string{ui.DimStyle.Render("Loading description…")}
 	if !screen.loading {
 		body = screen.viewport.Visible(screen.lines, screen.rows())
+		body = screen.mouse.Selection.Highlighted(body, screen.viewport.Offset, width)
 	}
 	return strings.Join(append([]string{header}, body...), "\n")
 }

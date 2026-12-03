@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/ghmeier/pr-tui/internal/plugin"
+	"github.com/ghmeier/pr-tui/internal/ui"
 )
 
 const wholeFileRemark = "Split this file up."
@@ -46,7 +47,7 @@ func TestFileRowIsDrawnDimAboveTheFileHeader(t *testing.T) {
 
 func TestFileRowCannotBeCopiedWithTheMouseAsCode(t *testing.T) {
 	screen := wrappingScreen(wrapDiff(), false, 50, 30)
-	screen.drag = &dragSelection{anchor: 0, end: 0}
+	screen.drag = &dragSelection{LineSelection: ui.LineSelection{Anchor: 0, End: 0, Shown: true}}
 
 	code := screen.selectedCode()
 

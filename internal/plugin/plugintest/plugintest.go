@@ -6,8 +6,12 @@ package plugintest
 import (
 	"sync"
 	"testing"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/ghmeier/pr-tui/internal/shell"
+	"github.com/ghmeier/pr-tui/internal/ui"
 )
 
 func KeyMessage(key string) tea.KeyMsg {
@@ -116,6 +120,45 @@ func Send(t *testing.T, model tea.Model, message tea.Msg) {
 func Mouse(t *testing.T, model tea.Model, button tea.MouseButton, action tea.MouseAction) {
 	t.Helper()
 	Send(t, model, tea.MouseMsg{Button: button, Action: action})
+}
+
+// Click presses and releases the left button at the position.
+func Click(t *testing.T, model tea.Model, x, y int) {
+	t.Helper()
+	Send(t, model, tea.MouseMsg{X: x, Y: y, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	Send(t, model, tea.MouseMsg{X: x, Y: y, Button: tea.MouseButtonLeft, Action: tea.MouseActionRelease})
+}
+
+// Drag presses the left button at the first position, moves to the second with it held, and
+// releases it there.
+func Drag(t *testing.T, model tea.Model, fromX, fromY, toX, toY int) {
+	t.Helper()
+	Send(t, model, tea.MouseMsg{X: fromX, Y: fromY, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	Send(t, model, tea.MouseMsg{X: toX, Y: toY, Button: tea.MouseButtonLeft, Action: tea.MouseActionMotion})
+	Send(t, model, tea.MouseMsg{X: toX, Y: toY, Button: tea.MouseButtonLeft, Action: tea.MouseActionRelease})
+}
+
+// ReplaceClipboard records what the host copies, until the test ends.
+func ReplaceClipboard(t *testing.T) *[]string {
+	t.Helper()
+	var copied []string
+	original := shell.WriteClipboard
+	shell.WriteClipboard = func(text string) error {
+		copied = append(copied, text)
+		return nil
+	}
+	t.Cleanup(func() { shell.WriteClipboard = original })
+	return &copied
+}
+
+// FreezeClock stops the clock that recognises double clicks, so that clicks made one after the
+// other in a test are always within the double click interval, until the test ends.
+func FreezeClock(t *testing.T) {
+	t.Helper()
+	frozen := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	original := ui.Now
+	ui.Now = func() time.Time { return frozen }
+	t.Cleanup(func() { ui.Now = original })
 }
 
 // Press presses the keys in order, settling the commands after each.

@@ -1,27 +1,17 @@
 package plugin
 
 import (
-	"time"
-
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/ghmeier/pr-tui/internal/ui"
 )
 
-// doubleClickInterval is the longest time between two clicks on a cell that still counts as a
-// double click.
-const doubleClickInterval = 500 * time.Millisecond
-
-// now is the clock that recognises double clicks. Tests replace it.
-var now = time.Now
-
-// cellClick remembers a left click on a cell. A row is identified by its key, because the
+// cellClick is the spot of a left click on a cell. A row is identified by its key, because the
 // rows may be reordered or reloaded between the two clicks of a double click.
 type cellClick struct {
 	board  int
 	rowKey string
 	column int
-	at     time.Time
 }
 
 // handleMouse applies a mouse event to the pane it happened in. While a filter menu, question,
@@ -78,15 +68,9 @@ func (m *Model) handleClick(x, y int) tea.Cmd {
 	board.cursor = rowIndex
 
 	row := board.visible[rowIndex]
-	click := cellClick{board: clicked.board, rowKey: row.Key(), column: column, at: now()}
-	previous := m.lastClick
-	m.lastClick = click
-	isDoubleClick := previous.board == click.board && previous.rowKey == click.rowKey && previous.column == click.column &&
-		click.at.Sub(previous.at) <= doubleClickInterval
-	if !isDoubleClick {
+	if !m.clicks.Press(cellClick{board: clicked.board, rowKey: row.Key(), column: column}) {
 		return nil
 	}
-	m.lastClick = cellClick{}
 	text := ui.PlainText(cells[rowIndex][column])
 	if text == "" {
 		return nil

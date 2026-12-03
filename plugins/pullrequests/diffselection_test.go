@@ -3,6 +3,7 @@ package pullrequests
 import (
 	"strings"
 	"testing"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -28,6 +29,15 @@ func replaceClipboard(t *testing.T) *[]string {
 	}
 	t.Cleanup(func() { shell.WriteClipboard = original })
 	return &copied
+}
+
+// freezeClock stops the clock that recognises double clicks, until the test ends.
+func freezeClock(t *testing.T) {
+	t.Helper()
+	frozen := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	original := ui.Now
+	ui.Now = func() time.Time { return frozen }
+	t.Cleanup(func() { ui.Now = original })
 }
 
 // showColors makes styled text carry its escape sequences, which tests drawn without a terminal
@@ -188,6 +198,22 @@ func TestDraggingOverCommentsAndTheHunkHeaderCopiesOnlyCode(t *testing.T) {
 	}
 	if !strings.Contains(view(model), "Why this change?") {
 		t.Fatalf("the fixture's comment is not in the range:\n%s", view(model))
+	}
+}
+
+func TestDoubleClickingAnAddedLineCopiesItsCodeWithoutTheMarker(t *testing.T) {
+	copied := replaceClipboard(t)
+	freezeClock(t)
+	model := loadedBoard(t)
+	press(t, model, "enter")
+	added := codeOfKind(addedLine)
+	x, y := positionOf(t, model, "+"+added[0])
+
+	clickAt(t, model, x, y)
+	clickAt(t, model, x, y)
+
+	if len(*copied) != 1 || (*copied)[0] != added[0] {
+		t.Fatalf("copied = %q, expected %q", *copied, added[0])
 	}
 }
 

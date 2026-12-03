@@ -120,6 +120,8 @@ type diffScreen struct {
 	// drag is the rows selected with the mouse, or nil. It is dropped when the rows are laid out
 	// again and on the next key, because it names rows.
 	drag *dragSelection
+	// clicks recognises a double click on a line.
+	clicks ui.Clicks
 	// seenSubmissions is how many reviews of this pull request had been submitted when the
 	// comments were last loaded.
 	seenSubmissions int

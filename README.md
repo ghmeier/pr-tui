@@ -126,13 +126,17 @@ Board keys:
 | `r` | Refresh (also on the configured interval, every 3 minutes by default) |
 | `q` | Quit |
 
-Double-click any cell to copy its full text, including text the table cuts short. Clicking a
-row selects it, and the mouse wheel moves the cursor. Because the app uses the mouse,
-the terminal's own text selection needs its bypass modifier (shift in kitty and most
-terminals, option in macOS Terminal and iTerm2), and it spans the whole screen. In the diff
-view, dragging selects lines instead.
-Columns whose values vary in length, such as branches, reviewers, and tags, are cut short;
-double-click a cell to copy its full text.
+Clicking a row selects it, and the mouse wheel moves the cursor. Columns whose values vary in
+length, such as branches, reviewers, and tags, are cut short; double-click a cell to copy its
+full text.
+
+Copying works the same way everywhere. Drag the mouse over lines of a screen (the diff,
+description, document, and run screens) to highlight them and copy them when you let go; the
+highlight stays until the next key or click. Double-click a line of a screen, or a cell of a
+board, to copy just that. A click without a drag copies nothing, and board rows cannot be
+dragged over. While the app has the mouse, the terminal's own selection is usually still
+available by holding shift (option in iTerm2), though that varies by terminal and it spans the
+whole screen.
 
 Diff view keys:
 
@@ -150,11 +154,9 @@ Diff view keys:
 | `a` | Review: approve, request changes, or comment, written in your editor. It submits the pending comments you have collected in the diff view, after a confirmation, and the help line shows how many are pending. On your own pull request only a comment review is offered |
 | `esc` / `q` | Back; asks first when comments are still pending, which stay pending if you go back |
 
-In the diff view, dragging the mouse over lines copies their code, without the markers and
-line numbers, from the side of a split row where the drag started. Clicking a line moves the
-cursor to it, and clicking a file in the list shows that file. For anything else, the
-terminal's own selection works with its bypass key (shift in kitty and most terminals), but it
-spans the whole screen.
+In the diff view, dragging over lines (or double-clicking one) copies their code, without the
+markers and line numbers, from the side of a split row where the drag started. Clicking a line
+moves the cursor to it, and clicking a file in the list shows that file.
 
 Pending comments are kept in memory, so they are lost when `prs` quits. They are posted together when
 you submit a review with `a`.

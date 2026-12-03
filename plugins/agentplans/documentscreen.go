@@ -30,6 +30,7 @@ type documentScreen struct {
 	renderedWidth int
 	loading       bool
 	viewport      ui.Viewport
+	mouse         ui.LineMouse
 }
 
 func newDocumentScreen(settings settings, selection plugin.Selection) *documentScreen {
@@ -57,6 +58,7 @@ func (screen *documentScreen) show(body string) {
 		screen.lines = []string{ui.DimStyle.Render("This document is empty.")}
 	}
 	screen.renderedWidth = screen.width
+	screen.mouse.Selection.Clear()
 }
 
 // Update ignores messages about other documents, because screens are given every message that
@@ -80,14 +82,27 @@ func (screen *documentScreen) update(message tea.Msg) (plugin.Screen, tea.Cmd) {
 		}
 		screen.show(withoutFrontMatter(message.body))
 	case tea.MouseMsg:
-		screen.viewport.Offset += ui.WheelScroll(message)
+		return screen, screen.handleMouse(message)
 	case tea.KeyMsg:
 		return screen.handleKey(message.String())
 	}
 	return screen, nil
 }
 
+// handleMouse scrolls with the wheel, and selects and copies lines with the left button.
+func (screen *documentScreen) handleMouse(event tea.MouseMsg) tea.Cmd {
+	lines := screen.lines
+	if screen.loading {
+		lines = nil
+	}
+	if text, copied := screen.mouse.HandleScrolled(event, &screen.viewport, screen.rows(), lines); copied {
+		return screen.selection.Run(plugin.Effect{Copy: text})
+	}
+	return nil
+}
+
 func (screen *documentScreen) handleKey(key string) (plugin.Screen, tea.Cmd) {
+	screen.mouse.Selection.Clear()
 	switch key {
 	case "k":
 		key = "up"
@@ -118,6 +133,7 @@ func (screen *documentScreen) View(width, height int) string {
 	body := []string{ui.DimStyle.Render("Loading…")}
 	if !screen.loading {
 		body = screen.viewport.Visible(screen.lines, screen.rows())
+		body = screen.mouse.Selection.Highlighted(body, screen.viewport.Offset, width)
 	}
 	return strings.Join(append([]string{header}, body...), "\n")
 }

@@ -14,19 +14,13 @@ import (
 // selection spans the whole screen while prs has the mouse, so the diff screen selects lines
 // itself.
 type dragSelection struct {
-	// anchor is the row the button was pressed on, and end is the row the pointer is on now.
-	anchor, end int
+	ui.LineSelection
 	// onOldSide is the side of a side-by-side row that the selection takes its code from.
 	onOldSide bool
-	// held is true while the button is still down.
-	held bool
 }
 
-func (selection dragSelection) covers(row int) bool {
-	return row >= min(selection.anchor, selection.end) && row <= max(selection.anchor, selection.end)
-}
-
-// handleMouse presses and drags select, and the wheel moves the line cursor.
+// handleMouse presses and drags select, a double click copies a line, and the wheel moves the
+// line cursor.
 func (screen *diffScreen) handleMouse(event tea.MouseMsg) (plugin.Screen, tea.Cmd) {
 	switch step := ui.WheelStep(event); {
 	case step < 0:
@@ -34,7 +28,7 @@ func (screen *diffScreen) handleMouse(event tea.MouseMsg) (plugin.Screen, tea.Cm
 	case step > 0:
 		return screen.handleKey("down")
 	case event.Button == tea.MouseButtonLeft && event.Action == tea.MouseActionPress:
-		screen.pressAt(event.X, event.Y)
+		return screen, screen.pressAt(event.X, event.Y)
 	case event.Button == tea.MouseButtonLeft && event.Action == tea.MouseActionMotion:
 		screen.dragTo(event.Y)
 	case event.Action == tea.MouseActionRelease:
@@ -51,11 +45,11 @@ func (screen *diffScreen) bodyRow(y int) (int, bool) {
 }
 
 // pressAt moves the cursor to the diff line that was pressed and starts a selection there, or
-// shows the file that was pressed.
-func (screen *diffScreen) pressAt(x, y int) {
+// shows the file that was pressed. The second press on a line in quick succession copies its code.
+func (screen *diffScreen) pressAt(x, y int) tea.Cmd {
 	bodyRow, onBody := screen.bodyRow(y)
 	if !onBody || screen.loading || len(screen.files) == 0 {
-		return
+		return nil
 	}
 	screen.drag = nil
 	if x < screen.fileListWidth() {
@@ -63,11 +57,11 @@ func (screen *diffScreen) pressAt(x, y int) {
 			screen.fileCursor = file
 			screen.diffCursor, screen.diffOffset = 0, 0
 		}
-		return
+		return nil
 	}
 	row := screen.diffOffset + bodyRow
 	if row >= len(screen.rows) {
-		return
+		return nil
 	}
 	screen.diffCursor = row
 	for screen.diffCursor > 0 && screen.rows[screen.diffCursor].part > 0 {
@@ -77,35 +71,45 @@ func (screen *diffScreen) pressAt(x, y int) {
 	if screen.showsSplit() {
 		screen.commentOnOldSide = onOldSide
 	}
-	screen.drag = &dragSelection{anchor: row, end: row, onOldSide: onOldSide, held: true}
+	screen.drag = &dragSelection{onOldSide: onOldSide}
+	screen.drag.Press(row)
+	if !screen.clicks.Press(row) {
+		return nil
+	}
+	text := screen.selectedCode()
+	screen.drag = nil
+	return screen.copyCode(text)
+}
+
+// copyCode copies the code, unless there is none.
+func (screen *diffScreen) copyCode(text string) tea.Cmd {
+	if text == "" {
+		return nil
+	}
+	return screen.selection.Run(plugin.Effect{Copy: text})
 }
 
 // dragTo extends the selection to the row at the height of the pointer, which stays within the
 // rows on screen because the screen does not scroll while dragging.
 func (screen *diffScreen) dragTo(y int) {
-	if screen.drag == nil || !screen.drag.held {
+	if screen.drag == nil {
 		return
 	}
-	bodyRow := max(0, min(y-1, screen.diffRows()-1))
-	screen.drag.end = max(0, min(screen.diffOffset+bodyRow, len(screen.rows)-1))
+	body := ui.Body{Top: ui.HeaderLines, Rows: screen.diffRows(), First: screen.diffOffset, Count: len(screen.rows)}
+	screen.drag.DragTo(body.NearestLine(y))
 }
 
 // release ends the drag and copies the selected code, unless the pointer never left the row
 // it was pressed on, which is a click.
 func (screen *diffScreen) release() tea.Cmd {
-	if screen.drag == nil || !screen.drag.held {
+	if screen.drag == nil {
 		return nil
 	}
-	screen.drag.held = false
-	if screen.drag.anchor == screen.drag.end {
+	if !screen.drag.Release() {
 		screen.drag = nil
 		return nil
 	}
-	text := screen.selectedCode()
-	if text == "" {
-		return nil
-	}
-	return screen.selection.Run(plugin.Effect{Copy: text})
+	return screen.copyCode(screen.selectedCode())
 }
 
 // selectedCode is the code of the lines under the selected rows, without their markers and line
@@ -115,7 +119,8 @@ func (screen *diffScreen) selectedCode() string {
 	file := screen.files[screen.fileCursor]
 	var code []string
 	lastLine := -1
-	for index := min(screen.drag.anchor, screen.drag.end); index <= max(screen.drag.anchor, screen.drag.end); index++ {
+	first, last := screen.drag.Range()
+	for index := first; index <= last; index++ {
 		row := screen.rows[index]
 		line := row.left
 		if screen.showsSplit() && !screen.drag.onOldSide {
@@ -142,12 +147,12 @@ func codeOfSource(source string) string {
 // highlightSelected shows the row selected: its chosen side in the side-by-side layout, and
 // otherwise the whole width.
 func (screen *diffScreen) highlightSelected(index int, rendered string, width int) string {
-	if screen.drag == nil || !screen.drag.covers(index) {
+	if screen.drag == nil || !screen.drag.Covers(index) {
 		return rendered
 	}
 	row := screen.rows[index]
 	if !screen.showsSplit() || row.isComment() || (splitRow{row.left, row.right}).spansBothSides(screen.files[screen.fileCursor]) {
-		return ui.SelectedStyle.Render(ui.Fit(ansi.Strip(rendered), width))
+		return ui.Highlight(rendered, width)
 	}
 	sideWidth := splitSideWidth(width)
 	start := 0
@@ -155,6 +160,6 @@ func (screen *diffScreen) highlightSelected(index int, rendered string, width in
 		start = sideWidth + splitSeparatorWidth
 	}
 	end := start + sideWidth
-	side := ui.SelectedStyle.Render(ui.Fit(ansi.Strip(ansi.Cut(rendered, start, end)), sideWidth))
+	side := ui.Highlight(ansi.Cut(rendered, start, end), sideWidth)
 	return ansi.Cut(rendered, 0, start) + side + ansi.TruncateLeft(rendered, end, "")
 }

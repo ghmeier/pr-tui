@@ -123,8 +123,8 @@ type Model struct {
 	// cursor among the options that match it.
 	choiceTyped  string
 	choiceCursor int
-	// lastClick is the most recent left click on a cell, to recognise a double click.
-	lastClick cellClick
+	// clicks recognises a double click on a cell.
+	clicks ui.Clicks
 	// textCommand is the command that writes text beside prs. Empty means RunEditor.
 	textCommand []string
 }

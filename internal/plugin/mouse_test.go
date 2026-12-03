@@ -31,9 +31,9 @@ func replaceClipboard(t *testing.T, err error) *[]string {
 func replaceClock(t *testing.T) *time.Time {
 	t.Helper()
 	current := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
-	original := now
-	now = func() time.Time { return current }
-	t.Cleanup(func() { now = original })
+	original := ui.Now
+	ui.Now = func() time.Time { return current }
+	t.Cleanup(func() { ui.Now = original })
 	return &current
 }
 
@@ -143,7 +143,7 @@ func TestTwoClicksOnACellFurtherApartThanTheDoubleClickIntervalCopyNothing(t *te
 	model := loadedGroceries(t)
 
 	clickCell(t, model, 0, 0)
-	*clock = clock.Add(doubleClickInterval + time.Millisecond)
+	*clock = clock.Add(ui.DoubleClickInterval + time.Millisecond)
 	clickCell(t, model, 0, 0)
 
 	if len(*copied) != 0 {
@@ -157,7 +157,7 @@ func TestTwoClicksJustInsideTheDoubleClickIntervalCopyTheCell(t *testing.T) {
 	model := loadedGroceries(t)
 
 	clickCell(t, model, 0, 0)
-	*clock = clock.Add(doubleClickInterval)
+	*clock = clock.Add(ui.DoubleClickInterval)
 	clickCell(t, model, 0, 0)
 
 	if len(*copied) != 1 {
