@@ -20,6 +20,9 @@ var (
 	RemovedBackground = lipgloss.AdaptiveColor{Light: "#ffebe9", Dark: "#2d1517"}
 )
 
+// cursorGlyph is the plain text of CursorMarker.
+const cursorGlyph = "▌"
+
 var (
 	PlainStyle    = lipgloss.NewStyle()
 	BoldStyle     = lipgloss.NewStyle().Bold(true)
@@ -30,7 +33,7 @@ var (
 	CyanStyle     = lipgloss.NewStyle().Foreground(lipgloss.Color("6"))
 	KeyStyle      = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("3"))
 	SelectedStyle = lipgloss.NewStyle().Reverse(true)
-	CursorMarker  = KeyStyle.Render("▌")
+	CursorMarker  = KeyStyle.Render(cursorGlyph)
 	MenuStyle     = lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).Padding(0, 2)
 )
 

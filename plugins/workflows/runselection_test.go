@@ -57,6 +57,38 @@ func TestDoubleClickingAStepLineCopiesThatLine(t *testing.T) {
 	}
 }
 
+func TestDoubleClickingAJobLineThatIsNotTheCursorJobCopiesThatJobLine(t *testing.T) {
+	copied := plugintest.ReplaceClipboard(t, nil)
+	plugintest.FreezeClock(t)
+	provider := newFakeProvider()
+	jobs := fixtureJobs(provider)
+	model := openedScreen(t, provider)
+	shown := strings.Split(screen(model), "\n")
+	row := rowOf(t, model, jobs[1].Name)
+
+	plugintest.Click(t, model, 0, row)
+	plugintest.Click(t, model, 0, row)
+
+	if expected := ui.SelectedText(shown[row : row+1]); len(*copied) != 1 || (*copied)[0] != expected {
+		t.Fatalf("copied = %q, expected %q", *copied, expected)
+	}
+}
+
+func TestDraggingFromAnotherJobLineMovesTheCursorWithoutSelecting(t *testing.T) {
+	copied := plugintest.ReplaceClipboard(t, nil)
+	provider := newFakeProvider()
+	jobs := fixtureJobs(provider)
+	model := openedScreen(t, provider)
+	from := rowOf(t, model, jobs[1].Name)
+
+	plugintest.Drag(t, model, 0, from, 0, from+1)
+
+	assertShows(t, model, jobs[1].Steps[0].Name)
+	if len(*copied) != 0 {
+		t.Fatalf("copied = %q, expected nothing", *copied)
+	}
+}
+
 func TestPressingAJobLineMovesTheCursorToThatJob(t *testing.T) {
 	provider := newFakeProvider()
 	jobs := fixtureJobs(provider)

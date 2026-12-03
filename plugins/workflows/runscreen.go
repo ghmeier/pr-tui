@@ -83,8 +83,9 @@ func (screen *runScreen) rows() int {
 }
 
 // handleMouse moves the cursor with the wheel, and selects and copies lines with the left button.
-// A press on a job's line also moves the cursor to that job, which lays the lines out again around
-// it, so a selection that the press starts begins on the job's line as it is laid out then.
+// A press on another job's line moves the cursor to that job. That lays the lines out again
+// around it, so the pointer is no longer over the line that was pressed, and the press starts no
+// selection.
 func (screen *runScreen) handleMouse(event tea.MouseMsg) tea.Cmd {
 	if step := ui.WheelStep(event); step != 0 {
 		screen.moveCursor(step)
@@ -99,15 +100,12 @@ func (screen *runScreen) handleMouse(event tea.MouseMsg) tea.Cmd {
 	pressedLine, onLine := body.LineAt(event.Y)
 	isPress := event.Button == tea.MouseButtonLeft && event.Action == tea.MouseActionPress
 	text, copied := screen.mouse.Handle(event, body, lines)
-	if job := slices.Index(jobLines, pressedLine); isPress && onLine && job >= 0 {
-		screen.cursor = job
-		if screen.mouse.Selection.Shown {
-			_, jobLines = screen.bodyLines(time.Now())
-			screen.mouse.Selection.Press(jobLines[job])
-		}
-	}
 	if copied {
 		return screen.selection.Run(plugin.Effect{Copy: text})
+	}
+	if job := slices.Index(jobLines, pressedLine); isPress && onLine && job >= 0 && job != screen.cursor {
+		screen.cursor = job
+		screen.mouse.Selection.Clear()
 	}
 	return nil
 }

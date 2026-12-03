@@ -16,7 +16,7 @@ const DoubleClickInterval = 500 * time.Millisecond
 var Now = time.Now
 
 // Clicks recognises a double click: a press on the same spot as the press before it, within
-// DoubleClickInterval. A spot is any comparable value, such as a line number or a cell.
+// DoubleClickInterval. A spot is any comparable value, such as a terminal row or a cell.
 type Clicks struct {
 	spot    any
 	at      time.Time
@@ -107,13 +107,14 @@ func Highlight(line string, width int) string {
 	return SelectedStyle.Render(Fit(ansi.Strip(line), width))
 }
 
-// SelectedText is the plain text of the lines: escape codes stripped, trailing spaces removed,
+// SelectedText is the plain text of the lines: escape codes stripped, a leading cursor marker
+// turned into a space so that marked lines stay aligned with the others, trailing spaces removed,
 // and the indentation every non-blank line shares removed, joined by newlines.
 func SelectedText(lines []string) string {
 	plain := make([]string, len(lines))
 	shared := -1
 	for index, line := range lines {
-		plain[index] = strings.TrimRight(ansi.Strip(line), " \t")
+		plain[index] = strings.TrimRight(replaceLeadingCursorGlyph(ansi.Strip(line)), " \t")
 		if plain[index] == "" {
 			continue
 		}
@@ -126,6 +127,13 @@ func SelectedText(lines []string) string {
 		plain[index] = line[min(max(shared, 0), len(line)):]
 	}
 	return strings.Join(plain, "\n")
+}
+
+func replaceLeadingCursorGlyph(plain string) string {
+	if rest, found := strings.CutPrefix(plain, cursorGlyph); found {
+		return " " + rest
+	}
+	return plain
 }
 
 // Body is where a view shows its lines: the terminal row of the first one, how many rows there
@@ -153,7 +161,7 @@ func (body Body) NearestLine(y int) int {
 	return max(0, min(body.First+row, body.Count-1))
 }
 
-// HeaderLines is how many lines every screen draws above its body.
+// HeaderLines is how many lines the screens that select lines draw above their body.
 const HeaderLines = 1
 
 // LineMouse turns the mouse events on a view's body into a selection of its lines and double
@@ -161,6 +169,9 @@ const HeaderLines = 1
 type LineMouse struct {
 	Selection LineSelection
 	clicks    Clicks
+	// clickedText is the text of the line under the latest press. A double click copies it because
+	// pressing may lay the lines out again, so the second press can land on another line.
+	clickedText string
 }
 
 // Handle applies a left-button event to the lines, which the body shows from its first line on,
@@ -170,14 +181,21 @@ func (mouse *LineMouse) Handle(event tea.MouseMsg, body Body, lines []string) (t
 	body.Count = len(lines)
 	switch {
 	case event.Button == tea.MouseButtonLeft && event.Action == tea.MouseActionPress:
-		line, found := body.LineAt(event.Y)
-		if !found {
+		if event.Y < body.Top || event.Y >= body.Top+body.Rows {
 			return "", false
 		}
-		if mouse.clicks.Press(line) {
+		// The second press is judged by its row alone, because the first may have laid the lines
+		// out again so that no line is under the pointer now.
+		if mouse.clicks.Press(event.Y) && mouse.clickedText != "" {
 			mouse.Selection.Clear()
-			return SelectedText(lines[line : line+1]), true
+			return mouse.clickedText, true
 		}
+		line, found := body.LineAt(event.Y)
+		if !found {
+			mouse.clickedText = ""
+			return "", false
+		}
+		mouse.clickedText = SelectedText(lines[line : line+1])
 		mouse.Selection.Press(line)
 	case event.Button == tea.MouseButtonLeft && event.Action == tea.MouseActionMotion:
 		mouse.Selection.DragTo(body.NearestLine(event.Y))

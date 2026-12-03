@@ -65,21 +65,26 @@ func TestThirdPressIsNotAnotherDoubleClick(t *testing.T) {
 	}
 }
 
-func TestReleaseReportsADragOnlyWhenThePointerLeftThePressedLine(t *testing.T) {
+func TestReleaseAfterLeavingThePressedLineReportsADragAndKeepsTheSelection(t *testing.T) {
 	var selection LineSelection
 	selection.Press(4)
 	selection.DragTo(6)
-	dragged := selection.Release()
 
-	var click LineSelection
-	click.Press(4)
-	clicked := click.Release()
+	dragged := selection.Release()
 
 	if !dragged || !selection.Covers(5) {
 		t.Fatalf("dragged = %v, covers 5 = %v", dragged, selection.Covers(5))
 	}
-	if clicked || click.Covers(4) {
-		t.Fatalf("clicked = %v, covers 4 = %v", clicked, click.Covers(4))
+}
+
+func TestReleaseOnThePressedLineIsAClickThatSelectsNothing(t *testing.T) {
+	var selection LineSelection
+	selection.Press(4)
+
+	clicked := selection.Release()
+
+	if clicked || selection.Covers(4) {
+		t.Fatalf("clicked = %v, covers 4 = %v", clicked, selection.Covers(4))
 	}
 }
 
@@ -108,5 +113,48 @@ func TestLineMouseCopiesTheDraggedLinesOnRelease(t *testing.T) {
 
 	if expected := SelectedText(lines[1:4]); !copy || text != expected {
 		t.Fatalf("text = %q, copy = %v, expected %q", text, copy, expected)
+	}
+}
+
+func TestSelectedTextReplacesTheCursorMarkerWithASpaceSoIndentationStaysAligned(t *testing.T) {
+	lines := []string{CursorMarker + " selected", "  other"}
+
+	text := SelectedText(lines)
+
+	if expected := "selected\nother"; text != expected {
+		t.Fatalf("text = %q, expected %q", text, expected)
+	}
+}
+
+func TestLineMouseCopiesUpToTheLastLineWhenTheLinesGotShorterDuringTheDrag(t *testing.T) {
+	var mouse LineMouse
+	body := Body{Top: 0, Rows: 10}
+	press := tea.MouseMsg{Y: 1, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress}
+	motion := tea.MouseMsg{Y: 4, Button: tea.MouseButtonLeft, Action: tea.MouseActionMotion}
+	release := tea.MouseMsg{Y: 4, Button: tea.MouseButtonLeft, Action: tea.MouseActionRelease}
+	lines := []string{"zero", "one", "two", "three", "four"}
+
+	mouse.Handle(press, body, lines)
+	mouse.Handle(motion, body, lines)
+	text, copy := mouse.Handle(release, body, lines[:3])
+
+	if expected := SelectedText(lines[1:3]); !copy || text != expected {
+		t.Fatalf("text = %q, copy = %v, expected %q", text, copy, expected)
+	}
+}
+
+func TestDoubleClickCopiesTheLineUnderTheFirstPressWhenTheLinesMoveBetweenPresses(t *testing.T) {
+	replaceClock(t)
+	var mouse LineMouse
+	body := Body{Top: 0, Rows: 10}
+	press := tea.MouseMsg{Y: 2, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress}
+	before := []string{"zero", "one", "two"}
+	after := []string{"two", "one", "zero"}
+
+	mouse.Handle(press, body, before)
+	text, copy := mouse.Handle(press, body, after)
+
+	if !copy || text != before[2] {
+		t.Fatalf("text = %q, copy = %v, expected %q", text, copy, before[2])
 	}
 }
