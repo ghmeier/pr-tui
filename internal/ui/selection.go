@@ -183,7 +183,12 @@ func (mouse *LineMouse) Handle(event tea.MouseMsg, body Body, lines []string) (t
 		mouse.Selection.DragTo(body.NearestLine(event.Y))
 	case event.Action == tea.MouseActionRelease:
 		if mouse.Selection.Release() {
+			// The lines may have been laid out again, shorter, while the button was held.
 			first, last := mouse.Selection.Range()
+			last = min(last, len(lines)-1)
+			if first > last {
+				return "", false
+			}
 			return SelectedText(lines[first : last+1]), true
 		}
 	}
