@@ -2,6 +2,7 @@ package plugin
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -267,14 +268,15 @@ func TestMenuOverAScreenIsDrawnBelowItAndTakesTheKeys(t *testing.T) {
 
 	plugintest.Press(t, model, "g")
 	asked := lines(model)
-	menuHeight := len(asked) - 1
+	menuTop := slices.IndexFunc(asked, func(line string) bool { return strings.HasPrefix(line, "╭") })
+	menuHeight := len(asked) - menuTop
 	heightWhileChoosing := screen.height
 	plugintest.Press(t, model, "q", "backspace", "down", "enter")
 
-	if asked[0] != "screen "+screen.title || !strings.Contains(screenText(model), "screen "+screen.title) {
+	if asked[0] != "screen "+screen.title || lines(model)[0] != "screen "+screen.title {
 		t.Fatalf("view while choosing = %q", asked)
 	}
-	if !strings.Contains(strings.Join(asked, "\n"), "Fruit?") || heightWhileChoosing != model.height-menuHeight {
+	if !strings.Contains(strings.Join(asked, "\n"), "Fruit?") || heightWhileChoosing != model.height-menuHeight || len(asked) != model.height {
 		t.Fatalf("the menu is missing or the screen height is %d, view = %q", heightWhileChoosing, asked)
 	}
 	if len(screen.receivedKeys()) != 0 || len(picked) != 1 || picked[0] != fruitNames[1] {

@@ -31,10 +31,11 @@ func TestRerunKeyOnARunStillGoingShowsANoticeAndAsksNothing(t *testing.T) {
 			run := runWithStatus(provider, status)
 			model := startedRunsModel(t, provider, status)
 
-			plugintest.Press(t, model, "x", "1", "y")
-
+			plugintest.Press(t, model, "x")
 			assertShows(t, model, run.Workflow+" is still running")
 			assertHides(t, model, rerunAllJobs)
+			plugintest.Press(t, model, "1", "y")
+
 			if reruns := provider.rerunRequests(); len(reruns) != 0 {
 				t.Fatalf("re-ran %v", reruns)
 			}

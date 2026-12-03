@@ -2,6 +2,7 @@ package plugin
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -17,19 +18,29 @@ func (m *Model) tableRows() int {
 	return m.paneOf(m.active).tableRows()
 }
 
-func (m *Model) statusLine(board *boardState) string {
+// urgentStatus is what the status line says before anything about where the person is: a choice,
+// a question, or the board's notice. It reports false when there is none of them.
+func (m *Model) urgentStatus(board *boardState) (string, bool) {
 	switch {
 	case m.menuOpen():
-		return ""
+		return "", true
 	case m.mode == choiceMode:
-		return m.choice.line()
+		return m.choice.line(), true
 	case m.mode == confirmMode:
-		return ui.KeyStyle.Render(m.question) + "  " + ui.HelpLine("y", "yes", "n", "no")
+		return ui.KeyStyle.Render(m.question) + "  " + ui.HelpLine("y", "yes", "n", "no"), true
 	case board.notice != "" && board.running > 1:
-		return fmt.Sprintf("%s (%d running)", board.notice, board.running)
+		return fmt.Sprintf("%s (%d running)", board.notice, board.running), true
 	case board.notice != "":
-		return board.notice
-	case board.loadedAt.IsZero():
+		return board.notice, true
+	}
+	return "", false
+}
+
+func (m *Model) statusLine(board *boardState) string {
+	if line, found := m.urgentStatus(board); found {
+		return line
+	}
+	if board.loadedAt.IsZero() {
 		return ui.DimStyle.Render("Loading…")
 	}
 	return ui.DimStyle.Render(fmt.Sprintf(
@@ -100,20 +111,56 @@ func (m *Model) View() string {
 	return strings.Join(lines, "\n")
 }
 
-// viewTopScreen draws the top screen, with an open menu choice below it. While a question or
-// status line choice is pending or its board has a notice, the screen gives up its last line to
-// the board's status line, because the board is hidden.
+// screenStatusLine is the status line under a screen: what the board's status line says first,
+// and otherwise the screen's own position, dim.
+func (m *Model) screenStatusLine(board *boardState, screen Screen) string {
+	if line, found := m.urgentStatus(board); found {
+		return line
+	}
+	if status := screen.Status(); status != "" {
+		return ui.DimStyle.Render(status)
+	}
+	return ""
+}
+
+// screenHelp is the help line under a screen, empty while a question or choice waits for its
+// answer, as on a board.
+func (m *Model) screenHelp(screen Screen) string {
+	if m.asking() {
+		return ""
+	}
+	return ui.HelpLine(slices.Concat(screen.Help(), []string{"esc", "back"})...)
+}
+
+// fitLines splits what a screen drew into exactly height lines, each cut to the width, so that
+// a screen never has to pad or truncate.
+func fitLines(text string, width, height int) []string {
+	lines := strings.Split(text, "\n")
+	lines = lines[:min(len(lines), height)]
+	for index, line := range lines {
+		lines[index] = ansi.Truncate(line, width, "…")
+	}
+	for len(lines) < height {
+		lines = append(lines, "")
+	}
+	return lines
+}
+
+// viewTopScreen draws the top screen with the same two bottom lines as a board, or with an open
+// menu choice below a shorter screen.
 func (m *Model) viewTopScreen() string {
 	top := len(m.screens) - 1
-	board := m.boards[m.screenBoards[top]]
+	screen := m.screens[top]
 	if m.menuOpen() {
 		menu := m.menuView()
-		return m.screens[top].View(m.width, max(m.height-lipgloss.Height(menu), 1)) + "\n" + menu
+		height := max(m.height-lipgloss.Height(menu), 1)
+		return strings.Join(append(fitLines(screen.View(m.width, height), m.width, height), menu), "\n")
 	}
-	if !m.asking() && board.notice == "" {
-		return m.screens[top].View(m.width, m.height)
-	}
-	return m.screens[top].View(m.width, m.height-1) + "\n" + ansi.Truncate(m.statusLine(board), m.width, "…")
+	height := max(m.height-2, 1)
+	return strings.Join(append(fitLines(screen.View(m.width, height), m.width, height),
+		ansi.Truncate(m.screenStatusLine(m.boards[m.screenBoards[top]], screen), m.width, "…"),
+		ansi.Truncate(m.screenHelp(screen), m.width, "…"),
+	), "\n")
 }
 
 // maxShownOptions is how many options a choice can number with one key.

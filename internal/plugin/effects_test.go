@@ -89,6 +89,35 @@ func TestEffectNoticeShowsWhileTheCommandRunsAndIsClearedWhenItSucceeds(t *testi
 	}
 }
 
+func TestKeyPressClearsTheBoardsNotice(t *testing.T) {
+	notice := "Saved"
+	model := modelForBoard(t, boardWithEffect(func(fakeRow) Effect { return Effect{Notice: notice} }))
+	plugintest.Press(t, model, "x")
+	shown := statusLine(model)
+
+	plugintest.Press(t, model, "down")
+
+	if !strings.Contains(shown, notice) || strings.Contains(statusLine(model), notice) {
+		t.Fatalf("status = %q after the action and %q after the next key", shown, statusLine(model))
+	}
+}
+
+func TestKeyPressKeepsTheBoardsNoticeWhileItsCommandRuns(t *testing.T) {
+	notice := "Doing the thing…"
+	model := modelForBoard(t, boardWithEffect(func(fakeRow) Effect {
+		return Effect{Notice: notice, Command: func() error { return nil }}
+	}))
+	_, command := model.Update(plugintest.KeyMessage("x"))
+
+	plugintest.Press(t, model, "down")
+	whileRunning := statusLine(model)
+	plugintest.Settle(t, model, command)
+
+	if !strings.Contains(whileRunning, notice) {
+		t.Fatalf("status = %q while the command ran", whileRunning)
+	}
+}
+
 func TestEffectCommandFailureShowsFailedAndSkipsTheRefresh(t *testing.T) {
 	source := newRowSource(groceries()...)
 	board := groceryBoard(source)
@@ -235,7 +264,7 @@ func TestEffectScreenOpensAboveTheBoardAndItsInitRuns(t *testing.T) {
 
 	plugintest.Press(t, model, "x")
 
-	if screenText(model) != "screen "+screen.title || !started {
+	if lines(model)[0] != "screen "+screen.title || !started {
 		t.Fatalf("view = %q, init ran = %v", screenText(model), started)
 	}
 }

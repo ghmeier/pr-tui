@@ -108,6 +108,6 @@ func (m *Model) menuView() string {
 	if len(shown) != len(m.choice.Options) {
 		lines = append(lines, "  "+ui.DimStyle.Render(fmt.Sprintf("%d of %d", len(shown), len(m.choice.Options))))
 	}
-	lines = append(lines, "", "  "+ui.HelpLine("↑↓", "move", "enter", "pick", "esc", "cancel"))
+	lines = append(lines, "", "  "+ui.HelpLine("↑/↓", "move", "enter", "pick", "esc", "cancel"))
 	return ui.MenuStyle.Render(strings.Join(lines, "\n"))
 }

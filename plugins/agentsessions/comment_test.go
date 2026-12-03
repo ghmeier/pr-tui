@@ -63,6 +63,10 @@ func (screen *probeScreen) Update(message tea.Msg) (plugin.Screen, tea.Cmd) {
 
 func (*probeScreen) View(int, int) string { return "probe screen" }
 
+func (*probeScreen) Help() []string { return nil }
+
+func (*probeScreen) Status() string { return "" }
+
 func (fixture boardFixture) commentOn(pullRequest pullrequests.PullRequest, body string) pullrequests.Comment {
 	return pullrequests.Comment{
 		PullRequest: pullRequest,
@@ -230,7 +234,7 @@ func TestOfferedCommentAsksWhichSessionWhenSeveralWorkOnThePullRequest(t *testin
 	model := probedModel(t, fixture, provider, probe)
 
 	plugintest.Press(t, model, "o")
-	asked := screenLines(model)[len(screenLines(model))-1]
+	asked := screenLines(model)[len(screenLines(model))-2]
 	sentBeforeAnswer := len(provider.sent)
 	plugintest.Press(t, model, "2")
 
@@ -263,7 +267,7 @@ func TestEscapingTheSessionChoiceSaysNothingWasSent(t *testing.T) {
 	probe := &commentProbe{label: "send to agent session", comment: fixture.commentOn(fixture.signIn, "Please rename this.")}
 	model := probedModel(t, fixture, provider, probe)
 
-	plugintest.Press(t, model, "o", "esc", "esc")
+	plugintest.Press(t, model, "o", "esc")
 
 	if len(provider.sent) != 0 {
 		t.Fatalf("sent = %+v", provider.sent)
@@ -279,7 +283,7 @@ func TestOfferedValueThatIsNotACommentIsNotSentAndSaysSo(t *testing.T) {
 	probe := &commentProbe{label: "send to agent session", value: "not a comment"}
 	model := probedModel(t, fixture, provider, probe)
 
-	plugintest.Press(t, model, "o", "esc")
+	plugintest.Press(t, model, "o")
 
 	if len(provider.sent) != 0 {
 		t.Fatalf("sent = %+v", provider.sent)

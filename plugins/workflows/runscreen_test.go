@@ -1,6 +1,7 @@
 package workflows
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -23,10 +24,11 @@ func TestRunScreenHeaderNamesTheRepositoryWorkflowTitleAndStatus(t *testing.T) {
 
 	model := openedScreen(t, provider)
 
-	lines := strings.Split(screen(model), "\n")
-	if lines[0] != run.Repository.FullName()+"  "+run.Workflow || !strings.Contains(lines[1], run.Title) ||
-		!strings.Contains(lines[2], run.Status.mark()+" "+run.Status.name()) {
-		t.Fatalf("header = %q", lines[:3])
+	header := strings.Split(screen(model), "\n")[0]
+	for _, expected := range []string{run.Repository.FullName() + "  " + run.Workflow, run.Title, run.Status.mark() + " " + run.Status.name()} {
+		if !strings.Contains(header, expected) {
+			t.Fatalf("header = %q, expected it to contain %q", header, expected)
+		}
 	}
 }
 
@@ -129,6 +131,27 @@ func TestRunScreenShowsTheFirstLineOfAFailureToLoadTheJobs(t *testing.T) {
 	assertHides(t, model, "second line", "Loading jobs")
 }
 
+func TestRunScreenBodySaysTheJobsFailedToLoadOnceTheNoticeIsGone(t *testing.T) {
+	provider := newFakeProvider()
+	provider.fail("Jobs", errorForTests)
+	model := openedScreen(t, provider)
+
+	plugintest.Press(t, model, "down")
+
+	assertShows(t, model, "Jobs failed to load.")
+	assertHides(t, model, "Failed: ")
+}
+
+func TestRunScreenStatusSaysWhichJobTheCursorIsOn(t *testing.T) {
+	provider := newFakeProvider()
+	jobs := provider.jobs[provider.runs[storefrontRepository][1].ID]
+	model := openedScreen(t, provider)
+
+	plugintest.Press(t, model, "down")
+
+	assertShows(t, model, fmt.Sprintf("job 2 of %d", len(jobs)))
+}
+
 func TestRunScreenSaysWhenARunHasNoJobs(t *testing.T) {
 	provider := newFakeProvider()
 
@@ -187,7 +210,7 @@ func TestRunScreenScrollsToKeepTheCursorVisible(t *testing.T) {
 		opened.Update(plugintest.KeyMessage("j"))
 	}
 
-	view := opened.View(100, 9)
+	view := opened.View(100, 5)
 
 	if !strings.Contains(view, "hotel") || strings.Contains(view, "alpha") {
 		t.Fatalf("view = %q", view)

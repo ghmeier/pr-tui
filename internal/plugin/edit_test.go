@@ -331,6 +331,10 @@ func (screen editingScreen) Update(message tea.Msg) (Screen, tea.Cmd) {
 
 func (screen editingScreen) View(width, height int) string { return "editing screen" }
 
+func (screen editingScreen) Help() []string { return nil }
+
+func (screen editingScreen) Status() string { return "" }
+
 func TestEditRunFromAScreenHandsDoneTheSavedText(t *testing.T) {
 	session := editorSaves(t, "saved from the screen", nil)
 	var received []string

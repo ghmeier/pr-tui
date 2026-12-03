@@ -375,7 +375,8 @@ func TestSuccessDoesNotClearAFailureThatNobodyHasReadYet(t *testing.T) {
 	}
 	model := modelForBoard(t, board)
 
-	plugintest.Press(t, model, "x", "y")
+	plugintest.Send(t, model, actionMessage{board: 0, rowKey: groceries()[0].Key(), key: "x"})
+	plugintest.Send(t, model, actionMessage{board: 0, rowKey: groceries()[0].Key(), key: "y"})
 
 	if status := statusLine(model); !strings.Contains(status, "Failed: "+errorForTests.Error()) {
 		t.Fatalf("status = %q", status)

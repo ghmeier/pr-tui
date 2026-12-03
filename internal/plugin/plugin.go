@@ -307,12 +307,20 @@ type Edit struct {
 // Screen is a full-screen view above the board. While any screen is open it receives every key
 // except ctrl+c, a CommandFinished whenever a command started by an effect finishes, and every
 // message the host does not recognise, because screens run their own background commands. A
-// screen must ignore messages that are not its own.
+// screen must ignore messages that are not its own. A screen shows a notice by running an effect
+// through its selection, so that the notice is the board's and appears where every notice does.
 type Screen interface {
 	Init() tea.Cmd
 	// Update returns a nil Screen to close itself.
 	Update(message tea.Msg) (Screen, tea.Cmd)
+	// View draws the header and body in at most height lines. The host truncates each line to
+	// the width, pads to the height, and draws the status and help lines below.
 	View(width, height int) string
+	// Help is the screen's keys and labels, in pairs, for the help line. The host adds "esc back".
+	Help() []string
+	// Status says where the screen is, such as "file 2 of 5", shown dim on the status line when
+	// there is no notice, question, or choice.
+	Status() string
 }
 
 // CommandFinished is delivered to every open screen when a command that an effect started has

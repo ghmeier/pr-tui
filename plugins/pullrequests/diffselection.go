@@ -60,7 +60,6 @@ func (screen *diffScreen) pressAt(x, y int) {
 	screen.drag = nil
 	if x < screen.fileListWidth() {
 		if file := screen.fileOffset + bodyRow; file < len(screen.files) && file != screen.fileCursor {
-			screen.notice = ""
 			screen.fileCursor = file
 			screen.diffCursor, screen.diffOffset = 0, 0
 		}
@@ -70,7 +69,6 @@ func (screen *diffScreen) pressAt(x, y int) {
 	if row >= len(screen.rows) {
 		return
 	}
-	screen.notice = ""
 	screen.diffCursor = row
 	for screen.diffCursor > 0 && screen.rows[screen.diffCursor].part > 0 {
 		screen.diffCursor--

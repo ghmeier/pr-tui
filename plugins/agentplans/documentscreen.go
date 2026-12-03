@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/x/ansi"
 
 	"github.com/ghmeier/pr-tui/internal/plugin"
 	"github.com/ghmeier/pr-tui/internal/ui"
@@ -30,7 +29,6 @@ type documentScreen struct {
 	// renderedWidth is the width the lines were wrapped for.
 	renderedWidth int
 	loading       bool
-	notice        string
 	offset        int
 }
 
@@ -49,7 +47,7 @@ func (screen *documentScreen) Init() tea.Cmd {
 }
 
 func (screen *documentScreen) rows() int {
-	return max(screen.height-3, 1)
+	return max(screen.height-1, 1)
 }
 
 func (screen *documentScreen) keepVisible() {
@@ -81,8 +79,8 @@ func (screen *documentScreen) update(message tea.Msg) (plugin.Screen, tea.Cmd) {
 		}
 		screen.loading = false
 		if message.err != nil {
-			screen.notice = "Failed: " + ui.FirstLine(message.err)
-			return screen, nil
+			screen.lines = []string{ui.DimStyle.Render("This document failed to load.")}
+			return screen, screen.selection.Run(plugin.Effect{Notice: "Failed: " + ui.FirstLine(message.err)})
 		}
 		screen.show(withoutFrontMatter(message.body))
 	case tea.MouseMsg:
@@ -124,17 +122,19 @@ func (screen *documentScreen) View(width, height int) string {
 		screen.show(screen.body)
 	}
 	screen.keepVisible()
-	header := ansi.Truncate(ui.BoldStyle.Render(screen.row.Repository+" "+screen.row.Doc.File)+"  "+screen.row.Doc.Title, screen.width, "…")
+	header := ui.BoldStyle.Render(screen.row.Repository+" "+screen.row.Doc.File) + "  " + screen.row.Doc.Title
 	body := []string{ui.DimStyle.Render("Loading…")}
 	if !screen.loading {
 		body = screen.lines[min(screen.offset, len(screen.lines)):]
 		body = body[:min(len(body), screen.rows())]
 	}
-	lines := append([]string{header}, body...)
-	for len(lines) < screen.rows()+1 {
-		lines = append(lines, "")
-	}
-	help := ui.HelpLine("↑/↓", "scroll", "space/b", "page", "v", screen.settings.editor.Name, statusKey, "status", "esc", "back")
-	lines = append(lines, ansi.Truncate(screen.notice, screen.width, "…"), ansi.Truncate(help, screen.width, "…"))
-	return strings.Join(lines, "\n")
+	return strings.Join(append([]string{header}, body...), "\n")
+}
+
+func (screen *documentScreen) Status() string {
+	return ""
+}
+
+func (screen *documentScreen) Help() []string {
+	return []string{"↑/↓", "scroll", "space/b", "page", "v", screen.settings.editor.Name, statusKey, "status"}
 }

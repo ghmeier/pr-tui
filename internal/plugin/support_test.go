@@ -1,6 +1,7 @@
 package plugin
 
 import (
+	"cmp"
 	"errors"
 	"flag"
 	"strings"
@@ -251,6 +252,11 @@ type fakeScreen struct {
 	onKey func(key string) (Screen, tea.Cmd, bool)
 	// init is what the screen starts when it opens.
 	init tea.Cmd
+	// status and help are what the screen says about its position and its keys.
+	status string
+	help   []string
+	// text is what View draws, which is "screen " and the title when empty.
+	text string
 }
 
 type screenMessage struct{ target string }
@@ -274,8 +280,12 @@ func (screen *fakeScreen) Update(message tea.Msg) (Screen, tea.Cmd) {
 
 func (screen *fakeScreen) View(width, height int) string {
 	screen.width, screen.height = width, height
-	return "screen " + screen.title
+	return cmp.Or(screen.text, "screen "+screen.title)
 }
+
+func (screen *fakeScreen) Help() []string { return screen.help }
+
+func (screen *fakeScreen) Status() string { return screen.status }
 
 func (screen *fakeScreen) receivedKeys() []string {
 	var keys []string

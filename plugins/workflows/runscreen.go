@@ -1,21 +1,14 @@
 package workflows
 
 import (
+	"fmt"
 	"strings"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/x/ansi"
 
 	"github.com/ghmeier/pr-tui/internal/plugin"
 	"github.com/ghmeier/pr-tui/internal/ui"
-)
-
-// headerLines and footerLines are the lines of the screen around the jobs: the run's
-// description above, and the notice and the help line below.
-const (
-	headerLines = 3
-	footerLines = 2
 )
 
 type jobsLoadedMessage struct {
@@ -31,9 +24,11 @@ type runScreen struct {
 	// selection is what the screen was opened from, and how it hands effects to the board.
 	selection plugin.Selection
 	loading   bool
-	jobs      []Job
-	cursor    int
-	notice    string
+	// failed is true when the last load of the jobs failed, so that the body says so once the
+	// notice is gone.
+	failed bool
+	jobs   []Job
+	cursor int
 }
 
 func newRunScreen(provider Provider, run Run, selection plugin.Selection) *runScreen {
@@ -61,11 +56,10 @@ func (screen *runScreen) Update(message tea.Msg) (plugin.Screen, tea.Cmd) {
 			return screen, nil
 		}
 		screen.loading = false
+		screen.failed = message.err != nil
 		if message.err != nil {
-			screen.notice = "Failed: " + ui.FirstLine(message.err)
-			return screen, nil
+			return screen, screen.selection.Run(plugin.Effect{Notice: "Failed: " + ui.FirstLine(message.err)})
 		}
-		screen.notice = ""
 		screen.jobs = message.jobs
 		screen.cursor = max(0, min(screen.cursor, len(screen.jobs)-1))
 	case tea.KeyMsg:
@@ -86,7 +80,6 @@ func (screen *runScreen) handleKey(key string) (plugin.Screen, tea.Cmd) {
 		return screen, screen.selection.Run(openInBrowser(screen.urlToOpen()))
 	case "r":
 		screen.loading = true
-		screen.notice = ""
 		return screen, screen.loadJobs()
 	}
 	return screen, nil
@@ -129,6 +122,17 @@ func durationSuffix(duration time.Duration) string {
 	return ""
 }
 
+func (screen *runScreen) Status() string {
+	if len(screen.jobs) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("job %d of %d", screen.cursor+1, len(screen.jobs))
+}
+
+func (screen *runScreen) Help() []string {
+	return []string{"↑/↓", "job", "o", "open", "r", "reload"}
+}
+
 // View scrolls so that the cursor stays on screen.
 func (screen *runScreen) View(width, height int) string {
 	now := time.Now()
@@ -137,18 +141,15 @@ func (screen *runScreen) View(width, height int) string {
 	if text := durationText(run.duration(now)); text != "" {
 		status += " · " + text
 	}
-	header := []string{
-		ui.BoldStyle.Render(run.Repository.FullName() + "  " + run.Workflow),
-		run.Title,
-		status,
-	}
+	header := ui.BoldStyle.Render(run.Repository.FullName()+"  "+run.Workflow) + "  " + status + "  " + run.Title
 
-	rows := max(height-headerLines-footerLines, 1)
+	rows := max(height-1, 1)
 	var body []string
 	switch {
 	case screen.loading:
 		body = []string{ui.DimStyle.Render("Loading jobs…")}
-	case screen.notice != "":
+	case screen.failed:
+		body = []string{ui.DimStyle.Render("Jobs failed to load.")}
 	case len(screen.jobs) == 0:
 		body = []string{ui.DimStyle.Render("This run has no jobs.")}
 	default:
@@ -156,15 +157,5 @@ func (screen *runScreen) View(width, height int) string {
 		first := max(0, min(cursorLine-rows/2, len(lines)-rows))
 		body = lines[first:min(len(lines), first+rows)]
 	}
-
-	lines := append(header, body...)
-	for len(lines) < headerLines+rows {
-		lines = append(lines, "")
-	}
-	help := ui.HelpLine("↑/↓", "job", "o", "open", "r", "reload", "esc", "back")
-	lines = append(lines, screen.notice, help)
-	for index, line := range lines {
-		lines[index] = ansi.Truncate(line, width, "…")
-	}
-	return strings.Join(lines, "\n")
+	return strings.Join(append([]string{header}, body...), "\n")
 }

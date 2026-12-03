@@ -449,6 +449,9 @@ func (m *Model) update(message tea.Msg) tea.Cmd {
 		return m.refreshDue(message)
 	case tea.MouseMsg:
 		if len(m.screens) > 0 {
+			if m.asking() {
+				return nil
+			}
 			return m.updateTopScreen(message)
 		}
 		return m.handleMouse(message)
@@ -456,6 +459,7 @@ func (m *Model) update(message tea.Msg) tea.Cmd {
 		if message.String() == "ctrl+c" {
 			return tea.Quit
 		}
+		m.dismissNotice()
 		if len(m.screens) > 0 {
 			// A screen may use q itself, so an answer gets every key but ctrl+c, q included.
 			if m.asking() {
@@ -468,6 +472,22 @@ func (m *Model) update(message tea.Msg) tea.Cmd {
 		return m.updateEveryScreen(message)
 	}
 	return nil
+}
+
+// dismissNotice clears the notice of the board that a key press reaches, because the person has
+// had the chance to read it. A board with a command running keeps its notice, which says that the
+// command is still working, and so does a pending answer's board, whose notice is hidden anyway.
+func (m *Model) dismissNotice() {
+	if m.asking() {
+		return
+	}
+	index := m.active
+	if top := len(m.screens) - 1; top >= 0 {
+		index = m.screenBoards[top]
+	}
+	if board := m.boards[index]; board.running == 0 && board.notice != writingNotice {
+		board.notice = ""
+	}
 }
 
 // finishCommand shows the outcome of a command that an effect started, and starts the reload

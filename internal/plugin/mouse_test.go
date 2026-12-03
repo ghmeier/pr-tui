@@ -304,6 +304,19 @@ func TestClicksWhileAScreenIsOpenReachTheScreenAndNotTheBoard(t *testing.T) {
 	}
 }
 
+func TestMouseMessagesDoNotReachAScreenWhileAQuestionIsPending(t *testing.T) {
+	model, screen := modelWithScreenRunningAction(t, newRowSource(groceries()...), func(fakeRow) Effect {
+		return Effect{Confirm: "Really?"}
+	})
+	plugintest.Press(t, model, "g")
+
+	wheel(t, model, tea.MouseButtonWheelDown)
+
+	if len(screen.received) != 0 {
+		t.Fatalf("the screen received %v", screen.received)
+	}
+}
+
 func TestFailedClipboardWriteShowsFailedWithTheFirstLineOnly(t *testing.T) {
 	replaceClipboard(t, errorWithTwoLines)
 	replaceClock(t)

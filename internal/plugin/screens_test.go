@@ -7,8 +7,10 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/ghmeier/pr-tui/internal/plugin/plugintest"
+	"github.com/ghmeier/pr-tui/internal/ui"
 )
 
 // boardOpeningScreen is a board whose action on "x" opens the screen and keeps the selection
@@ -36,7 +38,7 @@ func TestScreenShowsInPlaceOfTheBoardAndIsPassedTheWindowSize(t *testing.T) {
 
 	plugintest.Resize(t, model, 90, 25)
 
-	if screenText(model) != "screen "+screen.title || screen.width != 90 || screen.height != 25 {
+	if lines(model)[0] != "screen "+screen.title || screen.width != 90 || screen.height != 23 {
 		t.Fatalf("view = %q, the screen was drawn at %dx%d", screenText(model), screen.width, screen.height)
 	}
 }
@@ -99,7 +101,7 @@ func TestScreenReplacedByItsUpdateStaysOnTheStackInPlace(t *testing.T) {
 
 	plugintest.Press(t, model, "n")
 
-	if screenText(model) != "screen "+replacement.title || len(model.screens) != 1 {
+	if lines(model)[0] != "screen "+replacement.title || len(model.screens) != 1 {
 		t.Fatalf("view = %q with %d screens", screenText(model), len(model.screens))
 	}
 }
@@ -115,11 +117,11 @@ func TestScreenCanOpenAnotherScreenOnTopOfItselfAndReturnToIt(t *testing.T) {
 	}
 
 	plugintest.Press(t, model, "p")
-	opened := screenText(model)
+	opened := lines(model)[0]
 	plugintest.Press(t, model, "esc")
 
-	if opened != "screen "+top.title || screenText(model) != "screen "+bottom.title {
-		t.Fatalf("opened view = %q, view after closing the top screen = %q", opened, screenText(model))
+	if opened != "screen "+top.title || lines(model)[0] != "screen "+bottom.title {
+		t.Fatalf("opened view = %q, view after closing the top screen = %q", opened, lines(model)[0])
 	}
 }
 
@@ -248,6 +250,10 @@ func (screen *closingOnMessageScreen) Update(message tea.Msg) (Screen, tea.Cmd) 
 
 func (*closingOnMessageScreen) View(int, int) string { return "closing screen" }
 
+func (*closingOnMessageScreen) Help() []string { return nil }
+
+func (*closingOnMessageScreen) Status() string { return "" }
+
 func TestMessageIsNotDeliveredToAnyScreenWhenNoneIsOpen(t *testing.T) {
 	model := modelForBoard(t, groceryBoard(newRowSource(groceries()...)))
 
@@ -336,7 +342,7 @@ func TestScreenCanRunAnEffectThatAsksFirstAndThenRunsItsCommandAndRefreshes(t *t
 	loadsBefore := source.loadCount()
 
 	plugintest.Press(t, model, "g")
-	asked := lastLine(model)
+	asked := statusLine(model)
 	ranBeforeAnswer := count.runs
 	plugintest.Press(t, model, "y")
 
@@ -361,11 +367,11 @@ func TestScreenEffectThatIsDeclinedRunsNothing(t *testing.T) {
 	}
 }
 
-func TestScreenEffectCommandFailureShowsFailedOnTheBoard(t *testing.T) {
+func TestScreenEffectCommandFailureShowsFailedOnTheScreensStatusLine(t *testing.T) {
 	count := &counter{err: errorForTests}
 	model := modelWithScreenRunning(t, newRowSource(groceries()...), Effect{Command: count.command})
 
-	plugintest.Press(t, model, "g", "esc")
+	plugintest.Press(t, model, "g")
 
 	if !strings.Contains(statusLine(model), "Failed: "+errorForTests.Error()) {
 		t.Fatalf("status = %q", statusLine(model))
@@ -466,7 +472,7 @@ func TestRunActionWithAKeyTheBoardHasNoActionForDoesNothing(t *testing.T) {
 
 	plugintest.Press(t, model, "g")
 
-	if model.mode != boardMode || lastLine(model) != "screen "+screen.title || len(model.screens) != 1 {
+	if model.mode != boardMode || lines(model)[0] != "screen "+screen.title || len(model.screens) != 1 {
 		t.Fatalf("view = %q, mode = %v", screenText(model), model.mode)
 	}
 }
@@ -483,7 +489,7 @@ func TestQuestionFromRunActionShowsBeneathTheScreenAndYCarriesItOut(t *testing.T
 	ranBeforeAnswer := count.runs
 	plugintest.Press(t, model, "y")
 
-	if asked[0] != "screen "+screen.title || !strings.Contains(asked[len(asked)-1], question) || ranBeforeAnswer != 0 {
+	if asked[0] != "screen "+screen.title || !strings.Contains(asked[len(asked)-2], question) || ranBeforeAnswer != 0 {
 		t.Fatalf("view while asking = %q, command runs before the answer = %d", asked, ranBeforeAnswer)
 	}
 	if count.runs != 1 || len(model.screens) != 1 {
@@ -499,7 +505,7 @@ func TestQuestionFromRunActionDeclinedWithNRunsNothingAndLeavesTheScreenOpen(t *
 
 	plugintest.Press(t, model, "g", "n")
 
-	if count.runs != 0 || len(model.screens) != 1 || screenText(model) != "screen "+screen.title {
+	if count.runs != 0 || len(model.screens) != 1 || lines(model)[0] != "screen "+screen.title {
 		t.Fatalf("command runs = %d, view = %q", count.runs, screenText(model))
 	}
 }
@@ -520,27 +526,69 @@ func TestKeysDoNotReachTheScreenWhileAQuestionIsPending(t *testing.T) {
 	}
 }
 
-func TestBoardNoticeShowsBeneathItsScreenAndTheScreenLosesALine(t *testing.T) {
+func TestKeyPressOnAScreenClearsTheNoticeOfItsBoard(t *testing.T) {
+	notice := "Saved"
+	model, screen := modelWithScreenRunningAction(t, newRowSource(groceries()...), func(fakeRow) Effect {
+		return Effect{Notice: notice}
+	})
+	screen.status = "file 2 of 5"
+	plugintest.Press(t, model, "g")
+	shown := statusLine(model)
+
+	plugintest.Press(t, model, "j")
+
+	if shown != notice || statusLine(model) != screen.status {
+		t.Fatalf("status = %q after the action and %q after the next key", shown, statusLine(model))
+	}
+}
+
+func TestScreenStatusShowsDimAboveTheHelpLineWhichEndsInEscBack(t *testing.T) {
+	var selection Selection
+	screen := &fakeScreen{title: "details", status: "file 2 of 5", help: []string{"j", "next"}}
+	model := modelForBoard(t, boardOpeningScreen(&selection, screen))
+
+	plugintest.Press(t, model, "x")
+
+	view := model.View()
+	if !strings.Contains(view, ui.DimStyle.Render(screen.status)) || statusLine(model) != screen.status {
+		t.Fatalf("view:\n%s", view)
+	}
+	if help := helpLine(model); help != ansi.Strip(ui.HelpLine("j", "next", "esc", "back")) {
+		t.Fatalf("help = %q", help)
+	}
+}
+
+func TestBoardNoticeReplacesTheScreenStatusAndAddsNoLine(t *testing.T) {
 	notice := "Working on it"
 	model, screen := modelWithScreenRunningAction(t, newRowSource(groceries()...), func(fakeRow) Effect {
 		return Effect{Notice: notice}
 	})
+	screen.status = "file 2 of 5"
 	plugintest.Resize(t, model, 90, 25)
 
 	plugintest.Press(t, model, "g")
 
-	if lastLine(model) != notice || screen.height != 24 {
-		t.Fatalf("last line = %q, the screen was drawn %d high", lastLine(model), screen.height)
+	if statusLine(model) != notice || len(lines(model)) != 25 || screen.height != 23 {
+		t.Fatalf("status = %q, the view has %d lines, the screen was drawn %d high", statusLine(model), len(lines(model)), screen.height)
 	}
 }
 
-func TestScreenGetsEveryLineWhenItsBoardHasNoNoticeAndNoQuestionIsPending(t *testing.T) {
-	model, screen := modelWithScreenRunningAction(t, newRowSource(groceries()...), func(fakeRow) Effect { return Effect{} })
+func TestShortScreenIsPaddedToTheHeightOfTheTerminal(t *testing.T) {
+	model := modelWithScreen(t, &fakeScreen{title: "details", help: []string{"j", "next"}})
+
 	plugintest.Resize(t, model, 90, 25)
 
-	plugintest.Press(t, model, "g")
+	if len(lines(model)) != 25 || !strings.Contains(helpLine(model), "esc back") {
+		t.Fatalf("the view has %d lines:\n%s", len(lines(model)), screenText(model))
+	}
+}
 
-	if screen.height != 25 || len(lines(model)) != 1 {
-		t.Fatalf("the screen was drawn %d high, view = %q", screen.height, screenText(model))
+func TestLongScreenLineIsCutToTheWidthOfTheTerminal(t *testing.T) {
+	model := modelWithScreen(t, &fakeScreen{title: "details", text: strings.Repeat("long ", 40)})
+
+	plugintest.Resize(t, model, 40, 25)
+
+	if first := lines(model)[0]; ansi.StringWidth(first) != 40 || !strings.HasSuffix(first, "…") {
+		t.Fatalf("first line = %q", first)
 	}
 }

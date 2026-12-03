@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	tea "github.com/charmbracelet/bubbletea"
+
 	"github.com/ghmeier/pr-tui/internal/plugin"
 	"github.com/ghmeier/pr-tui/internal/plugin/plugintest"
 	"github.com/ghmeier/pr-tui/internal/ui"
@@ -521,7 +523,7 @@ func TestEditingTheBodySavesItWithTheUnchangedTitle(t *testing.T) {
 	press(t, model, "p", "e")
 
 	assertCalls(t, provider, saveDescriptionCall(original, Description{Title: original.Title, Body: "Edited description"}))
-	if shown := view(model); !strings.Contains(shown, "Edited description") || !strings.Contains(shown, "Description updated.") {
+	if shown := view(model); !strings.Contains(shown, "Edited description") {
 		t.Fatalf("view:\n%s", shown)
 	}
 }
@@ -616,16 +618,25 @@ func TestEditingAfterASuccessfulSaveOpensTheSavedTitleAndDescription(t *testing.
 	}
 }
 
-func TestFailedSaveOfTheDescriptionLeavesANoticeOnTheBoardAfterTheScreenCloses(t *testing.T) {
+func TestFailedSaveOfTheDescriptionLeavesANoticeOnTheBoardWhenTheScreenClosedWhileEditing(t *testing.T) {
 	provider := newFakeProvider()
 	provider.fail("SaveDescription", errorForTests)
 	editorWrites(t, "Edited title\n\nEdited description\n")
 	model := loadedBoardWith(t, provider)
 	plugintest.Resize(t, model, 400, 30)
+	press(t, model, "p")
+	editInEditor := plugin.RunEditor
+	plugin.RunEditor = func(path string, finished func(error) tea.Msg) tea.Cmd {
+		finishEditing := editInEditor(path, finished)
+		return func() tea.Msg {
+			model.Update(keyMessage("esc"))
+			return finishEditing()
+		}
+	}
 
-	press(t, model, "p", "e", "esc")
+	press(t, model, "e")
 
-	if shown := view(model); !strings.Contains(shown, "Failed: "+errorForTests.Error()) {
+	if shown := view(model); !strings.Contains(shown, "Failed: "+errorForTests.Error()) || strings.Contains(shown, "press e to edit again") {
 		t.Fatalf("view:\n%s", shown)
 	}
 }

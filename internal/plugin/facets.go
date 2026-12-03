@@ -170,7 +170,7 @@ func filterMenu(facets []facetState, cursor int) string {
 			position++
 		}
 	}
-	lines = append(lines, "", "  "+ui.HelpLine("↑↓", "move", "space", "toggle", "esc", "close"))
+	lines = append(lines, "", "  "+ui.HelpLine("↑/↓", "move", "space", "toggle", "esc", "close"))
 	return ui.MenuStyle.Render(strings.Join(lines, "\n"))
 }
 

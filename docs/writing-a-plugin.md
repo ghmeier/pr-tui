@@ -444,19 +444,27 @@ the branch names off the rows. The returned fetch does the matching on a gorouti
 ## Screens
 
 An action can open a full-screen view by returning `Effect{Screen: screen}`. A `Screen` is an
-interface of three methods:
+interface of five methods:
 
 ```go
 type Screen interface {
 	Init() tea.Cmd
 	Update(message tea.Msg) (Screen, tea.Cmd)
 	View(width, height int) string
+	Help() []string
+	Status() string
 }
 ```
 
 It is a Bubble Tea model in miniature. `Init` returns the first command, such as a load.
-`Update` returns the screen to keep, and returns `nil` to close itself. `View` draws at the
-size it is given.
+`Update` returns the screen to keep, and returns `nil` to close itself.
+
+The host draws the frame, so every screen has the same two bottom lines as a board. `View`
+draws only a header and a body, in at most the height it is given, which is the terminal's
+height less those two lines. The host cuts each line to the width and pads the view to the
+height. `Help` lists the screen's keys and labels in pairs, and the host adds `esc back`.
+`Status` says where the screen is, such as "file 2 of 5". It is shown dim on the status line
+until a notice, a question, or a choice needs that line, and an empty string shows nothing.
 
 While any screen is open it receives every key except `ctrl+c`. It also receives a
 `plugin.CommandFinished` message whenever a command started by an effect finishes, so that it can
@@ -471,7 +479,10 @@ A screen keeps the `Selection` it was opened with. To have the host do something
 board, it calls `selection.Run(effect)`, which returns a command. That lets a screen set a
 notice, ask a confirmation, run a command, refresh the board, or open another screen, with the
 same `Effect` an action uses. The effect applies to the board the selection came from, even if
-another tab is in view when it arrives.
+another tab is in view when it arrives. A screen has no notice of its own: it runs
+`selection.Run(plugin.Effect{Notice: "…"})`, so a notice appears on the status line in the
+same place whether it comes from a board or a screen. A key press clears the notice of the
+board it reaches, unless a command is still running on that board.
 
 A screen that shows keys for the board's actions should label them from the board's latest
 copy of the selection, because an action it ran may have changed the row. `selection.Latest()`

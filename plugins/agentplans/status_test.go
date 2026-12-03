@@ -147,9 +147,11 @@ func TestStatusKeyOnATypeWithoutStatusesShowsANoticeAndRunsNothing(t *testing.T)
 	apl.types = []byte(`{"types":[{"name":"plan","statuses":[]}]}`)
 	model := startedModel(t, apl.newCheckout(t, "storefront", activePlan()))
 
-	plugintest.Press(t, model, "s", "1")
+	plugintest.Press(t, model, "s")
+	status := statusText(model)
+	plugintest.Press(t, model, "1")
 
-	if status := statusText(model); !strings.Contains(status, "plan docs have no statuses to choose from") {
+	if !strings.Contains(status, "plan docs have no statuses to choose from") {
 		t.Fatalf("status line = %q", status)
 	}
 	if len(apl.setCalls()) != 0 {
@@ -193,8 +195,8 @@ func TestStatusKeyOnTheDocumentScreenAsksTheSameChoiceAndRunsAplSet(t *testing.T
 	asked := screenLines(model)
 	plugintest.Press(t, model, "1")
 
-	if last := asked[len(asked)-1]; !strings.Contains(last, "Status of plan/active.md  1 draft  2 active") {
-		t.Fatalf("last line = %q", last)
+	if question := asked[len(asked)-2]; !strings.Contains(question, "Status of plan/active.md  1 draft  2 active") {
+		t.Fatalf("status line = %q", question)
 	}
 	expected := []call{{directory: checkoutPath, arguments: []string{"apl", "set", "plan/active.md", "--status", "draft"}}}
 	if !reflect.DeepEqual(apl.setCalls(), expected) {

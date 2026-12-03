@@ -218,7 +218,7 @@ func (screen *diffScreen) draftIsOutdatedIn(draft DraftComment, file diffFile) b
 }
 
 func (screen *diffScreen) diffRows() int {
-	return max(screen.height-3, 1)
+	return max(screen.height-1, 1)
 }
 
 func (screen *diffScreen) fileListWidth() int {
@@ -389,8 +389,7 @@ func (screen *diffScreen) comment() tea.Cmd {
 	target, isCodeLine := screen.cursorCommentTarget()
 	switch {
 	case !isCodeLine:
-		screen.notice = "Move to a code line to comment on it."
-		return nil
+		return screen.say("Move to a code line to comment on it.")
 	case target.ReplyTo != 0:
 		return screen.reply(target)
 	}
@@ -408,17 +407,15 @@ func (screen *diffScreen) writePendingComment(target CommentTarget) tea.Cmd {
 		switch {
 		case text == "" && isPending:
 			screen.board.reviews.remove(url, target)
-			screen.notice = "Pending comment removed."
+			return screen.say("Pending comment removed.")
 		case text == "":
 			delete(screen.keptComments, target)
-			screen.notice = "Comment discarded."
+			return screen.say("Comment discarded.")
 		case isPending:
 			screen.board.reviews.save(url, DraftComment{Path: target.Path, Line: target.Line, Side: target.Side, Body: text})
-			screen.notice = "Pending comment updated."
-		default:
-			return screen.askWhereCommentGoes(target, text)
+			return screen.say("Pending comment updated.")
 		}
-		return nil
+		return screen.askWhereCommentGoes(target, text)
 	})
 }
 
@@ -426,8 +423,7 @@ func (screen *diffScreen) reply(target CommentTarget) tea.Cmd {
 	return screen.editComment(screen.keptComments[target], func(text string) tea.Cmd {
 		if text == "" {
 			delete(screen.keptComments, target)
-			screen.notice = "Comment discarded."
-			return nil
+			return screen.say("Comment discarded.")
 		}
 		return screen.askWhereCommentGoes(target, text)
 	})
@@ -437,16 +433,16 @@ func (screen *diffScreen) reply(target CommentTarget) tea.Cmd {
 // whole-file comment cannot join a review, so it is posted at once when no other plugin offers
 // a place for it.
 func (screen *diffScreen) askWhereCommentGoes(target CommentTarget, body string) tea.Cmd {
-	var addToReview func(CommentTarget, string)
+	var addToReview func(CommentTarget, string) string
 	if target.ReplyTo == 0 && !target.WholeFile {
 		addToReview = screen.addToReview
 	}
 	return screen.askWhere(target, body, addToReview)
 }
 
-func (screen *diffScreen) addToReview(target CommentTarget, body string) {
+func (screen *diffScreen) addToReview(target CommentTarget, body string) string {
 	pending := screen.board.reviews.save(screen.pullRequest.URL, DraftComment{Path: target.Path, Line: target.Line, Side: target.Side, Body: body})
-	screen.notice = fmt.Sprintf("Added to your review (%d pending) · a submits it", pending)
+	return fmt.Sprintf("Added to your review (%d pending) · a submits it", pending)
 }
 
 func (screen *diffScreen) cursorIsOnNewSide(index int) bool {
@@ -557,8 +553,7 @@ func (screen *diffScreen) update(message tea.Msg) (plugin.Screen, tea.Cmd) {
 				return nil, screen.selection.Run(plugin.Effect{Notice: "Diff failed: " + ui.FirstLine(message.err)})
 			}
 			screen.refreshing = false
-			screen.notice = "Diff failed: " + ui.FirstLine(message.err)
-			return screen, nil
+			return screen, screen.say("Diff failed: " + ui.FirstLine(message.err))
 		}
 		screen.loading, screen.refreshing = false, false
 		screen.replaceFiles(message.files)
@@ -566,18 +561,18 @@ func (screen *diffScreen) update(message tea.Msg) (plugin.Screen, tea.Cmd) {
 		if message.url != screen.pullRequest.URL {
 			return screen, nil
 		}
-		if !screen.finishPost(message) {
-			return screen, nil
+		if failure := screen.finishPost(message); failure != "" {
+			return screen, screen.say(failure)
 		}
-		screen.notice = "Comment posted on " + message.target.label() + "."
-		return screen, screen.board.loadComments(screen.pullRequest)
+		return screen, tea.Batch(
+			screen.say("Comment posted on "+message.target.label()+"."), screen.board.loadComments(screen.pullRequest),
+		)
 	case commentsLoadedMessage:
 		if message.url != screen.pullRequest.URL {
 			return screen, nil
 		}
 		if message.err != nil {
-			screen.notice = "Comments failed to load: " + ui.FirstLine(message.err)
-			return screen, nil
+			return screen, screen.say("Comments failed to load: " + ui.FirstLine(message.err))
 		}
 		screen.threads = groupThreads(message.comments)
 		screen.dataVersion++
@@ -586,8 +581,7 @@ func (screen *diffScreen) update(message tea.Msg) (plugin.Screen, tea.Cmd) {
 			return nil, nil
 		}
 	case plugin.CommandFinished:
-		screen.finishOffer(message.Err)
-		return screen, screen.reloadCommentsAfterSubmission()
+		return screen, tea.Batch(screen.finishOffer(message.Err), screen.reloadCommentsAfterSubmission())
 	case tea.KeyMsg:
 		return screen.handleKey(message.String())
 	case tea.MouseMsg:
@@ -613,7 +607,7 @@ func (screen *diffScreen) leave() (plugin.Screen, tea.Cmd) {
 }
 
 func (screen *diffScreen) handleKey(key string) (plugin.Screen, tea.Cmd) {
-	screen.notice, screen.drag = "", nil
+	screen.drag = nil
 	switch key {
 	case "esc", "q":
 		return screen.leave()
@@ -692,11 +686,14 @@ func (screen *diffScreen) body() []string {
 	return body
 }
 
-func (screen *diffScreen) help() string {
-	position := ""
-	if len(screen.files) > 0 {
-		position = ui.DimStyle.Render(fmt.Sprintf("file %d of %d · ", screen.fileCursor+1, len(screen.files)))
+func (screen *diffScreen) Status() string {
+	if len(screen.files) == 0 {
+		return ""
 	}
+	return fmt.Sprintf("file %d of %d", screen.fileCursor+1, len(screen.files))
+}
+
+func (screen *diffScreen) Help() []string {
 	layout := "split"
 	if screen.showsSplit() {
 		layout = "unified"
@@ -707,7 +704,7 @@ func (screen *diffScreen) help() string {
 	}
 	keysAndLabels = append(keysAndLabels, "s", layout, "p", "description", "o", "open", "v", screen.board.editor.Name)
 	keysAndLabels = append(keysAndLabels, screen.board.screenActionHelp(screen.selection)...)
-	return position + ui.HelpLine(append(keysAndLabels, "esc", "back")...)
+	return keysAndLabels
 }
 
 // View adopts the size it is drawn at, so that what follows a resize is laid out for it.
@@ -723,10 +720,5 @@ func (screen *diffScreen) View(width, height int) string {
 	if pending := len(screen.board.reviews.drafts(pr.URL)); pending > 0 {
 		header += ui.DimStyle.Render(fmt.Sprintf(" · %d pending", pending))
 	}
-	lines := append([]string{ansi.Truncate(header, screen.width, "…")}, screen.body()...)
-	for len(lines) < screen.diffRows()+1 {
-		lines = append(lines, "")
-	}
-	lines = append(lines, ansi.Truncate(screen.notice, screen.width, "…"), ansi.Truncate(screen.help(), screen.width, "…"))
-	return strings.Join(lines, "\n")
+	return strings.Join(append([]string{header}, screen.body()...), "\n")
 }

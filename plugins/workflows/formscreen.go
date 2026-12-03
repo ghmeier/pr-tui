@@ -17,10 +17,8 @@ import (
 
 const (
 	branchLabel = "Branch"
-	// formHeaderLines and formFooterLines are the lines around the fields: the title and a
-	// blank line above, and the help line below.
+	// formHeaderLines are the lines above the fields: the title and a blank line.
 	formHeaderLines = 2
-	formFooterLines = 1
 	textInputWidth  = 60
 )
 
@@ -213,7 +211,7 @@ func (screen *formScreen) submit() (plugin.Screen, tea.Cmd) {
 
 // fieldLines draws every field, with the focused field's description beneath it, and says which
 // line the focused field is on.
-func (screen *formScreen) fieldLines(width int) (lines []string, focusedLine int) {
+func (screen *formScreen) fieldLines() (lines []string, focusedLine int) {
 	labelWidth := 0
 	for _, field := range screen.fields {
 		labelWidth = max(labelWidth, ansi.StringWidth(field.label))
@@ -230,10 +228,10 @@ func (screen *formScreen) fieldLines(width int) (lines []string, focusedLine int
 		if field.problem != "" {
 			line += "  " + ui.RedStyle.Render(field.problem)
 		}
-		lines = append(lines, ansi.Truncate(line, width, "…"))
+		lines = append(lines, line)
 		if focused && field.description != "" {
 			indent := strings.Repeat(" ", 4+labelWidth)
-			lines = append(lines, ansi.Truncate(indent+ui.DimStyle.Render(field.description), width, "…"))
+			lines = append(lines, indent+ui.DimStyle.Render(field.description))
 		}
 	}
 	return lines, focusedLine
@@ -256,7 +254,11 @@ func (field *formField) valueText(focused bool) string {
 	return field.input.View()
 }
 
-func (screen *formScreen) help() string {
+func (screen *formScreen) Status() string {
+	return fmt.Sprintf("field %d of %d", screen.focused+1, len(screen.fields))
+}
+
+func (screen *formScreen) Help() []string {
 	keysAndLabels := []string{"↑/↓", "field"}
 	switch screen.fields[screen.focused].kind {
 	case InputKindChoice:
@@ -264,19 +266,15 @@ func (screen *formScreen) help() string {
 	case InputKindBoolean:
 		keysAndLabels = append(keysAndLabels, "space", "toggle")
 	}
-	return ui.HelpLine(append(keysAndLabels, "enter", "run", "esc", "cancel")...)
+	return append(keysAndLabels, "enter", "run")
 }
 
 // View scrolls so that the focused field stays on screen.
 func (screen *formScreen) View(width, height int) string {
 	title := ui.BoldStyle.Render("Start " + screen.workflow.Name + " in " + screen.workflow.Repository.FullName())
-	lines, focusedLine := screen.fieldLines(width)
-	rows := max(height-formHeaderLines-formFooterLines, 1)
+	lines, focusedLine := screen.fieldLines()
+	rows := max(height-formHeaderLines, 1)
 	first := max(0, min(focusedLine-rows/2, len(lines)-rows))
 	body := lines[first:min(len(lines), first+rows)]
-	for len(body) < rows {
-		body = append(body, "")
-	}
-	view := append([]string{ansi.Truncate(title, width, "…"), ""}, body...)
-	return strings.Join(append(view, ansi.Truncate(screen.help(), width, "…")), "\n")
+	return strings.Join(append([]string{title, ""}, body...), "\n")
 }

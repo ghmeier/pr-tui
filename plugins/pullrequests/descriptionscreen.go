@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/x/ansi"
 
 	"github.com/ghmeier/pr-tui/internal/plugin"
 	"github.com/ghmeier/pr-tui/internal/ui"
@@ -46,7 +45,8 @@ func (board *pullRequestBoard) loadConversation(pr PullRequest) tea.Cmd {
 }
 
 // updateDescription saves the title and the body. A failure is also put on the board as a notice,
-// because the screen that would have shown it may have been closed by the time it arrives.
+// because the screen that would have told the person about it may have been closed by the time it
+// arrives. The notice comes first so that an open screen's more specific one replaces it.
 func (board *pullRequestBoard) updateDescription(selection plugin.Selection, description Description) tea.Cmd {
 	pr := pullRequestOf(selection)
 	return func() tea.Msg {
@@ -57,7 +57,7 @@ func (board *pullRequestBoard) updateDescription(selection plugin.Selection, des
 		if err == nil {
 			return saved()
 		}
-		return tea.BatchMsg{saved, selection.Run(plugin.Effect{Notice: "Failed: " + ui.FirstLine(err)})}
+		return tea.BatchMsg{selection.Run(plugin.Effect{Notice: "Failed: " + ui.FirstLine(err)}), saved}
 	}
 }
 
@@ -103,7 +103,7 @@ func (screen *descriptionScreen) Init() tea.Cmd {
 }
 
 func (screen *descriptionScreen) rows() int {
-	return max(screen.height-3, 1)
+	return max(screen.height-1, 1)
 }
 
 func (screen *descriptionScreen) keepVisible() {
@@ -248,15 +248,12 @@ func (screen *descriptionScreen) finishEditing(edited string) tea.Cmd {
 	screen.failedEdit = ""
 	description := parseEditedDescription(edited)
 	if description.Title == "" {
-		screen.notice = "A pull request needs a title."
-		return nil
+		return screen.say("A pull request needs a title.")
 	}
 	if description.Title == screen.title && description.Body == strings.TrimSpace(screen.body) {
-		screen.notice = "Description unchanged."
-		return nil
+		return screen.say("Description unchanged.")
 	}
-	screen.notice = "Updating description…"
-	return screen.board.updateDescription(screen.selection, description)
+	return tea.Batch(screen.say("Updating description…"), screen.board.updateDescription(screen.selection, description))
 }
 
 const conversationCommentQuoteLines = 5
@@ -292,8 +289,7 @@ func (screen *descriptionScreen) comment() tea.Cmd {
 	return screen.editComment(cmp.Or(screen.keptComments[target], prefill), func(text string) tea.Cmd {
 		if text == "" || text == strings.TrimSpace(prefill) {
 			delete(screen.keptComments, target)
-			screen.notice = "Comment discarded."
-			return nil
+			return screen.say("Comment discarded.")
 		}
 		return screen.askWhere(target, text, nil)
 	})
@@ -315,8 +311,7 @@ func (screen *descriptionScreen) update(message tea.Msg) (plugin.Screen, tea.Cmd
 		}
 		screen.loading = false
 		if message.err != nil {
-			screen.notice = "Failed: " + ui.FirstLine(message.err)
-			return screen, nil
+			return screen, screen.say("Failed: " + ui.FirstLine(message.err))
 		}
 		screen.title = message.description.Title
 		screen.show(message.description.Body)
@@ -331,27 +326,25 @@ func (screen *descriptionScreen) update(message tea.Msg) (plugin.Screen, tea.Cmd
 		}
 		if message.err != nil {
 			screen.failedEdit = formatEditableDescription(message.description)
-			screen.notice = "Failed: " + ui.FirstLine(message.err) + " · press e to edit again"
-			return screen, nil
+			return screen, screen.say("Failed: " + ui.FirstLine(message.err) + " · press e to edit again")
 		}
 		screen.failedEdit = ""
-		screen.notice = "Description updated."
 		screen.title = message.description.Title
 		screen.show(message.description.Body)
 		return screen, tea.Batch(
+			screen.say("Description updated."),
 			screen.selection.Run(plugin.Effect{RefreshRow: screen.selection.Row}), screen.board.loadConversation(screen.pullRequest),
 		)
 	case commentPostedMessage:
 		if message.url != screen.pullRequest.URL || !message.target.Conversation {
 			return screen, nil
 		}
-		if !screen.finishPost(message) {
-			return screen, nil
+		if failure := screen.finishPost(message); failure != "" {
+			return screen, screen.say(failure)
 		}
-		screen.notice = "Comment posted."
-		return screen, screen.board.loadConversation(screen.pullRequest)
+		return screen, tea.Batch(screen.say("Comment posted."), screen.board.loadConversation(screen.pullRequest))
 	case plugin.CommandFinished:
-		screen.finishOffer(message.Err)
+		return screen, screen.finishOffer(message.Err)
 	case tea.MouseMsg:
 		screen.offset += ui.WheelScroll(message)
 	case tea.KeyMsg:
@@ -411,23 +404,24 @@ func (screen *descriptionScreen) View(width, height int) string {
 	}
 	screen.keepVisible()
 	pr := screen.pullRequest
-	header := ansi.Truncate(headerLabel(pr, screen.selection)+"  "+cmp.Or(screen.title, pr.Title), screen.width, "…")
+	header := headerLabel(pr, screen.selection) + "  " + cmp.Or(screen.title, pr.Title)
 	body := []string{ui.DimStyle.Render("Loading description…")}
 	if !screen.loading {
 		body = screen.lines[min(screen.offset, len(screen.lines)):]
 		body = body[:min(len(body), screen.rows())]
 	}
-	lines := append([]string{header}, body...)
-	for len(lines) < screen.rows()+1 {
-		lines = append(lines, "")
-	}
+	return strings.Join(append([]string{header}, body...), "\n")
+}
+
+func (screen *descriptionScreen) Status() string {
+	return ""
+}
+
+func (screen *descriptionScreen) Help() []string {
 	commentLabel := "comment"
 	if screen.selected >= 0 {
 		commentLabel = "reply"
 	}
 	keysAndLabels := []string{"j/k", "comment", "↑/↓", "scroll", "space/b", "page", "c", commentLabel, "e", "edit", "o", "open", "v", screen.board.editor.Name}
-	keysAndLabels = append(keysAndLabels, screen.board.screenActionHelp(screen.selection)...)
-	help := ui.HelpLine(append(keysAndLabels, "esc", "back")...)
-	lines = append(lines, ansi.Truncate(screen.notice, screen.width, "…"), ansi.Truncate(help, screen.width, "…"))
-	return strings.Join(lines, "\n")
+	return append(keysAndLabels, screen.board.screenActionHelp(screen.selection)...)
 }
