@@ -104,11 +104,14 @@ func (m *Model) View() string {
 	}
 	lines := m.aboveLines(m.currentTab())
 	lines = append(lines, m.renderPanes(m.panesOf(m.currentTab()))...)
-	lines = append(lines,
-		ansi.Truncate(m.statusLine(m.current()), m.width, "…"),
-		ansi.Truncate(m.help(), m.width, "…"),
-	)
+	lines = append(lines, m.bottomLines(m.statusLine(m.current()), m.help())...)
 	return strings.Join(lines, "\n")
+}
+
+// bottomLines are the status line and the help line, cut to the width, that every board and
+// screen ends with.
+func (m *Model) bottomLines(status, help string) []string {
+	return []string{ansi.Truncate(status, m.width, "…"), ansi.Truncate(help, m.width, "…")}
 }
 
 // screenStatusLine is the status line under a screen: what the board's status line says first,
@@ -156,11 +159,10 @@ func (m *Model) viewTopScreen() string {
 		height := max(m.height-lipgloss.Height(menu), 1)
 		return strings.Join(append(fitLines(screen.View(m.width, height), m.width, height), menu), "\n")
 	}
-	height := max(m.height-2, 1)
-	return strings.Join(append(fitLines(screen.View(m.width, height), m.width, height),
-		ansi.Truncate(m.screenStatusLine(m.boards[m.screenBoards[top]], screen), m.width, "…"),
-		ansi.Truncate(m.screenHelp(screen), m.width, "…"),
-	), "\n")
+	height := max(m.height-linesBelowPanes, 1)
+	lines := append(fitLines(screen.View(m.width, height), m.width, height),
+		m.bottomLines(m.screenStatusLine(m.boards[m.screenBoards[top]], screen), m.screenHelp(screen))...)
+	return strings.Join(lines, "\n")
 }
 
 // maxShownOptions is how many options a choice can number with one key.

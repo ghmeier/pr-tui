@@ -378,10 +378,6 @@ func TestScreenEffectCommandFailureShowsFailedOnTheScreensStatusLine(t *testing.
 	}
 }
 
-func lastLine(model *Model) string {
-	return lines(model)[len(lines(model))-1]
-}
-
 // screenRunningAction is a screen that runs the board's action with the key whenever it
 // receives "g".
 func screenRunningAction(selection *Selection, key string) *fakeScreen {

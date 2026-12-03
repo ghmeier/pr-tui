@@ -152,7 +152,7 @@ func TestAnActionThatTakesAKindIsNotInTheHelpLine(t *testing.T) {
 	board.Actions = []Action{offered.action(), {Key: "x", Label: "do it", Run: doNothing}}
 	model := modelForBoard(t, board)
 
-	help := lastLine(model)
+	help := helpLine(model)
 
 	if !strings.Contains(help, "do it") || strings.Contains(help, offered.label) {
 		t.Fatalf("help = %q", help)
