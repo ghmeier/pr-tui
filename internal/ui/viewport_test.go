@@ -17,12 +17,11 @@ func TestViewportScrollPagesDownThenReachesTheEndAndHome(t *testing.T) {
 	const lineCount, rows = 100, 10
 	var viewport Viewport
 
-	viewport.Scroll("pgdown", rows)
+	viewport.Scroll("pgdown", lineCount, rows)
 	pagedDown := viewport.Offset
-	viewport.Scroll("end", rows)
-	viewport.Clamp(lineCount, rows)
+	viewport.Scroll("end", lineCount, rows)
 	atEnd := viewport.Offset
-	viewport.Scroll("home", rows)
+	viewport.Scroll("home", lineCount, rows)
 
 	if pagedDown != rows || atEnd != lineCount-rows || viewport.Offset != 0 {
 		t.Fatalf("after a page %d, at the end %d, at home %d", pagedDown, atEnd, viewport.Offset)
@@ -32,7 +31,7 @@ func TestViewportScrollPagesDownThenReachesTheEndAndHome(t *testing.T) {
 func TestViewportScrollReportsWhetherTheKeyWasAScrollingKey(t *testing.T) {
 	var viewport Viewport
 
-	if !viewport.Scroll(" ", 5) || viewport.Scroll("x", 5) {
+	if !viewport.Scroll(" ", 50, 5) || viewport.Scroll("x", 50, 5) {
 		t.Fatal("space should scroll and x should not")
 	}
 }

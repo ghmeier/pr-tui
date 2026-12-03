@@ -1,17 +1,13 @@
 package ui
 
-import (
-	"fmt"
-	"math"
-)
+import "fmt"
 
 // Viewport is the first line shown of text taller than the rows it is shown in.
 type Viewport struct{ Offset int }
 
 // Scroll handles up, down, pgup, pgdown, b, space, home, and end, and reports whether the key was
-// one of them. The end key goes past the last line on purpose, because the line count is not known
-// here; Clamp, which every screen runs before it draws, brings it back to the last page.
-func (viewport *Viewport) Scroll(key string, rows int) bool {
+// one of them. It can leave the offset outside the text, which Clamp corrects.
+func (viewport *Viewport) Scroll(key string, lineCount, rows int) bool {
 	switch key {
 	case "up":
 		viewport.Offset--
@@ -24,7 +20,7 @@ func (viewport *Viewport) Scroll(key string, rows int) bool {
 	case "home":
 		viewport.Offset = 0
 	case "end":
-		viewport.Offset = math.MaxInt / 2
+		viewport.Offset = lineCount - rows
 	default:
 		return false
 	}

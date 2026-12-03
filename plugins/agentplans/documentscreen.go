@@ -50,10 +50,6 @@ func (screen *documentScreen) rows() int {
 	return max(screen.height-1, 1)
 }
 
-func (screen *documentScreen) keepVisible() {
-	screen.viewport.Clamp(len(screen.lines), screen.rows())
-}
-
 func (screen *documentScreen) show(body string) {
 	screen.body = body
 	screen.lines = ui.RenderMarkdown(body, screen.width)
@@ -67,7 +63,7 @@ func (screen *documentScreen) show(body string) {
 // the host does not handle.
 func (screen *documentScreen) Update(message tea.Msg) (plugin.Screen, tea.Cmd) {
 	next, command := screen.update(message)
-	screen.keepVisible()
+	screen.viewport.Clamp(len(screen.lines), screen.rows())
 	return next, command
 }
 
@@ -98,7 +94,7 @@ func (screen *documentScreen) handleKey(key string) (plugin.Screen, tea.Cmd) {
 	case "j":
 		key = "down"
 	}
-	if screen.viewport.Scroll(key, screen.rows()) {
+	if screen.viewport.Scroll(key, len(screen.lines), screen.rows()) {
 		return screen, nil
 	}
 	switch key {
@@ -118,7 +114,6 @@ func (screen *documentScreen) View(width, height int) string {
 	if !screen.loading && screen.body != "" && screen.renderedWidth != width {
 		screen.show(screen.body)
 	}
-	screen.keepVisible()
 	header := ui.BoldStyle.Render(screen.row.Repository+" "+screen.row.Doc.File) + "  " + screen.row.Doc.Title
 	body := []string{ui.DimStyle.Render("Loading…")}
 	if !screen.loading {

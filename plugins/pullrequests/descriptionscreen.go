@@ -46,7 +46,7 @@ func (board *pullRequestBoard) loadConversation(pr PullRequest) tea.Cmd {
 
 // updateDescription saves the title and the body. A failure is also put on the board as a notice,
 // because the screen that would have told the person about it may have been closed by the time it
-// arrives.
+// arrives. The notice comes first so that an open screen's more specific one replaces it.
 func (board *pullRequestBoard) updateDescription(selection plugin.Selection, description Description) tea.Cmd {
 	pr := pullRequestOf(selection)
 	return func() tea.Msg {
@@ -104,10 +104,6 @@ func (screen *descriptionScreen) Init() tea.Cmd {
 
 func (screen *descriptionScreen) rows() int {
 	return max(screen.height-1, 1)
-}
-
-func (screen *descriptionScreen) keepVisible() {
-	screen.viewport.Clamp(len(screen.lines), screen.rows())
 }
 
 func (screen *descriptionScreen) show(body string) {
@@ -299,7 +295,7 @@ func (screen *descriptionScreen) comment() tea.Cmd {
 // that the host does not handle.
 func (screen *descriptionScreen) Update(message tea.Msg) (plugin.Screen, tea.Cmd) {
 	next, command := screen.update(message)
-	screen.keepVisible()
+	screen.viewport.Clamp(len(screen.lines), screen.rows())
 	return next, command
 }
 
@@ -354,7 +350,7 @@ func (screen *descriptionScreen) update(message tea.Msg) (plugin.Screen, tea.Cmd
 }
 
 func (screen *descriptionScreen) handleKey(key string) (plugin.Screen, tea.Cmd) {
-	if screen.viewport.Scroll(key, screen.rows()) {
+	if screen.viewport.Scroll(key, len(screen.lines), screen.rows()) {
 		return screen, nil
 	}
 	switch key {
@@ -393,7 +389,6 @@ func (screen *descriptionScreen) View(width, height int) string {
 			screen.layOut()
 		}
 	}
-	screen.keepVisible()
 	pr := screen.pullRequest
 	header := headerLabel(pr, screen.selection) + "  " + cmp.Or(screen.title, pr.Title)
 	body := []string{ui.DimStyle.Render("Loading description…")}
