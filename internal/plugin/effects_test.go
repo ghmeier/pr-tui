@@ -283,7 +283,7 @@ func TestEffectScreenAfterConfirmationOpensOnlyOnceAnswered(t *testing.T) {
 }
 
 func TestCopyEffectPutsOneLineOnTheClipboardAndShowsIt(t *testing.T) {
-	copied := replaceClipboard(t, nil)
+	copied := plugintest.ReplaceClipboard(t, nil)
 	text := "one line of code"
 	model := modelForBoard(t, boardWithEffect(func(fakeRow) Effect { return Effect{Copy: text} }))
 
@@ -295,7 +295,7 @@ func TestCopyEffectPutsOneLineOnTheClipboardAndShowsIt(t *testing.T) {
 }
 
 func TestCopyEffectOfSeveralLinesShowsTheirCountInsteadOfTheText(t *testing.T) {
-	copied := replaceClipboard(t, nil)
+	copied := plugintest.ReplaceClipboard(t, nil)
 	text := "first line\nsecond line\nthird line"
 	model := modelForBoard(t, boardWithEffect(func(fakeRow) Effect { return Effect{Copy: text} }))
 
@@ -308,7 +308,7 @@ func TestCopyEffectOfSeveralLinesShowsTheirCountInsteadOfTheText(t *testing.T) {
 }
 
 func TestCopyEffectWithANoticeShowsThatNoticeInsteadOfTheCopiedOne(t *testing.T) {
-	replaceClipboard(t, nil)
+	plugintest.ReplaceClipboard(t, nil)
 	notice := "Link copied"
 	model := modelForBoard(t, boardWithEffect(func(fakeRow) Effect { return Effect{Copy: "https://example.com", Notice: notice} }))
 
@@ -320,7 +320,7 @@ func TestCopyEffectWithANoticeShowsThatNoticeInsteadOfTheCopiedOne(t *testing.T)
 }
 
 func TestCopyEffectThatFailsShowsFailedWithTheFirstLineOnly(t *testing.T) {
-	replaceClipboard(t, errorWithTwoLines)
+	plugintest.ReplaceClipboard(t, errorWithTwoLines)
 	model := modelForBoard(t, boardWithEffect(func(fakeRow) Effect { return Effect{Copy: "text"} }))
 
 	plugintest.Press(t, model, "x")

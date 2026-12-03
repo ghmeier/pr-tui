@@ -3,7 +3,6 @@ package pullrequests
 import (
 	"strings"
 	"testing"
-	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -11,34 +10,11 @@ import (
 
 	"github.com/ghmeier/pr-tui/internal/plugin"
 	"github.com/ghmeier/pr-tui/internal/plugin/plugintest"
-	"github.com/ghmeier/pr-tui/internal/shell"
 	"github.com/ghmeier/pr-tui/internal/ui"
 )
 
 // reverseVideo is what the terminal receives to draw selected rows.
 const reverseVideo = "\x1b[7m"
-
-// replaceClipboard records what the board copies, until the test ends.
-func replaceClipboard(t *testing.T) *[]string {
-	t.Helper()
-	var copied []string
-	original := shell.WriteClipboard
-	shell.WriteClipboard = func(text string) error {
-		copied = append(copied, text)
-		return nil
-	}
-	t.Cleanup(func() { shell.WriteClipboard = original })
-	return &copied
-}
-
-// freezeClock stops the clock that recognises double clicks, until the test ends.
-func freezeClock(t *testing.T) {
-	t.Helper()
-	frozen := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
-	original := ui.Now
-	ui.Now = func() time.Time { return frozen }
-	t.Cleanup(func() { ui.Now = original })
-}
 
 // showColors makes styled text carry its escape sequences, which tests drawn without a terminal
 // leave out, until the test ends.
@@ -134,7 +110,7 @@ func TestClickingTheHeaderDoesNotMoveTheCursor(t *testing.T) {
 }
 
 func TestDraggingOverTwoAddedLinesCopiesTheirCodeFromTheNewSide(t *testing.T) {
-	copied := replaceClipboard(t)
+	copied := plugintest.ReplaceClipboard(t, nil)
 	model := loadedBoard(t)
 	press(t, model, "enter")
 	added := codeOfKind(addedLine)
@@ -152,7 +128,7 @@ func TestDraggingOverTwoAddedLinesCopiesTheirCodeFromTheNewSide(t *testing.T) {
 }
 
 func TestDraggingOnTheOldSideCopiesTheRemovedCodeAndSkipsTheEmptySide(t *testing.T) {
-	copied := replaceClipboard(t)
+	copied := plugintest.ReplaceClipboard(t, nil)
 	model := loadedBoard(t)
 	press(t, model, "enter")
 	removed := codeOfKind(removedLine)
@@ -167,7 +143,7 @@ func TestDraggingOnTheOldSideCopiesTheRemovedCodeAndSkipsTheEmptySide(t *testing
 }
 
 func TestDraggingOverALineThatWrapsCopiesItOnce(t *testing.T) {
-	copied := replaceClipboard(t)
+	copied := plugintest.ReplaceClipboard(t, nil)
 	provider := newFakeProvider()
 	provider.diff = wrapDiff()
 	model := loadedBoardWith(t, provider)
@@ -183,7 +159,7 @@ func TestDraggingOverALineThatWrapsCopiesItOnce(t *testing.T) {
 }
 
 func TestDraggingOverCommentsAndTheHunkHeaderCopiesOnlyCode(t *testing.T) {
-	copied := replaceClipboard(t)
+	copied := plugintest.ReplaceClipboard(t, nil)
 	model := loadedBoard(t)
 	press(t, model, "enter")
 	added := codeOfKind(addedLine)
@@ -202,8 +178,8 @@ func TestDraggingOverCommentsAndTheHunkHeaderCopiesOnlyCode(t *testing.T) {
 }
 
 func TestDoubleClickingAnAddedLineCopiesItsCodeWithoutTheMarker(t *testing.T) {
-	copied := replaceClipboard(t)
-	freezeClock(t)
+	copied := plugintest.ReplaceClipboard(t, nil)
+	plugintest.FreezeClock(t)
 	model := loadedBoard(t)
 	press(t, model, "enter")
 	added := codeOfKind(addedLine)
@@ -218,7 +194,7 @@ func TestDoubleClickingAnAddedLineCopiesItsCodeWithoutTheMarker(t *testing.T) {
 }
 
 func TestClickingWithoutDraggingCopiesNothing(t *testing.T) {
-	copied := replaceClipboard(t)
+	copied := plugintest.ReplaceClipboard(t, nil)
 	model := loadedBoard(t)
 	press(t, model, "enter")
 	x, y := positionOf(t, model, "+"+codeOfKind(addedLine)[0])
@@ -278,7 +254,7 @@ func TestSelectedRowsAreHighlightedOnTheChosenSideOnly(t *testing.T) {
 
 func TestTheHighlightStaysAfterReleaseAndClearsOnTheNextKey(t *testing.T) {
 	showColors(t)
-	replaceClipboard(t)
+	plugintest.ReplaceClipboard(t, nil)
 	model := loadedBoard(t)
 	press(t, model, "enter")
 	added := codeOfKind(addedLine)
@@ -298,7 +274,7 @@ func TestTheHighlightStaysAfterReleaseAndClearsOnTheNextKey(t *testing.T) {
 
 func TestPressingElsewhereClearsTheHighlight(t *testing.T) {
 	showColors(t)
-	replaceClipboard(t)
+	plugintest.ReplaceClipboard(t, nil)
 	model := loadedBoard(t)
 	press(t, model, "enter")
 	added := codeOfKind(addedLine)
@@ -315,7 +291,7 @@ func TestPressingElsewhereClearsTheHighlight(t *testing.T) {
 }
 
 func TestDraggingInTheUnifiedLayoutCopiesEveryCodeLineCovered(t *testing.T) {
-	copied := replaceClipboard(t)
+	copied := plugintest.ReplaceClipboard(t, nil)
 	model := loadedBoard(t)
 	press(t, model, "enter", "s")
 	removed, added := codeOfKind(removedLine), codeOfKind(addedLine)
@@ -331,7 +307,7 @@ func TestDraggingInTheUnifiedLayoutCopiesEveryCodeLineCovered(t *testing.T) {
 }
 
 func TestDraggingOverALineWithATabCopiesTheTab(t *testing.T) {
-	copied := replaceClipboard(t)
+	copied := plugintest.ReplaceClipboard(t, nil)
 	provider := newFakeProvider()
 	provider.diff = strings.Join([]string{
 		"diff --git a/main.go b/main.go",

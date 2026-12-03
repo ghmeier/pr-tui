@@ -37,34 +37,34 @@ func (clicks *Clicks) Press(spot any) bool {
 
 // LineSelection is the lines of a view that the pointer was pressed on and dragged over.
 type LineSelection struct {
-	// Anchor is the line the button was pressed on, and End is the line the pointer is on now.
-	Anchor, End int
-	// Held is true while the button is still down.
-	Held bool
+	// anchor is the line the button was pressed on, and end is the line the pointer is on now.
+	anchor, end int
+	// held is true while the button is still down.
+	held bool
 	// Shown is true from a press until the selection is cleared.
 	Shown bool
 }
 
 // Press starts a selection on the line.
 func (selection *LineSelection) Press(line int) {
-	*selection = LineSelection{Anchor: line, End: line, Held: true, Shown: true}
+	*selection = LineSelection{anchor: line, end: line, held: true, Shown: true}
 }
 
 // DragTo extends the selection to the line, while the button is held.
 func (selection *LineSelection) DragTo(line int) {
-	if selection.Held {
-		selection.End = line
+	if selection.held {
+		selection.end = line
 	}
 }
 
 // Release ends the drag and reports whether the pointer left the line it was pressed on. A press
 // and release on one line is a click, which selects nothing, so the selection is cleared.
 func (selection *LineSelection) Release() (dragged bool) {
-	if !selection.Held {
+	if !selection.held {
 		return false
 	}
-	selection.Held = false
-	if selection.Anchor == selection.End {
+	selection.held = false
+	if selection.anchor == selection.end {
 		selection.Clear()
 		return false
 	}
@@ -78,12 +78,12 @@ func (selection *LineSelection) Clear() {
 
 // Covers reports whether the line is selected.
 func (selection LineSelection) Covers(line int) bool {
-	return selection.Shown && line >= min(selection.Anchor, selection.End) && line <= max(selection.Anchor, selection.End)
+	return selection.Shown && line >= min(selection.anchor, selection.end) && line <= max(selection.anchor, selection.end)
 }
 
 // Range is the first and last selected line.
 func (selection LineSelection) Range() (first, last int) {
-	return min(selection.Anchor, selection.End), max(selection.Anchor, selection.End)
+	return min(selection.anchor, selection.end), max(selection.anchor, selection.end)
 }
 
 // Highlighted is the shown lines with the selected ones drawn as selected. The first is the index

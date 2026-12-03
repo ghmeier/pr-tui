@@ -27,7 +27,7 @@ func fixtureJobs(provider *fakeProvider) []Job {
 }
 
 func TestDraggingOverRunLinesCopiesTheirText(t *testing.T) {
-	copied := plugintest.ReplaceClipboard(t)
+	copied := plugintest.ReplaceClipboard(t, nil)
 	provider := newFakeProvider()
 	jobs := fixtureJobs(provider)
 	model := openedScreen(t, provider)
@@ -42,7 +42,7 @@ func TestDraggingOverRunLinesCopiesTheirText(t *testing.T) {
 }
 
 func TestDoubleClickingAStepLineCopiesThatLine(t *testing.T) {
-	copied := plugintest.ReplaceClipboard(t)
+	copied := plugintest.ReplaceClipboard(t, nil)
 	plugintest.FreezeClock(t)
 	provider := newFakeProvider()
 	model := openedScreen(t, provider)

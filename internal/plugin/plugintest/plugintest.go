@@ -138,27 +138,30 @@ func Drag(t *testing.T, model tea.Model, fromX, fromY, toX, toY int) {
 	Send(t, model, tea.MouseMsg{X: toX, Y: toY, Button: tea.MouseButtonLeft, Action: tea.MouseActionRelease})
 }
 
-// ReplaceClipboard records what the host copies, until the test ends.
-func ReplaceClipboard(t *testing.T) *[]string {
+// ReplaceClipboard records what the host copies, and has the copy fail with the error, until the
+// test ends.
+func ReplaceClipboard(t *testing.T, err error) *[]string {
 	t.Helper()
 	var copied []string
 	original := shell.WriteClipboard
 	shell.WriteClipboard = func(text string) error {
 		copied = append(copied, text)
-		return nil
+		return err
 	}
 	t.Cleanup(func() { shell.WriteClipboard = original })
 	return &copied
 }
 
 // FreezeClock stops the clock that recognises double clicks, so that clicks made one after the
-// other in a test are always within the double click interval, until the test ends.
-func FreezeClock(t *testing.T) {
+// other in a test are within the double click interval, until the test ends. The returned time
+// can be moved forward.
+func FreezeClock(t *testing.T) *time.Time {
 	t.Helper()
 	frozen := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	original := ui.Now
 	ui.Now = func() time.Time { return frozen }
 	t.Cleanup(func() { ui.Now = original })
+	return &frozen
 }
 
 // Press presses the keys in order, settling the commands after each.

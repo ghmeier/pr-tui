@@ -127,13 +127,12 @@ Board keys:
 | `q` | Quit |
 
 Clicking a row selects it, and the mouse wheel moves the cursor. Columns whose values vary in
-length, such as branches, reviewers, and tags, are cut short; double-click a cell to copy its
-full text.
+length, such as branches, reviewers, and tags, are cut short.
 
 Copying works the same way everywhere. Drag the mouse over lines of a screen (the diff,
 description, document, and run screens) to highlight them and copy them when you let go; the
 highlight stays until the next key or click. Double-click a line of a screen, or a cell of a
-board, to copy just that. A click without a drag copies nothing, and board rows cannot be
+board, to copy just that; a cell is copied in full, including text its column cuts short. A click without a drag copies nothing, and board rows cannot be
 dragged over. While the app has the mouse, the terminal's own selection is usually still
 available by holding shift (option in iTerm2), though that varies by terminal and it spans the
 whole screen.

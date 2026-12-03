@@ -21,7 +21,7 @@ func rowOf(t *testing.T, lines []string, text string) int {
 }
 
 func TestDraggingOverDocumentLinesCopiesTheirText(t *testing.T) {
-	copied := plugintest.ReplaceClipboard(t)
+	copied := plugintest.ReplaceClipboard(t, nil)
 	model, _ := openedDocument(t, framedDoc())
 	shown := screenLines(model)
 	from, to := rowOf(t, shown, "Framed heading"), rowOf(t, shown, "The body text.")
@@ -34,7 +34,7 @@ func TestDraggingOverDocumentLinesCopiesTheirText(t *testing.T) {
 }
 
 func TestDoubleClickingADocumentLineCopiesThatLine(t *testing.T) {
-	copied := plugintest.ReplaceClipboard(t)
+	copied := plugintest.ReplaceClipboard(t, nil)
 	plugintest.FreezeClock(t)
 	model, _ := openedDocument(t, framedDoc())
 	shown := screenLines(model)

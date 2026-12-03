@@ -8,34 +8,8 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/ghmeier/pr-tui/internal/plugin/plugintest"
-	"github.com/ghmeier/pr-tui/internal/shell"
 	"github.com/ghmeier/pr-tui/internal/ui"
 )
-
-// replaceClipboard has the host hand copied text to the returned recorder, which fails with
-// the given error, until the test ends.
-func replaceClipboard(t *testing.T, err error) *[]string {
-	t.Helper()
-	var copied []string
-	original := shell.WriteClipboard
-	shell.WriteClipboard = func(text string) error {
-		copied = append(copied, text)
-		return err
-	}
-	t.Cleanup(func() { shell.WriteClipboard = original })
-	return &copied
-}
-
-// replaceClock makes the host's clock the returned time, which a test moves forward, until the
-// test ends.
-func replaceClock(t *testing.T) *time.Time {
-	t.Helper()
-	current := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
-	original := ui.Now
-	ui.Now = func() time.Time { return current }
-	t.Cleanup(func() { ui.Now = original })
-	return &current
-}
 
 // cellPosition is where a cell of the loaded board is drawn, from the same layout the host
 // draws and hit-tests with.
@@ -75,8 +49,8 @@ func loadedGroceries(t *testing.T) *Model {
 }
 
 func TestDoubleClickOnACellCopiesItsTextAndShowsItInTheStatusLine(t *testing.T) {
-	copied := replaceClipboard(t, nil)
-	replaceClock(t)
+	copied := plugintest.ReplaceClipboard(t, nil)
+	plugintest.FreezeClock(t)
 	model := loadedGroceries(t)
 	expected := model.current().visible[1].(fakeRow).group
 
@@ -92,8 +66,8 @@ func TestDoubleClickOnACellCopiesItsTextAndShowsItInTheStatusLine(t *testing.T) 
 }
 
 func TestDoubleClickOnACellCutByMaxWidthCopiesTheUncutText(t *testing.T) {
-	copied := replaceClipboard(t, nil)
-	replaceClock(t)
+	copied := plugintest.ReplaceClipboard(t, nil)
+	plugintest.FreezeClock(t)
 	board := groceryBoard(newRowSource(groceries()...))
 	board.Columns[1].MaxWidth = 3
 	model := modelForBoard(t, board)
@@ -108,8 +82,8 @@ func TestDoubleClickOnACellCutByMaxWidthCopiesTheUncutText(t *testing.T) {
 }
 
 func TestDoubleClickOnAnEmptyCellCopiesNothing(t *testing.T) {
-	copied := replaceClipboard(t, nil)
-	replaceClock(t)
+	copied := plugintest.ReplaceClipboard(t, nil)
+	plugintest.FreezeClock(t)
 	board := groceryBoard(newRowSource(groceries()...))
 	board.Columns = append(board.Columns, Column{Header: "Note", Cell: func(Row, any) []ui.Segment { return nil }})
 	model := modelForBoard(t, board)
@@ -124,8 +98,8 @@ func TestDoubleClickOnAnEmptyCellCopiesNothing(t *testing.T) {
 }
 
 func TestThirdClickRightAfterADoubleClickCopiesNothingMore(t *testing.T) {
-	copied := replaceClipboard(t, nil)
-	replaceClock(t)
+	copied := plugintest.ReplaceClipboard(t, nil)
+	plugintest.FreezeClock(t)
 	model := loadedGroceries(t)
 
 	clickCell(t, model, 0, 0)
@@ -138,8 +112,8 @@ func TestThirdClickRightAfterADoubleClickCopiesNothingMore(t *testing.T) {
 }
 
 func TestTwoClicksOnACellFurtherApartThanTheDoubleClickIntervalCopyNothing(t *testing.T) {
-	copied := replaceClipboard(t, nil)
-	clock := replaceClock(t)
+	copied := plugintest.ReplaceClipboard(t, nil)
+	clock := plugintest.FreezeClock(t)
 	model := loadedGroceries(t)
 
 	clickCell(t, model, 0, 0)
@@ -152,8 +126,8 @@ func TestTwoClicksOnACellFurtherApartThanTheDoubleClickIntervalCopyNothing(t *te
 }
 
 func TestTwoClicksJustInsideTheDoubleClickIntervalCopyTheCell(t *testing.T) {
-	copied := replaceClipboard(t, nil)
-	clock := replaceClock(t)
+	copied := plugintest.ReplaceClipboard(t, nil)
+	clock := plugintest.FreezeClock(t)
 	model := loadedGroceries(t)
 
 	clickCell(t, model, 0, 0)
@@ -166,8 +140,8 @@ func TestTwoClicksJustInsideTheDoubleClickIntervalCopyTheCell(t *testing.T) {
 }
 
 func TestTwoQuickClicksOnDifferentColumnsOfARowCopyNothing(t *testing.T) {
-	copied := replaceClipboard(t, nil)
-	replaceClock(t)
+	copied := plugintest.ReplaceClipboard(t, nil)
+	plugintest.FreezeClock(t)
 	model := loadedGroceries(t)
 
 	clickCell(t, model, 0, 0)
@@ -179,8 +153,8 @@ func TestTwoQuickClicksOnDifferentColumnsOfARowCopyNothing(t *testing.T) {
 }
 
 func TestTwoQuickClicksOnDifferentRowsOfAColumnCopyNothing(t *testing.T) {
-	copied := replaceClipboard(t, nil)
-	replaceClock(t)
+	copied := plugintest.ReplaceClipboard(t, nil)
+	plugintest.FreezeClock(t)
 	model := loadedGroceries(t)
 
 	clickCell(t, model, 0, 0)
@@ -192,8 +166,8 @@ func TestTwoQuickClicksOnDifferentRowsOfAColumnCopyNothing(t *testing.T) {
 }
 
 func TestSingleClickOnARowMovesTheCursorToIt(t *testing.T) {
-	replaceClipboard(t, nil)
-	replaceClock(t)
+	plugintest.ReplaceClipboard(t, nil)
+	plugintest.FreezeClock(t)
 	model := loadedGroceries(t)
 	expected := model.current().visible[2].(fakeRow).name
 
@@ -205,8 +179,8 @@ func TestSingleClickOnARowMovesTheCursorToIt(t *testing.T) {
 }
 
 func TestClickOnTheHeaderLeavesTheCursorWhereItWas(t *testing.T) {
-	copied := replaceClipboard(t, nil)
-	replaceClock(t)
+	copied := plugintest.ReplaceClipboard(t, nil)
+	plugintest.FreezeClock(t)
 	model := loadedGroceries(t)
 	plugintest.Press(t, model, "down")
 	expected := selectedName(t, model)
@@ -221,8 +195,8 @@ func TestClickOnTheHeaderLeavesTheCursorWhereItWas(t *testing.T) {
 }
 
 func TestClicksOnTheGapBetweenColumnsAndBelowTheLastRowDoNothing(t *testing.T) {
-	copied := replaceClipboard(t, nil)
-	replaceClock(t)
+	copied := plugintest.ReplaceClipboard(t, nil)
+	plugintest.FreezeClock(t)
 	model := loadedGroceries(t)
 	expected := selectedName(t, model)
 	gapX, gapY := cellPosition(model, 1, 1)
@@ -265,8 +239,8 @@ func TestMouseWheelUpAtTheFirstRowKeepsTheCursorThere(t *testing.T) {
 }
 
 func TestClicksWhileTheFilterMenuIsOpenCopyNothingAndLeaveTheCursor(t *testing.T) {
-	copied := replaceClipboard(t, nil)
-	replaceClock(t)
+	copied := plugintest.ReplaceClipboard(t, nil)
+	plugintest.FreezeClock(t)
 	model := loadedGroceries(t)
 	expected := selectedName(t, model)
 	x, y := cellPosition(model, 1, 0)
@@ -282,8 +256,8 @@ func TestClicksWhileTheFilterMenuIsOpenCopyNothingAndLeaveTheCursor(t *testing.T
 }
 
 func TestClicksWhileAScreenIsOpenReachTheScreenAndNotTheBoard(t *testing.T) {
-	copied := replaceClipboard(t, nil)
-	replaceClock(t)
+	copied := plugintest.ReplaceClipboard(t, nil)
+	plugintest.FreezeClock(t)
 	screen := &fakeScreen{title: "details"}
 	model := modelForBoard(t, boardWithEffect(func(fakeRow) Effect { return Effect{Screen: screen} }))
 	expected := selectedName(t, model)
@@ -318,8 +292,8 @@ func TestMouseMessagesDoNotReachAScreenWhileAQuestionIsPending(t *testing.T) {
 }
 
 func TestFailedClipboardWriteShowsFailedWithTheFirstLineOnly(t *testing.T) {
-	replaceClipboard(t, errorWithTwoLines)
-	replaceClock(t)
+	plugintest.ReplaceClipboard(t, errorWithTwoLines)
+	plugintest.FreezeClock(t)
 	model := loadedGroceries(t)
 
 	clickCell(t, model, 0, 0)

@@ -342,7 +342,7 @@ func paneCellPosition(model *Model, boardIndex, rowIndex, column int) (x, y int)
 }
 
 func TestClickInAnotherPaneFocusesItsBoardAndSelectsTheClickedRow(t *testing.T) {
-	replaceClock(t)
+	plugintest.FreezeClock(t)
 	model := threeSections(t, 200, 40)
 	x, y := paneCellPosition(model, 1, 2, 0)
 
@@ -368,8 +368,8 @@ func TestClickOnTheTitleOfAnotherPaneFocusesItWithoutMovingItsCursor(t *testing.
 }
 
 func TestDoubleClickInAnotherPaneCopiesThatPanesCell(t *testing.T) {
-	copied := replaceClipboard(t, nil)
-	replaceClock(t)
+	copied := plugintest.ReplaceClipboard(t, nil)
+	plugintest.FreezeClock(t)
 	model := threeSections(t, 200, 40)
 	expected := model.boards[1].visible[1].(fakeRow).group
 	x, y := paneCellPosition(model, 1, 1, 1)
@@ -383,8 +383,8 @@ func TestDoubleClickInAnotherPaneCopiesThatPanesCell(t *testing.T) {
 }
 
 func TestTwoQuickClicksOnTheSameCellOfDifferentPanesCopyNothing(t *testing.T) {
-	copied := replaceClipboard(t, nil)
-	replaceClock(t)
+	copied := plugintest.ReplaceClipboard(t, nil)
+	plugintest.FreezeClock(t)
 	model := threeSections(t, 200, 40)
 	firstX, firstY := paneCellPosition(model, 0, 1, 0)
 	secondX, secondY := paneCellPosition(model, 1, 1, 0)

@@ -9,7 +9,7 @@ import (
 )
 
 func TestDraggingOverDescriptionLinesCopiesTheirText(t *testing.T) {
-	copied := plugintest.ReplaceClipboard(t)
+	copied := plugintest.ReplaceClipboard(t, nil)
 	model := longDescriptionBoard(t)
 	shown := strings.Split(view(model), "\n")
 
@@ -24,7 +24,7 @@ func TestDraggingOverDescriptionLinesCopiesTheirText(t *testing.T) {
 }
 
 func TestDoubleClickingADescriptionLineCopiesThatLine(t *testing.T) {
-	copied := plugintest.ReplaceClipboard(t)
+	copied := plugintest.ReplaceClipboard(t, nil)
 	plugintest.FreezeClock(t)
 	model := longDescriptionBoard(t)
 	shown := strings.Split(view(model), "\n")
@@ -38,7 +38,7 @@ func TestDoubleClickingADescriptionLineCopiesThatLine(t *testing.T) {
 }
 
 func TestClickingADescriptionLineOnceCopiesNothing(t *testing.T) {
-	copied := plugintest.ReplaceClipboard(t)
+	copied := plugintest.ReplaceClipboard(t, nil)
 	model := longDescriptionBoard(t)
 
 	plugintest.Click(t, model, 0, 1)
@@ -49,7 +49,7 @@ func TestClickingADescriptionLineOnceCopiesNothing(t *testing.T) {
 }
 
 func TestSelectedDescriptionLinesStayHighlightedUntilTheNextKey(t *testing.T) {
-	plugintest.ReplaceClipboard(t)
+	plugintest.ReplaceClipboard(t, nil)
 	showColors(t)
 	model := longDescriptionBoard(t)
 

@@ -40,7 +40,7 @@ func (screen *diffScreen) handleMouse(event tea.MouseMsg) (plugin.Screen, tea.Cm
 // bodyRow is the row of the screen's body that a line of the terminal shows, or false for the
 // header and everything below the body.
 func (screen *diffScreen) bodyRow(y int) (int, bool) {
-	row := y - 1
+	row := y - ui.HeaderLines
 	return row, row >= 0 && row < screen.diffRows()
 }
 
