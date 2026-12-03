@@ -46,7 +46,7 @@ func (board *pullRequestBoard) loadConversation(pr PullRequest) tea.Cmd {
 
 // updateDescription saves the title and the body. A failure is also put on the board as a notice,
 // because the screen that would have told the person about it may have been closed by the time it
-// arrives. The notice comes first so that an open screen's more specific one replaces it.
+// arrives.
 func (board *pullRequestBoard) updateDescription(selection plugin.Selection, description Description) tea.Cmd {
 	pr := pullRequestOf(selection)
 	return func() tea.Msg {
