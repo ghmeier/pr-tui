@@ -46,7 +46,7 @@ func (board *pullRequestBoard) loadConversation(pr PullRequest) tea.Cmd {
 
 // updateDescription saves the title and the body. A failure is also put on the board as a notice,
 // because the screen that would have told the person about it may have been closed by the time it
-// arrives. The notice comes first so that an open screen's more specific one replaces it.
+// arrives.
 func (board *pullRequestBoard) updateDescription(selection plugin.Selection, description Description) tea.Cmd {
 	pr := pullRequestOf(selection)
 	return func() tea.Msg {
@@ -84,7 +84,7 @@ type descriptionScreen struct {
 	// renderedWidth is the width the lines were wrapped for.
 	renderedWidth int
 	loading       bool
-	offset        int
+	viewport      ui.Viewport
 	// selected is the index of the conversation entry that a comment would reply to, or -1 for
 	// none. headerLines holds the index in lines of each entry's header, so that selecting an entry
 	// can mark it and scroll to it without laying the whole conversation out again.
@@ -107,7 +107,7 @@ func (screen *descriptionScreen) rows() int {
 }
 
 func (screen *descriptionScreen) keepVisible() {
-	screen.offset = max(0, min(screen.offset, len(screen.lines)-screen.rows()))
+	screen.viewport.Clamp(len(screen.lines), screen.rows())
 }
 
 func (screen *descriptionScreen) show(body string) {
@@ -198,10 +198,10 @@ func (screen *descriptionScreen) scrollToEntry(index int) {
 		last = screen.headerLines[index+1] - 2
 	}
 	switch {
-	case header < screen.offset:
-		screen.offset = header
-	case last >= screen.offset+screen.rows():
-		screen.offset = min(header, last-screen.rows()+1)
+	case header < screen.viewport.Offset:
+		screen.viewport.Offset = header
+	case last >= screen.viewport.Offset+screen.rows():
+		screen.viewport.Offset = min(header, last-screen.rows()+1)
 	}
 }
 
@@ -346,7 +346,7 @@ func (screen *descriptionScreen) update(message tea.Msg) (plugin.Screen, tea.Cmd
 	case plugin.CommandFinished:
 		return screen, screen.finishOffer(message.Err)
 	case tea.MouseMsg:
-		screen.offset += ui.WheelScroll(message)
+		screen.viewport.Offset += ui.WheelScroll(message)
 	case tea.KeyMsg:
 		return screen.handleKey(message.String())
 	}
@@ -354,27 +354,18 @@ func (screen *descriptionScreen) update(message tea.Msg) (plugin.Screen, tea.Cmd
 }
 
 func (screen *descriptionScreen) handleKey(key string) (plugin.Screen, tea.Cmd) {
+	if screen.viewport.Scroll(key, screen.rows()) {
+		return screen, nil
+	}
 	switch key {
 	case "esc", "q":
 		return nil, nil
-	case "up":
-		screen.offset--
-	case "down":
-		screen.offset++
 	case "j":
 		screen.selectEntry(1)
 	case "k":
 		screen.selectEntry(-1)
 	case "c":
 		return screen, screen.comment()
-	case "pgup", "b":
-		screen.offset -= screen.rows()
-	case "pgdown", " ":
-		screen.offset += screen.rows()
-	case "home":
-		screen.offset = 0
-	case "end":
-		screen.offset = len(screen.lines)
 	case "e":
 		if !screen.loading {
 			return screen, screen.edit()
@@ -407,14 +398,13 @@ func (screen *descriptionScreen) View(width, height int) string {
 	header := headerLabel(pr, screen.selection) + "  " + cmp.Or(screen.title, pr.Title)
 	body := []string{ui.DimStyle.Render("Loading description…")}
 	if !screen.loading {
-		body = screen.lines[min(screen.offset, len(screen.lines)):]
-		body = body[:min(len(body), screen.rows())]
+		body = screen.viewport.Visible(screen.lines, screen.rows())
 	}
 	return strings.Join(append([]string{header}, body...), "\n")
 }
 
 func (screen *descriptionScreen) Status() string {
-	return ""
+	return screen.viewport.Position(len(screen.lines), screen.rows())
 }
 
 func (screen *descriptionScreen) Help() []string {
@@ -422,6 +412,6 @@ func (screen *descriptionScreen) Help() []string {
 	if screen.selected >= 0 {
 		commentLabel = "reply"
 	}
-	keysAndLabels := []string{"j/k", "comment", "↑/↓", "scroll", "space/b", "page", "c", commentLabel, "e", "edit", "o", "open", "v", screen.board.editor.Name}
+	keysAndLabels := []string{"j/k", "comment", "↑/↓", "scroll", "pgup/pgdn", "page", "c", commentLabel, "e", "edit", "o", "open", "v", screen.board.editor.Name}
 	return append(keysAndLabels, screen.board.screenActionHelp(screen.selection)...)
 }

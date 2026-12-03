@@ -28,10 +28,10 @@ func (selection dragSelection) covers(row int) bool {
 
 // handleMouse presses and drags select, and the wheel moves the line cursor.
 func (screen *diffScreen) handleMouse(event tea.MouseMsg) (plugin.Screen, tea.Cmd) {
-	switch {
-	case event.Button == tea.MouseButtonWheelUp && event.Action == tea.MouseActionPress:
+	switch step := ui.WheelStep(event); {
+	case step < 0:
 		return screen.handleKey("up")
-	case event.Button == tea.MouseButtonWheelDown && event.Action == tea.MouseActionPress:
+	case step > 0:
 		return screen.handleKey("down")
 	case event.Button == tea.MouseButtonLeft && event.Action == tea.MouseActionPress:
 		screen.pressAt(event.X, event.Y)

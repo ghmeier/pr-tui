@@ -102,14 +102,18 @@ func TestDiffViewIgnoresMouseEventsThatAreNotWheelPresses(t *testing.T) {
 	}
 }
 
-func TestDiffViewSpaceAndBDoNotPage(t *testing.T) {
-	model := loadedBoard(t)
-	press(t, model, pressToTheAddedLine()...)
+func TestDiffViewSpaceAndBPageTheLineCursorLikePageDownAndUp(t *testing.T) {
+	for _, alias := range []struct{ key, pageKey string }{{" ", "pgdown"}, {"b", "pgup"}} {
+		aliased, paged := loadedBoard(t), loadedBoard(t)
+		press(t, aliased, pressToTheAddedLine()...)
+		press(t, paged, pressToTheAddedLine()...)
 
-	press(t, model, " ", "b")
+		press(t, aliased, alias.key)
+		press(t, paged, alias.pageKey)
 
-	if !cursorIsOnTheAddedLine(t, model) {
-		t.Fatalf("the cursor moved:\n%s", view(model))
+		if view(aliased) != view(paged) {
+			t.Fatalf("%q did not page like %s:\n%s\nversus\n%s", alias.key, alias.pageKey, view(aliased), view(paged))
+		}
 	}
 }
 

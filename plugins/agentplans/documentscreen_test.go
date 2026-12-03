@@ -166,6 +166,16 @@ func longDocument() doc {
 	return doc{file: "plan/long.md", kind: "plan", title: "Long plan", updated: "2026-11-12", body: body.String()}
 }
 
+func TestDocumentScreenStatusLineShowsWhichLinesAreOnScreen(t *testing.T) {
+	model, _ := openedDocument(t, longDocument())
+
+	plugintest.Press(t, model, "pgdown")
+
+	if line := lineWith(model, "lines "); !strings.Contains(line, " of ") || strings.Contains(line, "lines 1–") {
+		t.Fatalf("screen:\n%s", strings.Join(screenLines(model), "\n"))
+	}
+}
+
 func TestDocumentScreenWheelDownScrollsByOneNotch(t *testing.T) {
 	model, _ := openedDocument(t, longDocument())
 	top := screenLines(model)

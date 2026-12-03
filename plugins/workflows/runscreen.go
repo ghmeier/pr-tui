@@ -62,10 +62,16 @@ func (screen *runScreen) Update(message tea.Msg) (plugin.Screen, tea.Cmd) {
 		}
 		screen.jobs = message.jobs
 		screen.cursor = max(0, min(screen.cursor, len(screen.jobs)-1))
+	case tea.MouseMsg:
+		screen.moveCursor(ui.WheelStep(message))
 	case tea.KeyMsg:
 		return screen.handleKey(message.String())
 	}
 	return screen, nil
+}
+
+func (screen *runScreen) moveCursor(step int) {
+	screen.cursor = max(0, min(screen.cursor+step, len(screen.jobs)-1))
 }
 
 func (screen *runScreen) handleKey(key string) (plugin.Screen, tea.Cmd) {
@@ -73,9 +79,9 @@ func (screen *runScreen) handleKey(key string) (plugin.Screen, tea.Cmd) {
 	case "esc", "q":
 		return nil, nil
 	case "up", "k":
-		screen.cursor = max(screen.cursor-1, 0)
+		screen.moveCursor(-1)
 	case "down", "j":
-		screen.cursor = max(0, min(screen.cursor+1, len(screen.jobs)-1))
+		screen.moveCursor(1)
 	case "o":
 		return screen, screen.selection.Run(openInBrowser(screen.urlToOpen()))
 	case "r":

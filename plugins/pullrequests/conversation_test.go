@@ -177,6 +177,16 @@ func longDescriptionBoard(t *testing.T) *plugin.Model {
 	return model
 }
 
+func TestDescriptionScreenStatusLineShowsWhichLinesAreOnScreen(t *testing.T) {
+	model := longDescriptionBoard(t)
+
+	press(t, model, "pgdown")
+
+	if shown := view(model); !strings.Contains(shown, " of ") || strings.Contains(shown, "lines 1–") || !strings.Contains(shown, "lines ") {
+		t.Fatalf("view:\n%s", shown)
+	}
+}
+
 func TestDescriptionScreenWheelDownScrollsByOneNotch(t *testing.T) {
 	model := longDescriptionBoard(t)
 	top := strings.Split(view(model), "\n")
@@ -235,6 +245,12 @@ func TestDescriptionScreenIgnoresMouseEventsThatAreNotWheelPresses(t *testing.T)
 	}
 }
 
+// linesAboveTheStatus is the view without its last two lines, the status and the help.
+func linesAboveTheStatus(shown string) string {
+	lines := strings.Split(shown, "\n")
+	return strings.Join(lines[:len(lines)-2], "\n")
+}
+
 func TestCommentsArrivingLeaveTheLinesBeingReadWhereTheyWere(t *testing.T) {
 	provider := newFakeProvider()
 	provider.description = strings.Repeat("line of the description\n\n", 40)
@@ -247,7 +263,8 @@ func TestCommentsArrivingLeaveTheLinesBeingReadWhereTheyWere(t *testing.T) {
 
 	plugintest.Send(t, model, conversation())
 
-	if strings.Contains(before, "Comments") || view(model) != before {
+	// The status line is left out of the comparison because the comments add to the line count.
+	if strings.Contains(before, "Comments") || linesAboveTheStatus(view(model)) != linesAboveTheStatus(before) {
 		t.Fatalf("before:\n%s\nafter:\n%s", before, view(model))
 	}
 }

@@ -29,7 +29,7 @@ type documentScreen struct {
 	// renderedWidth is the width the lines were wrapped for.
 	renderedWidth int
 	loading       bool
-	offset        int
+	viewport      ui.Viewport
 }
 
 func newDocumentScreen(settings settings, selection plugin.Selection) *documentScreen {
@@ -51,7 +51,7 @@ func (screen *documentScreen) rows() int {
 }
 
 func (screen *documentScreen) keepVisible() {
-	screen.offset = max(0, min(screen.offset, len(screen.lines)-screen.rows()))
+	screen.viewport.Clamp(len(screen.lines), screen.rows())
 }
 
 func (screen *documentScreen) show(body string) {
@@ -84,7 +84,7 @@ func (screen *documentScreen) update(message tea.Msg) (plugin.Screen, tea.Cmd) {
 		}
 		screen.show(withoutFrontMatter(message.body))
 	case tea.MouseMsg:
-		screen.offset += ui.WheelScroll(message)
+		screen.viewport.Offset += ui.WheelScroll(message)
 	case tea.KeyMsg:
 		return screen.handleKey(message.String())
 	}
@@ -93,20 +93,17 @@ func (screen *documentScreen) update(message tea.Msg) (plugin.Screen, tea.Cmd) {
 
 func (screen *documentScreen) handleKey(key string) (plugin.Screen, tea.Cmd) {
 	switch key {
+	case "k":
+		key = "up"
+	case "j":
+		key = "down"
+	}
+	if screen.viewport.Scroll(key, screen.rows()) {
+		return screen, nil
+	}
+	switch key {
 	case "esc", "q":
 		return nil, nil
-	case "up", "k":
-		screen.offset--
-	case "down", "j":
-		screen.offset++
-	case "pgup", "b":
-		screen.offset -= screen.rows()
-	case "pgdown", " ":
-		screen.offset += screen.rows()
-	case "home":
-		screen.offset = 0
-	case "end":
-		screen.offset = len(screen.lines)
 	case "v":
 		return screen, screen.selection.Run(screen.settings.openInEditor(screen.row))
 	case statusKey:
@@ -125,16 +122,15 @@ func (screen *documentScreen) View(width, height int) string {
 	header := ui.BoldStyle.Render(screen.row.Repository+" "+screen.row.Doc.File) + "  " + screen.row.Doc.Title
 	body := []string{ui.DimStyle.Render("Loading…")}
 	if !screen.loading {
-		body = screen.lines[min(screen.offset, len(screen.lines)):]
-		body = body[:min(len(body), screen.rows())]
+		body = screen.viewport.Visible(screen.lines, screen.rows())
 	}
 	return strings.Join(append([]string{header}, body...), "\n")
 }
 
 func (screen *documentScreen) Status() string {
-	return ""
+	return screen.viewport.Position(len(screen.lines), screen.rows())
 }
 
 func (screen *documentScreen) Help() []string {
-	return []string{"↑/↓", "scroll", "space/b", "page", "v", screen.settings.editor.Name, statusKey, "status"}
+	return []string{"↑/↓", "scroll", "pgup/pgdn", "page", "v", screen.settings.editor.Name, statusKey, "status"}
 }

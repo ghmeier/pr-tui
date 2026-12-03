@@ -30,11 +30,9 @@ func (m *Model) handleMouse(event tea.MouseMsg) tea.Cmd {
 	if m.mode != boardMode {
 		return nil
 	}
-	switch {
-	case event.Button == tea.MouseButtonWheelUp && event.Action == tea.MouseActionPress:
-		m.scrollPaneAt(event.X, event.Y, -1)
-	case event.Button == tea.MouseButtonWheelDown && event.Action == tea.MouseActionPress:
-		m.scrollPaneAt(event.X, event.Y, 1)
+	switch step := ui.WheelStep(event); {
+	case step != 0:
+		m.scrollPaneAt(event.X, event.Y, step)
 	case event.Button == tea.MouseButtonLeft && event.Action == tea.MouseActionPress:
 		return m.handleClick(event.X, event.Y)
 	}

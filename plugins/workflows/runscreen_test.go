@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	tea "github.com/charmbracelet/bubbletea"
+
 	"github.com/ghmeier/pr-tui/internal/plugin"
 	"github.com/ghmeier/pr-tui/internal/plugin/plugintest"
 )
@@ -84,6 +86,28 @@ func TestTheCursorStopsAtTheLastJob(t *testing.T) {
 
 	model := openedScreen(t, provider)
 	plugintest.Press(t, model, "down", "down", "down")
+
+	assertShows(t, model, jobs[1].Steps[0].Name)
+}
+
+func TestMouseWheelMovesTheJobCursorOneJobPerNotch(t *testing.T) {
+	provider := newFakeProvider()
+	jobs := provider.jobs[provider.runs[storefrontRepository][1].ID]
+	model := openedScreen(t, provider)
+
+	plugintest.Mouse(t, model, tea.MouseButtonWheelDown, tea.MouseActionPress)
+
+	assertShows(t, model, jobs[1].Steps[0].Name)
+	assertHides(t, model, jobs[0].Steps[0].Name)
+}
+
+func TestMouseWheelStopsAtTheLastJob(t *testing.T) {
+	provider := newFakeProvider()
+	jobs := provider.jobs[provider.runs[storefrontRepository][1].ID]
+	model := openedScreen(t, provider)
+	plugintest.Press(t, model, "down")
+
+	plugintest.Mouse(t, model, tea.MouseButtonWheelDown, tea.MouseActionPress)
 
 	assertShows(t, model, jobs[1].Steps[0].Name)
 }

@@ -634,9 +634,9 @@ func (screen *diffScreen) handleKey(key string) (plugin.Screen, tea.Cmd) {
 		screen.diffCursor = screen.previousLineRow(screen.diffCursor)
 	case "down":
 		screen.diffCursor = screen.nextLineRow(screen.diffCursor)
-	case "pgup":
+	case "pgup", "b":
 		screen.diffCursor -= screen.diffRows()
-	case "pgdown":
+	case "pgdown", " ":
 		screen.diffCursor += screen.diffRows()
 	case "home":
 		screen.diffCursor = 0
