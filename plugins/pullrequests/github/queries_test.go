@@ -362,16 +362,35 @@ func TestPullRequestReadsTheCurrentVersionOfAnOpenPullRequest(t *testing.T) {
 	}
 }
 
-func TestPullRequestReportsAMergedPullRequestAsNotOpen(t *testing.T) {
+const cannedClosedPullRequest = `{"data": {"repository": {"pullRequest": {
+  "state": "CLOSED", "number": 7, "title": "Ready with reviewers", "url": "https://example.test/storefront/7", "isDraft": false,
+  "updatedAt": "2026-11-10T13:00:00Z", "author": {"login": "person", "__typename": "User"},
+  "reviewRequests": {"nodes": []}
+}}}}`
+
+func TestPullRequestReportsAMergedPullRequestAsNotOpenAndMerged(t *testing.T) {
 	stubShell(t, cannedMergedPullRequest)
 
-	_, open, err := providerFor(storefront).PullRequest(fixturePullRequest(storefront))
+	current, open, err := providerFor(storefront).PullRequest(fixturePullRequest(storefront))
 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if open {
-		t.Fatalf("a merged pull request was reported as open")
+	if open || !current.Merged {
+		t.Fatalf("open = %v, merged = %v", open, current.Merged)
+	}
+}
+
+func TestPullRequestReportsAClosedPullRequestAsNotOpenAndNotMerged(t *testing.T) {
+	stubShell(t, cannedClosedPullRequest)
+
+	current, open, err := providerFor(storefront).PullRequest(fixturePullRequest(storefront))
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if open || current.Merged {
+		t.Fatalf("open = %v, merged = %v", open, current.Merged)
 	}
 }
 

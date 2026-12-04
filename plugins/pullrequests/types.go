@@ -65,9 +65,11 @@ type PullRequest struct {
 	// BaseBranch is the branch the pull request merges into.
 	BaseBranch string
 	// HasConflicts is true when the pull request cannot merge cleanly into its base branch.
-	HasConflicts   bool
-	AutoMerge      bool
-	InMergeQueue   bool
+	HasConflicts bool
+	AutoMerge    bool
+	InMergeQueue bool
+	// Merged is true when the pull request was merged. Only a pull request that is no longer open can be.
+	Merged         bool
 	ReviewDecision ReviewDecision
 	UpdatedAt      time.Time
 	RequestedUsers []string

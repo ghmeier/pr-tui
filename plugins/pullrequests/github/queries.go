@@ -222,7 +222,9 @@ func (github *provider) PullRequest(pr pullrequests.PullRequest) (pullrequests.P
 		return pullrequests.PullRequest{}, false, err
 	}
 	found := response.Data.Repository.PullRequest
-	return found.pullRequest(pr.Repository), found.State == "OPEN", nil
+	current := found.pullRequest(pr.Repository)
+	current.Merged = found.State == "MERGED"
+	return current, found.State == "OPEN", nil
 }
 
 // LineCounts and CIStates are separate from PullRequests because GitHub computes both

@@ -64,12 +64,15 @@ func (*watcherPlugin) Setup(host *plugin.Host) error {
 }
 
 // inScope says whether an event may wake the watcher. A pull request event does only when its
-// pull request is still on the board and in one of the tiers; one whose pull request is gone was
-// merged or closed. Other events, such as a session's reply, always do. It reads the board, so it
-// runs on the update loop.
+// pull request is in one of the tiers, as the row of the event has it or, for an event without one, as
+// the board has it; an event without a row whose pull request is gone from the board does not. Other
+// events, such as a session's reply, always do. It reads the board, so it runs on the update loop.
 func inScope(host *plugin.Host, tiers []string, event plugin.Event) bool {
 	if event.Board != pullrequests.BoardName {
 		return true
+	}
+	if row, hasRow := event.Row.(pullrequests.Row); hasRow {
+		return inTiers(row, tiers)
 	}
 	row, found := host.Row(pullrequests.BoardName, event.RowKey)
 	if !found {

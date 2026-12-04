@@ -387,6 +387,70 @@ func TestSuggestAddsARowAndAMarkOnThePullRequestAndAnEventClearsBoth(t *testing.
 	live.waitUntilGone(suggestionMark)
 }
 
+// departedPullRequest is a pull request that is no longer on the board, by the viewer unless the
+// change says otherwise.
+func (live *liveWatcher) departedPullRequest(change func(*pullrequests.PullRequest)) pullrequests.Row {
+	pullRequest := live.signIn
+	pullRequest.Number, pullRequest.Title, pullRequest.URL = 9, "Remove the old checkout", "https://example.test/pull/9"
+	if change != nil {
+		change(&pullRequest)
+	}
+	return pullrequests.Row{PullRequest: pullRequest, Viewer: "viewer"}
+}
+
+func (live *liveWatcher) publishAbout(row pullrequests.Row, kind string) {
+	live.publish(plugin.Event{Board: pullrequests.BoardName, RowKey: row.Key(), Kind: kind, Summary: row.PullRequest.Title + ": " + kind, Row: row})
+}
+
+func (live *liveWatcher) assertNoTurn() {
+	live.t.Helper()
+	select {
+	case prompt := <-live.provider.prompts:
+		live.t.Fatalf("a turn started: %q", prompt)
+	case <-time.After(200 * time.Millisecond):
+	}
+}
+
+func TestMergedPullRequestOfTheTiersWakesTheWatcherAfterItLeftTheBoard(t *testing.T) {
+	live := startWatcher(t, "")
+	merged := live.departedPullRequest(nil)
+
+	live.publishAbout(merged, pullrequests.EventMerged)
+
+	prompt := live.nextPrompt()
+	if !strings.Contains(prompt, pullrequests.EventMerged+" "+merged.PullRequest.Title) {
+		t.Fatalf("prompt = %q", prompt)
+	}
+}
+
+func TestMergedPullRequestOutsideTheTiersDoesNotWakeTheWatcher(t *testing.T) {
+	live := startWatcher(t, "")
+	merged := live.departedPullRequest(func(pullRequest *pullrequests.PullRequest) { pullRequest.Author = "someone-else" })
+
+	live.publishAbout(merged, pullrequests.EventMerged)
+
+	live.assertNoTurn()
+}
+
+func TestPullRequestThatLeftWithoutAKnownOutcomeDoesNotWakeTheWatcher(t *testing.T) {
+	live := startWatcher(t, "")
+
+	live.publishAbout(live.departedPullRequest(nil), pullrequests.EventLeft)
+
+	live.assertNoTurn()
+}
+
+func TestEventForAPullRequestThatLeftClearsItsSuggestion(t *testing.T) {
+	live := startWatcher(t, "")
+	live.suggest("merge", "Approved and CI passed.")
+	live.waitFor(suggestionMark)
+
+	live.publish(plugin.Event{Board: pullrequests.BoardName, RowKey: live.signIn.URL, Kind: pullrequests.EventLeft, Summary: "storefront #1: merged or closed"})
+
+	live.showWatcher()
+	live.waitUntilGone("Suggests: merge")
+}
+
 func TestEventForAnotherPullRequestLeavesTheSuggestionAlone(t *testing.T) {
 	live := startWatcher(t, "")
 	live.suggest("ready", "The draft is complete.")

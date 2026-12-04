@@ -85,6 +85,7 @@ func (pullRequests *pullRequestsPlugin) Setup(host *plugin.Host) error {
 		Actions: board.actions(),
 		Facets:  board.facets(selected, pullRequests.showBots),
 	})
+	host.Subscribe(reportHowPullRequestsLeft(host, provider))
 	return nil
 }
 

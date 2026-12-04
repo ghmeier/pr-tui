@@ -5,14 +5,19 @@ import (
 	"slices"
 	"strings"
 
+	tea "github.com/charmbracelet/bubbletea"
+
 	"github.com/ghmeier/pr-tui/internal/plugin"
 )
 
 // The kinds of event the board reports, for plugins that subscribe to them. A pull request that
-// leaves the board was merged or closed; the board cannot tell which.
+// leaves the board was merged or closed, and the board reports a "left" event without knowing
+// which. It reports one of EventMerged or EventClosed after that, once the provider says.
 const (
 	EventOpened            = "opened"
 	EventLeft              = "left"
+	EventMerged            = "merged"
+	EventClosed            = "closed"
 	EventCIFailed          = "ci_failed"
 	EventCIPassed          = "ci_passed"
 	EventApproved          = "approved"
@@ -99,6 +104,36 @@ func eventAbout(row Row, kind, text string) plugin.Event {
 		RowKey:  row.Key(),
 		Kind:    kind,
 		Summary: row.PullRequest.label() + ": " + text,
+		Row:     row,
+	}
+}
+
+// reportHowPullRequestsLeft looks up each pull request that left the board and publishes whether it
+// was merged or closed. The lookup is slow, so it runs in the returned command; a pull request
+// that cannot be looked up, or that is open again, is not reported.
+func reportHowPullRequestsLeft(host *plugin.Host, provider Provider) func(events []plugin.Event) tea.Cmd {
+	return func(events []plugin.Event) tea.Cmd {
+		var commands []tea.Cmd
+		for _, event := range events {
+			row, isRow := event.Row.(Row)
+			if event.Board != BoardName || event.Kind != EventLeft || !isRow {
+				continue
+			}
+			commands = append(commands, func() tea.Msg {
+				current, open, err := provider.PullRequest(row.PullRequest)
+				if err != nil || open {
+					return nil
+				}
+				row.PullRequest = current
+				if current.Merged {
+					host.Publish(eventAbout(row, EventMerged, "merged"))
+				} else {
+					host.Publish(eventAbout(row, EventClosed, "closed"))
+				}
+				return nil
+			})
+		}
+		return tea.Batch(commands...)
 	}
 }
 

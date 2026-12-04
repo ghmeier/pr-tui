@@ -129,6 +129,8 @@ type fakeProvider struct {
 	// pull request that was loaded on its own.
 	listings int
 	reloaded []string
+	// departed holds, for each pull request that is no longer open, what a lookup of it returns.
+	departed map[string]PullRequest
 }
 
 // newFakeProvider has three pull requests, newest first: a draft from a person and a bot's
@@ -255,7 +257,22 @@ func (fake *fakeProvider) PullRequest(pr PullRequest) (PullRequest, bool, error)
 			return stored, true, nil
 		}
 	}
+	if departed, found := fake.departed[pr.URL]; found {
+		return departed, false, nil
+	}
 	return pr, false, nil
+}
+
+// close takes the pull request off the open list, so that a lookup of it says whether it was merged.
+func (fake *fakeProvider) close(pr PullRequest, merged bool) {
+	fake.mutex.Lock()
+	defer fake.mutex.Unlock()
+	fake.pullRequests = slices.DeleteFunc(fake.pullRequests, func(open PullRequest) bool { return open.URL == pr.URL })
+	pr.Merged = merged
+	if fake.departed == nil {
+		fake.departed = map[string]PullRequest{}
+	}
+	fake.departed[pr.URL] = pr
 }
 
 func (fake *fakeProvider) loads() (listings int, reloaded []string) {
