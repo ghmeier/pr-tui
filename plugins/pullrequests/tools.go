@@ -70,12 +70,12 @@ func (board *pullRequestBoard) listPullRequests(call plugin.ToolCall) plugin.Too
 	summaries := make([]pullRequestSummary, len(rows))
 	for index, toolRow := range rows {
 		row := toolRow.Row.(Row)
-		pr := row.PullRequest
+		pullRequest := row.PullRequest
 		summaries[index] = pullRequestSummary{
-			Repository: pr.Repository.FullName(), Number: pr.Number, Title: pr.Title, URL: pr.URL, Author: pr.Author,
-			Draft: pr.IsDraft, HeadBranch: pr.HeadBranch, BaseBranch: pr.BaseBranch, ReviewDecision: pr.ReviewDecision.String(),
-			Conflict: pr.HasConflicts, AutoMerge: pr.AutoMerge, InMergeQueue: pr.InMergeQueue,
-			RequestedReviewers: nonNil(pr.RequestedUsers), RequestedTeams: nonNil(pr.RequestedTeams),
+			Repository: pullRequest.Repository.FullName(), Number: pullRequest.Number, Title: pullRequest.Title, URL: pullRequest.URL, Author: pullRequest.Author,
+			Draft: pullRequest.IsDraft, HeadBranch: pullRequest.HeadBranch, BaseBranch: pullRequest.BaseBranch, ReviewDecision: pullRequest.ReviewDecision.String(),
+			Conflict: pullRequest.HasConflicts, AutoMerge: pullRequest.AutoMerge, InMergeQueue: pullRequest.InMergeQueue,
+			RequestedReviewers: nonNil(pullRequest.RequestedUsers), RequestedTeams: nonNil(pullRequest.RequestedTeams),
 			Tier: board.settings.tierName(row), Cells: toolRow.Cells,
 		}
 	}
@@ -90,15 +90,14 @@ func nonNil(values []string) []string {
 	return values
 }
 
-// findPullRequest is the pull request on the board with the URL, or a failed result that names it.
-func findPullRequest(call plugin.ToolCall, url string) (PullRequest, *plugin.ToolResult) {
+// findPullRequest is the pull request on the board with the URL, or an error that names it.
+func findPullRequest(call plugin.ToolCall, url string) (PullRequest, error) {
 	for _, toolRow := range call.Rows(BoardName) {
-		if pr := toolRow.Row.(Row).PullRequest; pr.URL == url {
-			return pr, nil
+		if pullRequest := toolRow.Row.(Row).PullRequest; pullRequest.URL == url {
+			return pullRequest, nil
 		}
 	}
-	failed := plugin.ToolError(fmt.Errorf("%q is not a pull request on the board; list_pull_requests has the open ones", url))
-	return PullRequest{}, &failed
+	return PullRequest{}, fmt.Errorf("%q is not a pull request on the board; list_pull_requests has the open ones", url)
 }
 
 type conversationEntry struct {
@@ -141,20 +140,20 @@ func (state ReviewState) String() string {
 }
 
 func (board *pullRequestBoard) readConversation(call plugin.ToolCall) plugin.ToolResult {
-	pr, failed := findPullRequest(call, call.Arguments.(pullRequestInput).URL)
-	if failed != nil {
-		return *failed
+	pullRequest, err := findPullRequest(call, call.Arguments.(pullRequestInput).URL)
+	if err != nil {
+		return plugin.ToolError(err)
 	}
 	return plugin.ToolResult{Command: func() (any, error) {
-		description, err := board.provider.Description(pr)
+		description, err := board.provider.Description(pullRequest)
 		if err != nil {
 			return nil, err
 		}
-		entries, err := board.provider.Conversation(pr)
+		entries, err := board.provider.Conversation(pullRequest)
 		if err != nil {
 			return nil, err
 		}
-		comments, err := board.provider.Comments(pr)
+		comments, err := board.provider.Comments(pullRequest)
 		if err != nil {
 			return nil, err
 		}
@@ -182,20 +181,20 @@ func (board *pullRequestBoard) readConversation(call plugin.ToolCall) plugin.Too
 }
 
 func (board *pullRequestBoard) enableAutoMerge(call plugin.ToolCall) plugin.ToolResult {
-	pr, failed := findPullRequest(call, call.Arguments.(pullRequestInput).URL)
-	if failed != nil {
-		return *failed
+	pullRequest, err := findPullRequest(call, call.Arguments.(pullRequestInput).URL)
+	if err != nil {
+		return plugin.ToolError(err)
 	}
-	if pr.IsDraft {
-		return plugin.ToolError(fmt.Errorf("%s is a draft, and marking it ready is the person's decision; nothing was changed", pr.label()))
+	if pullRequest.IsDraft {
+		return plugin.ToolError(fmt.Errorf("%s is a draft, and marking it ready is the person's decision; nothing was changed", pullRequest.label()))
 	}
 	return plugin.ToolResult{
 		Refresh: true,
 		Command: func() (any, error) {
-			if err := board.provider.SetAutoMerge(pr, true); err != nil {
+			if err := board.provider.SetAutoMerge(pullRequest, true); err != nil {
 				return nil, err
 			}
-			return map[string]any{"url": pr.URL, "auto_merge": true}, nil
+			return map[string]any{"url": pullRequest.URL, "auto_merge": true}, nil
 		},
 	}
 }

@@ -6,7 +6,6 @@ import (
 	"reflect"
 	"slices"
 	"strings"
-	"sync"
 
 	tea "github.com/charmbracelet/bubbletea"
 
@@ -103,17 +102,12 @@ func (host *Host) validateTools() error {
 }
 
 // toolHub carries calls from the server's goroutines to the update loop, the way eventHub carries
-// published events.
+// published events, through an inbox.
 type toolHub struct {
 	address string
 	tools   []Tool
-
-	mutex sync.Mutex
-	// queue holds the calls that the update loop has not started yet, oldest first.
-	queue []*toolRequest
-	// wake has room for one signal, so a caller never blocks and the listener never misses a
-	// call that was queued while it was busy.
-	wake chan struct{}
+	// requests holds the calls that the update loop has not started yet.
+	requests *inbox[*toolRequest]
 }
 
 func newToolHub(host *Host) *toolHub {
@@ -121,7 +115,7 @@ func newToolHub(host *Host) *toolHub {
 	for index, added := range host.tools {
 		tools[index] = added.tool
 	}
-	return &toolHub{address: host.file.MCP.Address, tools: tools, wake: make(chan struct{}, 1)}
+	return &toolHub{address: host.file.MCP.Address, tools: tools, requests: newInbox[*toolRequest]()}
 }
 
 type toolRequest struct {
@@ -141,13 +135,7 @@ type toolReply struct {
 // give up.
 func (hub *toolHub) call(ctx context.Context, tool Tool, arguments any) (any, error) {
 	request := &toolRequest{context: ctx, tool: tool, arguments: arguments, reply: make(chan toolReply, 1)}
-	hub.mutex.Lock()
-	hub.queue = append(hub.queue, request)
-	hub.mutex.Unlock()
-	select {
-	case hub.wake <- struct{}{}:
-	default:
-	}
+	hub.requests.send(request)
 	select {
 	case reply := <-request.reply:
 		return reply.value, reply.err
@@ -172,18 +160,7 @@ type toolFinishedMessage struct {
 // starts a new one each time it handles the message, so exactly one is waiting.
 func (m *Model) listenForToolCalls() tea.Cmd {
 	hub := m.tools
-	return func() tea.Msg {
-		for {
-			<-hub.wake
-			hub.mutex.Lock()
-			requests := hub.queue
-			hub.queue = nil
-			hub.mutex.Unlock()
-			if len(requests) > 0 {
-				return toolCallsMessage{requests: requests}
-			}
-		}
-	}
+	return func() tea.Msg { return toolCallsMessage{requests: hub.requests.receive()} }
 }
 
 // runToolCalls starts each queued call and listens for the next.

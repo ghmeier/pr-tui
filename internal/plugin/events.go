@@ -2,7 +2,6 @@ package plugin
 
 import (
 	"slices"
-	"sync"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -29,17 +28,13 @@ type eventHub struct {
 	// handlers are only added while plugins are set up, before any model runs, so they need no lock.
 	handlers []func(events []Event) tea.Cmd
 
-	mutex sync.Mutex
-	// batches are the published events that no subscriber has seen yet, one batch for each call to
-	// Publish, oldest first.
-	batches [][]Event
-	// wake has room for one signal, so a publisher never blocks and the listener never misses a
-	// batch that was queued while it was busy.
-	wake chan struct{}
+	// batches holds the published events that no subscriber has seen yet, one batch for each call
+	// to Publish.
+	batches *inbox[[]Event]
 }
 
 func newEventHub() *eventHub {
-	return &eventHub{wake: make(chan struct{}, 1)}
+	return &eventHub{batches: newInbox[[]Event]()}
 }
 
 // refreshBoardMessage asks the host to reload a board.
@@ -62,14 +57,7 @@ func (host *Host) Publish(events ...Event) {
 		return
 	}
 	events = stampTimes(slices.Clone(events), time.Now())
-	hub := host.events
-	hub.mutex.Lock()
-	hub.batches = append(hub.batches, events)
-	hub.mutex.Unlock()
-	select {
-	case hub.wake <- struct{}{}:
-	default:
-	}
+	host.events.batches.send(events)
 }
 
 // RefreshBoard reloads the named board, as its refresh key does. It returns nil for a name no board
@@ -96,18 +84,7 @@ func stampTimes(events []Event, now time.Time) []Event {
 // model starts a new one each time it handles the message, so exactly one is waiting.
 func (m *Model) listenForEvents() tea.Cmd {
 	hub := m.events
-	return func() tea.Msg {
-		for {
-			<-hub.wake
-			hub.mutex.Lock()
-			batches := hub.batches
-			hub.batches = nil
-			hub.mutex.Unlock()
-			if len(batches) > 0 {
-				return publishedMessage{batches: batches}
-			}
-		}
-	}
+	return func() tea.Msg { return publishedMessage{batches: hub.batches.receive()} }
 }
 
 // deliverPublished hands each published batch to the subscribers and listens for the next.

@@ -22,10 +22,10 @@ func FreeAddress(t *testing.T) string {
 	return listener.Addr().String()
 }
 
-// RunProgram runs the model in a real program that has no terminal, as the update loop that calls
+// runProgram runs the model in a real program that has no terminal, as the update loop that calls
 // to the tools reach, and stops it when the test ends. The program starts the model's boards
 // itself, so a test waits for what it needs to have loaded instead of settling commands.
-func RunProgram(t *testing.T, model tea.Model) {
+func runProgram(t *testing.T, model tea.Model) {
 	t.Helper()
 	program := tea.NewProgram(model, tea.WithInput(nil), tea.WithOutput(io.Discard), tea.WithoutRenderer(), tea.WithoutSignalHandler())
 	finished := make(chan struct{})
@@ -52,7 +52,7 @@ func ServeTools(t *testing.T, url string, model interface {
 }) *ToolClient {
 	t.Helper()
 	t.Cleanup(model.ServeTools())
-	RunProgram(t, model)
+	runProgram(t, model)
 	client := mcp.NewClient(&mcp.Implementation{Name: "test"}, nil)
 	session, err := client.Connect(context.Background(), &mcp.StreamableClientTransport{Endpoint: url}, nil)
 	if err != nil {

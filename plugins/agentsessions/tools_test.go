@@ -76,7 +76,7 @@ func TestReplyPublishesASessionReplyEventWithTheFullTextInDetail(t *testing.T) {
 	}
 	eventually(t, "the event", func() bool { return len(listener.received()) == 1 })
 	event := listener.received()[0]
-	if event.Kind != ReplyKind || event.Summary != "storefront-1: Renamed the helper." {
+	if event.Kind != replyKind || event.Summary != "storefront-1: Renamed the helper." {
 		t.Fatalf("event = %+v", event)
 	}
 	if !strings.Contains(event.Detail, message) || !strings.Contains(event.Detail, fixture.signIn.URL) {
