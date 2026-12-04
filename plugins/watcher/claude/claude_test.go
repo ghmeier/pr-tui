@@ -75,7 +75,7 @@ func TestFirstWakeStartsAConversationAndLaterOnesResumeIt(t *testing.T) {
 	line := func(sessionFlag string) string {
 		return "claude -p " + sessionFlag + " session-1 --model sonnet --setting-sources=project --strict-mcp-config " +
 			`--mcp-config={"mcpServers":{"prs":{"type":"http","url":"http://127.0.0.1:7341/mcp"}}} ` +
-			"--allowed-tools=mcp__prs --tools= --output-format json --append-system-prompt Watch the pull requests. --name prs-watcher"
+			"--allowed-tools=mcp__prs --disallowed-tools=mcp__prs__reply --tools= --output-format json --append-system-prompt Watch the pull requests. --name prs-watcher"
 	}
 	if len(fake.commands) != 2 || strings.Join(fake.commands[0], " ") != line("--session-id") || strings.Join(fake.commands[1], " ") != line("--resume") {
 		t.Fatalf("commands = %q", fake.commands)
