@@ -452,8 +452,8 @@ func TestWIsNotOfferedOnAPullRequestWithoutASuggestion(t *testing.T) {
 	live := startWatcher(t, "")
 
 	live.press("w")
+	live.showWatcher()
 
-	live.waitFor(live.signIn.Title)
 	if screen := live.observed.text(); strings.Contains(screen, "watcher suggestion") || strings.Contains(screen, live.signIn.URL) {
 		t.Fatalf("screen = %s", screen)
 	}
