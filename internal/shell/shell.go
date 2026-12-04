@@ -36,6 +36,11 @@ var RunWithInput = func(input string, arguments ...string) ([]byte, error) {
 	return run("", input, arguments)
 }
 
+// RunInWithInput is RunIn with the text written to the command's standard input. Tests replace it.
+var RunInWithInput = func(directory, input string, arguments ...string) ([]byte, error) {
+	return run(directory, input, arguments)
+}
+
 func run(directory, input string, arguments []string) ([]byte, error) {
 	var standardError bytes.Buffer
 	command := exec.Command(arguments[0], arguments[1:]...)

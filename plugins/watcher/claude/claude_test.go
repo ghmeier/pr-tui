@@ -2,6 +2,8 @@ package claude
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -14,7 +16,10 @@ import (
 type fakeShell struct {
 	commands [][]string
 	prompts  []string
-	outcomes []outcome
+	// directories are where each run was started, and cache is the cache directory they are under.
+	directories []string
+	cache       string
+	outcomes    []outcome
 }
 
 type outcome struct {
@@ -24,15 +29,19 @@ type outcome struct {
 
 func installFakeShell(t *testing.T, outcomes ...outcome) *fakeShell {
 	t.Helper()
-	fake := &fakeShell{outcomes: outcomes}
-	originalRun, originalSessionID := shell.RunWithInput, newSessionID
-	t.Cleanup(func() { shell.RunWithInput, newSessionID = originalRun, originalSessionID })
+	fake := &fakeShell{outcomes: outcomes, cache: t.TempDir()}
+	originalRun, originalSessionID, originalCache := shell.RunInWithInput, newSessionID, cacheDirectory
+	t.Cleanup(func() {
+		shell.RunInWithInput, newSessionID, cacheDirectory = originalRun, originalSessionID, originalCache
+	})
+	cacheDirectory = func() (string, error) { return fake.cache, nil }
 	issued := 0
 	newSessionID = func() string {
 		issued++
 		return "session-" + string(rune('0'+issued))
 	}
-	shell.RunWithInput = func(input string, arguments ...string) ([]byte, error) {
+	shell.RunInWithInput = func(directory, input string, arguments ...string) ([]byte, error) {
+		fake.directories = append(fake.directories, directory)
 		fake.prompts = append(fake.prompts, input)
 		fake.commands = append(fake.commands, arguments)
 		if len(fake.outcomes) == 0 {
@@ -64,15 +73,33 @@ func TestFirstWakeStartsAConversationAndLaterOnesResumeIt(t *testing.T) {
 		t.Fatalf("errors = %v and %v", firstErr, secondErr)
 	}
 	line := func(sessionFlag string) string {
-		return "claude -p " + sessionFlag + " session-1 --model sonnet --strict-mcp-config " +
+		return "claude -p " + sessionFlag + " session-1 --model sonnet --setting-sources=project --strict-mcp-config " +
 			`--mcp-config={"mcpServers":{"prs":{"type":"http","url":"http://127.0.0.1:7341/mcp"}}} ` +
 			"--allowed-tools=mcp__prs --tools= --output-format json --append-system-prompt Watch the pull requests. --name prs-watcher"
 	}
 	if len(fake.commands) != 2 || strings.Join(fake.commands[0], " ") != line("--session-id") || strings.Join(fake.commands[1], " ") != line("--resume") {
 		t.Fatalf("commands = %q", fake.commands)
 	}
+	expectedDirectory := filepath.Join(fake.cache, "prs", "watcher")
+	if info, err := os.Stat(expectedDirectory); err != nil || !info.IsDir() {
+		t.Fatalf("the working directory %s was not made: %v", expectedDirectory, err)
+	}
+	if len(fake.directories) != 2 || fake.directories[0] != expectedDirectory || fake.directories[1] != expectedDirectory {
+		t.Fatalf("directories = %q, expected %s for both", fake.directories, expectedDirectory)
+	}
 	if fake.prompts[0] != "first prompt" || fake.prompts[1] != "second prompt" {
 		t.Fatalf("prompts = %q", fake.prompts)
+	}
+}
+
+func TestWakeFailsWithoutRunningClaudeWhenThereIsNoCacheDirectory(t *testing.T) {
+	fake := installFakeShell(t)
+	cacheDirectory = func() (string, error) { return "", errors.New("no home directory") }
+
+	_, err := newProvider().Wake("prompt")
+
+	if err == nil || !strings.Contains(err.Error(), "no home directory") || len(fake.commands) != 0 {
+		t.Fatalf("error = %v, commands = %q", err, fake.commands)
 	}
 }
 

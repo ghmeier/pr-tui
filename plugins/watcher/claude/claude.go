@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 
@@ -19,6 +21,9 @@ func init() {
 		return &provider{settings: settings}, nil
 	})
 }
+
+// cacheDirectory is where the watcher's working directory is made. Tests replace it.
+var cacheDirectory = os.UserCacheDir
 
 // newSessionID makes the id of a conversation. Tests replace it.
 var newSessionID = func() string {
@@ -56,19 +61,41 @@ func (provider *provider) Wake(prompt string) (string, error) {
 	return provider.run(prompt, "--session-id")
 }
 
+// workingDirectory is the directory claude runs in, made if it is missing. It belongs to prs, so
+// the hooks and CLAUDE.md of whatever repository prs was started in stay out of the watcher, and
+// the same directory lets a later turn find the conversation, because claude looks a conversation
+// up by its working directory.
+func workingDirectory() (string, error) {
+	cache, err := cacheDirectory()
+	if err != nil {
+		return "", fmt.Errorf("finding a directory for the watcher to run in: %w", err)
+	}
+	directory := filepath.Join(cache, "prs", "watcher")
+	if err := os.MkdirAll(directory, 0o755); err != nil {
+		return "", fmt.Errorf("making the watcher's directory: %w", err)
+	}
+	return directory, nil
+}
+
 // run runs one turn with the flag that names the conversation. The prompt goes on standard input,
 // because the lists that --tools and --allowed-tools take would swallow a prompt given as an
-// argument, and those flags use the = form for the same reason.
+// argument, and those flags use the = form for the same reason. Only project settings are read,
+// which with the directory above leaves out the person's hooks and plugins, and the prs server
+// comes from --mcp-config.
 func (provider *provider) run(prompt, sessionFlag string) (string, error) {
+	directory, err := workingDirectory()
+	if err != nil {
+		return "", err
+	}
 	servers, err := json.Marshal(map[string]any{
 		"mcpServers": map[string]any{"prs": map[string]string{"type": "http", "url": provider.settings.ToolServerURL}},
 	})
 	if err != nil {
 		return "", err
 	}
-	output, err := shell.RunWithInput(prompt,
+	output, err := shell.RunInWithInput(directory, prompt,
 		"claude", "-p", sessionFlag, provider.sessionID, "--model", provider.settings.Model,
-		"--strict-mcp-config", "--mcp-config="+string(servers), "--allowed-tools=mcp__prs", "--tools=",
+		"--setting-sources=project", "--strict-mcp-config", "--mcp-config="+string(servers), "--allowed-tools=mcp__prs", "--tools=",
 		"--output-format", "json", "--append-system-prompt", provider.settings.Instructions, "--name", "prs-watcher")
 	if err != nil {
 		return "", err
