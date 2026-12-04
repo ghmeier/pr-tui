@@ -52,6 +52,9 @@ type boardState struct {
 	offerable []Action
 	// running counts the commands of effects that have started and not yet finished.
 	running int
+	// screen is what draws the board's pane, for a board whose spec has a Screen. It is made the
+	// first time the board's tab is shown, and nil until then.
+	screen Screen
 }
 
 func (board *boardState) selected() (Row, bool) {

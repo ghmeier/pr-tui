@@ -55,7 +55,7 @@ func startWatcher(t *testing.T, watcherSettings string) *liveWatcher {
 	live := &liveWatcher{t: t, provider: provider, observed: observed, publish: publisher.host.Publish, seen: publisher.seen, signIn: signIn, tidy: tidy}
 	t.Cleanup(model.ServeTools())
 	live.program = plugintest.RunProgram(t, observed)
-	live.program.Send(tea.WindowSizeMsg{Width: 200, Height: 30})
+	live.program.Send(tea.WindowSizeMsg{Width: 400, Height: 30})
 	live.client = plugintest.ConnectTools(t, host.ToolServerURL())
 	live.waitFor(signIn.Title)
 	return live
@@ -86,10 +86,16 @@ func (live *liveWatcher) waitUntilGone(text string) {
 	}
 }
 
-// showWatcher moves from the pull request board to the Watcher board.
+// showWatcher moves from the pull request board to the Watcher tab, where the chat has the focus.
 func (live *liveWatcher) showWatcher() {
 	live.press("tab")
 	live.waitFor(summaryHeader)
+	live.waitFor("Message the watcher")
+}
+
+// focusSuggestions leaves the chat for the suggestions, whose keys then apply.
+func (live *liveWatcher) focusSuggestions() {
+	live.press("esc")
 }
 
 // showPullRequests moves back to the pull request board.
@@ -144,12 +150,6 @@ const summaryHeader = "Summary"
 // pausedRowText is part of the row that says waking is paused.
 const pausedRowText = "Press p to resume"
 
-// openChat opens the chat screen from the Watcher board.
-func (live *liveWatcher) openChat() {
-	live.press("c")
-	live.waitFor("Message the watcher")
-}
-
 // say types the text into the chat and sends it.
 func (live *liveWatcher) say(text string) {
 	for _, character := range text {
@@ -171,7 +171,6 @@ func TestMessageTypedInTheChatStartsATurnAtOnceEvenWhenTheHourlyCapIsReached(t *
 	live.nextPrompt()
 	live.wakeWith(pullrequests.EventApproved)
 	live.waitForEvent(eventPaused)
-	live.openChat()
 
 	live.say("Check the sign-in form again.")
 
@@ -187,7 +186,6 @@ func TestMessageTypedInTheChatStartsATurnAtOnceEvenWhenTheHourlyCapIsReached(t *
 func TestBlankMessageInTheChatSendsNothing(t *testing.T) {
 	live := startWatcher(t, "")
 	live.showWatcher()
-	live.openChat()
 
 	live.say("   ")
 
@@ -199,7 +197,6 @@ func TestChatShowsTheMessageTheReplyAndTheActionsButNotTheReads(t *testing.T) {
 	live.provider.setOutcome("Turned on auto-merge for storefront #1.", nil)
 	live.provider.setToolUses(readOnlyToolUse, actingToolUse)
 	live.showWatcher()
-	live.openChat()
 
 	live.say("Merge the sign-in form when it is green.")
 
@@ -220,7 +217,6 @@ func TestChatLeavesOutATurnThatOnlyFoundNothingToDoAfterEvents(t *testing.T) {
 	live.provider.release = make(chan struct{})
 	live.provider.setOutcome("Nothing to do.", nil)
 	live.showWatcher()
-	live.openChat()
 	live.wakeWith(pullrequests.EventCIFailed)
 	live.nextPrompt()
 	live.provider.release <- struct{}{}
@@ -241,7 +237,6 @@ func TestChatShowsATurnWokenByEventsThatActed(t *testing.T) {
 	live.provider.setOutcome("Nothing to do", nil)
 	live.provider.setToolUses(actingToolUse)
 	live.showWatcher()
-	live.openChat()
 
 	live.wakeWith(pullrequests.EventApproved)
 
@@ -255,7 +250,6 @@ func TestChatMarksAToolUseThatFailed(t *testing.T) {
 	failed.Failed = true
 	live.provider.setToolUses(failed)
 	live.showWatcher()
-	live.openChat()
 
 	live.say("Merge it.")
 
@@ -267,7 +261,6 @@ func TestChatShowsAFailedTurnWithItsError(t *testing.T) {
 	live := startWatcher(t, "")
 	live.provider.setOutcome("", errors.New("claude is not logged in"))
 	live.showWatcher()
-	live.openChat()
 
 	live.say("Hello?")
 
@@ -277,9 +270,10 @@ func TestChatShowsAFailedTurnWithItsError(t *testing.T) {
 func TestChatShowsAMessageAsWaitingWhileWakingIsPaused(t *testing.T) {
 	live := startWatcher(t, "")
 	live.showWatcher()
+	live.focusSuggestions()
 	live.press("p")
 	live.waitFor(pausedRowText)
-	live.openChat()
+	live.press("h")
 
 	live.say("Look at the failing build.")
 
@@ -288,25 +282,43 @@ func TestChatShowsAMessageAsWaitingWhileWakingIsPaused(t *testing.T) {
 	live.assertNoTurn()
 }
 
-func TestWatcherBoardListsSuggestionsAndNoTurns(t *testing.T) {
+func TestWatcherTabShowsTheChatInputBesideTheSuggestions(t *testing.T) {
 	live := startWatcher(t, "")
-	live.provider.setOutcome("Handled the failure.", nil)
 	live.suggest("merge", "Approved and CI passed.")
+
 	live.showWatcher()
 	live.waitFor("Suggests: merge")
 
-	live.wakeWith(pullrequests.EventCIFailed)
-	live.nextPrompt()
-	time.Sleep(200 * time.Millisecond)
-
-	if screen := live.observed.Screen(); strings.Contains(screen, "Handled the failure.") {
-		t.Fatalf("the board shows a turn:\n%s", screen)
+	screen := live.observed.Screen()
+	titles := lineContaining(t, screen, "Suggestions")
+	header := lineContaining(t, screen, summaryHeader)
+	if !strings.Contains(titles, "Chat") || strings.Index(titles, "Chat") > strings.Index(titles, "Suggestions") {
+		t.Errorf("the chat does not sit left of the suggestions: %q", titles)
 	}
+	if separator := strings.Index(header, "│"); separator < 0 || separator > strings.Index(header, summaryHeader) {
+		t.Errorf("the suggestions header is not right of the chat: %q", header)
+	}
+	if !strings.Contains(screen, "> Message the watcher") {
+		t.Errorf("the chat input is not drawn:\n%s", screen)
+	}
+}
+
+// lineContaining is the first line of the screen with the text.
+func lineContaining(t *testing.T, screen, text string) string {
+	t.Helper()
+	for _, line := range strings.Split(screen, "\n") {
+		if strings.Contains(line, text) {
+			return line
+		}
+	}
+	t.Fatalf("no line shows %q:\n%s", text, screen)
+	return ""
 }
 
 func TestPausingKeepsEventsQueuedAndResumingRunsOneTurnWithAllOfThem(t *testing.T) {
 	live := startWatcher(t, "")
 	live.showWatcher()
+	live.focusSuggestions()
 	live.press("p")
 	live.waitFor(pausedRowText)
 	first := live.wakeWith(pullrequests.EventCIFailed)
@@ -438,6 +450,7 @@ func TestDismissingASuggestionRemovesItsRowAndItsMark(t *testing.T) {
 	live := startWatcher(t, "")
 	live.suggest("ready", "The draft is complete.")
 	live.showWatcher()
+	live.focusSuggestions()
 	live.waitFor("Suggests: mark ready")
 
 	live.press("x")
@@ -451,6 +464,7 @@ func TestEnterOnASuggestionShowsItsReason(t *testing.T) {
 	live := startWatcher(t, "")
 	live.suggest("merge", "Approved, and every comment is answered.")
 	live.showWatcher()
+	live.focusSuggestions()
 	live.waitFor("Suggests: merge")
 
 	live.press("enter")

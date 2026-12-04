@@ -316,19 +316,21 @@ type Edit struct {
 	Done func(text string) tea.Cmd
 }
 
-// Screen is a full-screen view above the board. While any screen is open it receives every key
-// except ctrl+c, a CommandFinished whenever a command started by an effect finishes, and every
+// Screen is a full-screen view above the board, or the drawing of a pane when a board sets
+// Board.Screen. While any screen is open it receives every key except ctrl+c, a CommandFinished whenever a command started by an effect finishes, and every
 // message the host does not recognise, because screens run their own background commands. A
 // screen must ignore messages that are not its own. A screen shows a notice by running an effect
 // through its selection, so that the notice is the board's and appears where every notice does.
 type Screen interface {
 	Init() tea.Cmd
-	// Update returns a nil Screen to close itself.
+	// Update returns a nil Screen to close itself, or, in a pane, to give the focus to the next pane.
 	Update(message tea.Msg) (Screen, tea.Cmd)
 	// View draws the header and body in at most height lines. The host truncates each line to
-	// the width, pads to the height, and draws the status and help lines below.
+	// the width, pads to the height, and draws the status and help lines below. A pane gets the
+	// size of the pane.
 	View(width, height int) string
-	// Help is the screen's keys and labels, in pairs, for the help line. The host adds "esc back".
+	// Help is the screen's keys and labels, in pairs, for the help line. The host adds "esc back"
+	// under a full screen, and the keys that switch tabs under a pane.
 	Help() []string
 	// Status says where the screen is, such as "file 2 of 5", shown dim on the status line when
 	// there is no notice, question, or choice.
@@ -390,6 +392,19 @@ type Board struct {
 	// that title, drawn side by side in registration order. The tab sits where its first board
 	// was registered. Boards without a Tab get a tab of their own, titled by Title.
 	Tab string
+	// Weight is the board's share of the width of its row of panes, relative to the other boards
+	// of that row. Zero counts as one, so boards that set no weight share the width equally.
+	Weight int
+	// Screen, when set, draws the board's pane with a screen instead of a table, and the board
+	// needs no Load, Columns, or Facets: it is never loaded and has no rows, cursor, filter, or
+	// refresh. The host makes the screen once, the first time the board's tab is shown, with a
+	// selection that has no row, so selection.Run works as it does for any screen. While the pane
+	// has the focus every key but tab, shift+tab, and ctrl+c goes to the screen's Update, q
+	// included, and an Update that returns nil hands the focus to the next pane of the tab
+	// instead of closing anything. A mouse event inside the pane reaches the screen with X and Y
+	// counted from the top left corner of the area the screen draws in. The screen also gets the
+	// messages the host does not handle, whether or not its tab is shown.
+	Screen func(selection Selection) Screen
 	// RefreshInterval, when set, is how often this board reloads instead of the configured
 	// refresh_interval, unless Busy says there is nothing in progress. A board whose tab is not
 	// shown never reloads faster than the configured refresh_interval.

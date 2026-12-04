@@ -90,6 +90,7 @@ func (screen *chatScreen) handleKey(message tea.KeyMsg) (plugin.Screen, tea.Cmd)
 	key := message.String()
 	switch key {
 	case "esc":
+		// The host moves the focus on to the suggestions.
 		return nil, nil
 	case "enter":
 		if text := strings.TrimSpace(screen.input.Value()); text != "" {
@@ -133,7 +134,7 @@ func (screen *chatScreen) View(width, height int) string {
 }
 
 func (screen *chatScreen) Help() []string {
-	return []string{"enter", "send", "↑/↓", "scroll"}
+	return []string{"enter", "send", "↑/↓", "scroll", "esc", "suggestions"}
 }
 
 // conversationLines draws the turns oldest first, then the messages still waiting, then what the
@@ -158,7 +159,7 @@ func (screen *chatScreen) conversationLines(state conversation) []string {
 		entries = append(entries, []string{ui.DimStyle.Render("Watcher is working…")})
 	}
 	if state.paused {
-		entries = append(entries, []string{ui.DimStyle.Render("Paused: messages wait until you resume with p on the Watcher board.")})
+		entries = append(entries, []string{ui.DimStyle.Render("Paused: messages wait until you resume with p in the suggestions list.")})
 	}
 	if len(entries) == 0 {
 		return []string{ui.DimStyle.Render("No conversation yet. Type a message below.")}

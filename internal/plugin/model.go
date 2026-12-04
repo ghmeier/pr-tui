@@ -206,9 +206,24 @@ func (m *Model) moveFocus(step int) {
 func (m *Model) switchTab(step int) tea.Cmd {
 	next := (m.currentTab() + step + len(m.tabs)) % len(m.tabs)
 	m.active = m.tabs[next].focused
-	var commands []tea.Cmd
+	commands := []tea.Cmd{m.startScreens(next)}
 	for _, index := range m.tabs[next].boards {
 		commands = append(commands, m.loadWhenDue(index))
+	}
+	return tea.Batch(commands...)
+}
+
+// startScreens makes the screen of each screen pane of the tab that has none yet, and returns the
+// commands that start them. A screen is made once, the first time its tab is shown.
+func (m *Model) startScreens(tabIndex int) tea.Cmd {
+	var commands []tea.Cmd
+	for _, index := range m.tabs[tabIndex].boards {
+		board := m.boards[index]
+		if board.spec.Screen == nil || board.screen != nil {
+			continue
+		}
+		board.screen = board.spec.Screen(m.selectionWithoutRow(index))
+		commands = append(commands, board.screen.Init())
 	}
 	return tea.Batch(commands...)
 }
@@ -230,12 +245,13 @@ func (m *Model) Init() tea.Cmd {
 	return tea.Batch(commands...)
 }
 
-// RefreshAll reloads every board.
+// RefreshAll reloads every board, and makes the screens of the tab that is shown.
 func (m *Model) RefreshAll() tea.Cmd {
-	commands := make([]tea.Cmd, len(m.boards))
+	commands := make([]tea.Cmd, len(m.boards), len(m.boards)+1)
 	for index := range m.boards {
 		commands[index] = m.load(index)
 	}
+	commands = append(commands, m.startScreens(m.currentTab()))
 	return tea.Batch(commands...)
 }
 
@@ -289,7 +305,7 @@ func (m *Model) refreshDue(message refreshTickMessage) tea.Cmd {
 // rest of the delay. A board that is loading does nothing.
 func (m *Model) loadWhenDue(index int) tea.Cmd {
 	board := m.boards[index]
-	if board.loading {
+	if board.loading || board.spec.Screen != nil {
 		return nil
 	}
 	if age, delay := m.ageOf(board), m.delayOf(board); age < delay {
@@ -300,6 +316,9 @@ func (m *Model) loadWhenDue(index int) tea.Cmd {
 
 func (m *Model) load(index int) tea.Cmd {
 	board := m.boards[index]
+	if board.spec.Screen != nil {
+		return nil
+	}
 	board.loadGeneration++
 	board.loading = true
 	generation := board.loadGeneration
@@ -498,6 +517,9 @@ func (m *Model) update(message tea.Msg) tea.Cmd {
 			}
 			return m.updateTopScreen(message)
 		}
+		if m.current().screen != nil {
+			return m.handleScreenPaneKey(message)
+		}
 		return m.handleKey(message.String())
 	default:
 		return m.updateEveryScreen(message)
@@ -572,10 +594,52 @@ func (m *Model) updateTopScreen(message tea.Msg) tea.Cmd {
 	return command
 }
 
+// handleScreenPaneKey routes a key while a screen pane has the focus. The screen gets every key
+// except the ones that switch tabs and ctrl+c, q included, because the screen may type with it. An
+// answer to a pending question gets every key instead, as it does over a full screen.
+func (m *Model) handleScreenPaneKey(message tea.KeyMsg) tea.Cmd {
+	key := message.String()
+	if m.asking() {
+		return m.handleAnswerKey(key)
+	}
+	switch key {
+	case "tab":
+		return m.switchTab(1)
+	case "shift+tab":
+		return m.switchTab(-1)
+	}
+	return m.updatePaneScreen(m.active, message)
+}
+
+// updatePaneScreen gives a key or mouse event to a board's screen pane. A screen that answers with
+// nil stays in place, and the focus moves on to the next pane of the tab, wrapping around.
+func (m *Model) updatePaneScreen(index int, message tea.Msg) tea.Cmd {
+	board := m.boards[index]
+	next, command := board.screen.Update(message)
+	if next != nil {
+		board.screen = next
+		return command
+	}
+	boards := m.tabs[board.tab].boards
+	m.focus(boards[(slices.Index(boards, index)+1)%len(boards)])
+	return command
+}
+
 // updateEveryScreen delivers a message to each open screen, topmost first, because a message
-// from a screen's background command may arrive after other screens were opened above it.
+// from a screen's background command may arrive after other screens were opened above it. Screen
+// panes get it too, whether or not their tab is shown, and stay in place whatever they answer.
 func (m *Model) updateEveryScreen(message tea.Msg) tea.Cmd {
 	var commands []tea.Cmd
+	for _, board := range m.boards {
+		if board.screen == nil {
+			continue
+		}
+		next, command := board.screen.Update(message)
+		commands = append(commands, command)
+		if next != nil {
+			board.screen = next
+		}
+	}
 	for index := len(m.screens) - 1; index >= 0; index-- {
 		next, command := m.screens[index].Update(message)
 		commands = append(commands, command)
@@ -651,11 +715,15 @@ func (m *Model) runAction(key string) tea.Cmd {
 func (m *Model) runActionWithoutRow(key string) tea.Cmd {
 	for _, action := range m.current().spec.Actions {
 		if action.WithoutRow && action.Takes == "" && action.Key == key {
-			selection := Selection{Data: func(string) any { return nil }, boardIndex: m.active}
-			return m.applyEffect(m.active, action.Run(selection))
+			return m.applyEffect(m.active, action.Run(m.selectionWithoutRow(m.active)))
 		}
 	}
 	return nil
+}
+
+// selectionWithoutRow is the selection of a board for something that is not about one of its rows.
+func (m *Model) selectionWithoutRow(index int) Selection {
+	return Selection{Data: func(string) any { return nil }, boardIndex: index}
 }
 
 // runBoardAction runs the board's action with the key on the selection, if it has one.

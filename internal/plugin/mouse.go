@@ -20,6 +20,9 @@ func (m *Model) handleMouse(event tea.MouseMsg) tea.Cmd {
 	if m.mode != boardMode {
 		return nil
 	}
+	if target, found := m.paneAt(event.X, event.Y); found && m.boards[target.board].screen != nil {
+		return m.handleScreenPaneMouse(target, event)
+	}
 	switch step := ui.WheelStep(event); {
 	case step != 0:
 		m.scrollPaneAt(event.X, event.Y, step)
@@ -27,6 +30,21 @@ func (m *Model) handleMouse(event tea.MouseMsg) tea.Cmd {
 		return m.handleClick(event.X, event.Y)
 	}
 	return nil
+}
+
+// handleScreenPaneMouse gives a mouse event inside a screen pane to its screen, with the position
+// counted from the corner of the area the screen draws in. Pressing the left button also gives the
+// pane the focus. The title line above the area belongs to the host.
+func (m *Model) handleScreenPaneMouse(target pane, event tea.MouseMsg) tea.Cmd {
+	if event.Button == tea.MouseButtonLeft && event.Action == tea.MouseActionPress {
+		m.focus(target.board)
+	}
+	if event.Y < target.screenLine() {
+		return nil
+	}
+	event.X -= target.x
+	event.Y -= target.screenLine()
+	return m.updatePaneScreen(target.board, event)
 }
 
 // scrollPaneAt moves the cursor of the board under the pointer, without changing the focus. A

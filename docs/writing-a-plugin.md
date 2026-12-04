@@ -313,6 +313,12 @@ to the board with the focus. A board that needs fresher data than the rest can s
 is something to watch. Each board schedules its next load when its previous one finishes, and a
 board in a tab that is not shown never reloads faster than the configured interval.
 
+Side by side panes share their row's width equally, or in proportion to `Weight` when boards set
+it. A board can set `Screen` instead of `Load`, `Columns`, and `Facets`, and its pane is then
+drawn by that screen, such as a chat beside a list. While that pane has the focus the screen gets
+every key except `tab`, `shift+tab`, and `ctrl+c`, and an `Update` that returns nil hands the focus to
+the next pane.
+
 All external commands go through `shell.Run`, which is what tests replace.
 
 ### A column on another plugin's board

@@ -458,19 +458,24 @@ limit it says on the Events board when the next turn may run. Each turn's result
 `watcher_turn` event with the agent's summary, or a `watcher_failed` event with the error. Add the
 `events` plugin to see them.
 
-The Watcher board is a tab of its own. It lists the watcher's suggestions: each shows the pull
-request, such as `storefront #12`, and `Suggests: mark ready` or `Suggests: merge` with the reason. When
-waking is paused, a row at the top says so. The conversation with the watcher is a chat that `c` opens.
-It shows your messages and the watcher's replies, oldest first, with each action the watcher took and
-whether it failed. Tools that only read are left out, and so are turns that woke on events and found
-nothing to do. You type in the line at the bottom of the chat, and it follows the newest message until
-you scroll up. The chat keeps the last 200 turns of this run of prs.
+The Watcher tab is split side by side. The chat is on the left, two thirds of the width, and the
+suggestions are on the right, one third; on a terminal too narrow for two panes, the suggestions sit
+below the chat. The chat has the focus when the tab opens, so you can type at once. It shows your
+messages and the watcher's replies, oldest first, with each action the watcher took and whether it
+failed. Tools that only read are left out, and so are turns that woke on events and found nothing to
+do. You type in the line at the bottom of the chat, and it follows the newest message until you scroll
+up. The chat keeps the last 200 turns of this run of prs. The suggestions list shows each suggestion:
+the pull request, such as `storefront #12`, and `Suggests: mark ready` or `Suggests: merge` with the
+reason. When waking is paused, a row at the top says so. `esc` in the chat moves to the suggestions,
+and `←`/`→` move between the two, as on any tab with several boards. In the chat every key types,
+including `q`, so quit with `ctrl+c` or from the suggestions.
 
 | Key | What it does |
 | --- | --- |
-| `enter` | Open a suggestion's reason |
-| `c` | Open the chat. A message you send there starts a turn at once, without the settling wait or the hourly limit, and the agent reads it as "The user says:" together with any queued events. In the chat, `enter` sends, `↑`/`↓` and `pgup`/`pgdn` scroll, and `esc` closes it. |
-| `p` | Pause or resume waking. While paused a row at the top says so, events and messages keep queueing, and no turn starts. Resuming starts a turn, after the usual wait, if anything is queued. |
+| `enter` | In the chat, send the message. A message starts a turn at once, without the settling wait or the hourly limit, and the agent reads it as "The user says:" together with any queued events. On a suggestion, open its reason. |
+| `↑`/`↓`, `pgup`/`pgdn` | Scroll the chat |
+| `esc` | Move from the chat to the suggestions |
+| `p` | On the suggestions, pause or resume waking. While paused a row at the top says so, events and messages keep queueing, and no turn starts. Resuming starts a turn, after the usual wait, if anything is queued. |
 | `x` | Dismiss the suggestion under the cursor |
 
 A session can only answer when the `prs` server is added to it, as described in "Tools for agents".
