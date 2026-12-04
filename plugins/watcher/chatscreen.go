@@ -133,7 +133,7 @@ func (screen *chatScreen) View(width, height int) string {
 }
 
 func (screen *chatScreen) Help() []string {
-	return []string{"enter", "send", "↑/↓", "scroll", "esc", "close"}
+	return []string{"enter", "send", "↑/↓", "scroll"}
 }
 
 // conversationLines draws the turns oldest first, then the messages still waiting, then what the
@@ -197,10 +197,18 @@ func chatHeader(speaker, when string) string {
 	return ui.BoldStyle.Render(speaker + " · " + when)
 }
 
-// wrapped breaks text into lines that fit the width, without the escape codes that could move the
-// terminal.
+// entryIndent sets an entry's text in from its header, as rendered markdown is.
+const entryIndent = "  "
+
+// wrapped breaks text into indented lines that fit the width, without the escape codes that could
+// move the terminal.
 func (screen *chatScreen) wrapped(text string) []string {
-	return strings.Split(ansi.Wrap(strings.ReplaceAll(text, "\x1b", ""), screen.width, ""), "\n")
+	width := max(screen.width-len(entryIndent), 1)
+	lines := strings.Split(ansi.Wrap(strings.ReplaceAll(text, "\x1b", ""), width, ""), "\n")
+	for index, line := range lines {
+		lines[index] = entryIndent + line
+	}
+	return lines
 }
 
 func (screen *chatScreen) messageEntry(message, when string) []string {
@@ -233,11 +241,12 @@ func (screen *chatScreen) toolUseLine(use ToolUse) string {
 	if use.Failed {
 		failedMark = " — failed"
 	}
-	line := strings.ReplaceAll(use.Name, "\x1b", "")
+	line := entryIndent + strings.ReplaceAll(use.Name, "\x1b", "")
 	if use.Input != "" {
 		room := screen.width - ansi.StringWidth(line) - 1 - ansi.StringWidth(failedMark)
 		line += " " + ansi.Truncate(strings.ReplaceAll(use.Input, "\x1b", ""), max(room, 1), "…")
 	}
+	line = ui.DimStyle.Render(line)
 	if use.Failed {
 		line += ui.RedStyle.Render(failedMark)
 	}
