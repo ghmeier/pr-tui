@@ -7,10 +7,12 @@ package watcher
 import (
 	"flag"
 	"fmt"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/ghmeier/pr-tui/internal/plugin"
+	"github.com/ghmeier/pr-tui/plugins/pullrequests"
 )
 
 const pluginName = "watcher"
@@ -41,8 +43,17 @@ func (*watcherPlugin) Setup(host *plugin.Host) error {
 		return err
 	}
 	loop := newTurnLoop(provider, loaded.maxTurnsPerHour, host.Publish)
+	suggestions := &suggestionBook{}
+	host.AddTool(suggestTool(suggestions, host.Publish, time.Now))
+	host.AddBoard((&watcherBoard{loop: loop, suggestions: suggestions}).spec())
+	if host.Enabled(pullrequests.BoardName) {
+		host.AddColumn(pullrequests.BoardName, suggestionColumn(suggestions))
+	}
 	host.Subscribe(func(events []plugin.Event) tea.Cmd {
 		loop.receive(events)
+		if changesBoard(suggestions, events) {
+			return host.RefreshBoard(BoardName)
+		}
 		return nil
 	})
 	return nil

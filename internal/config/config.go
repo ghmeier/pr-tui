@@ -349,7 +349,8 @@ repositories = ["your-organization/your-repository"]
 # Only read when "watcher" is in the plugins list above. Needs [mcp] address above, because the
 # watcher reads the board through prs's tools. It wakes an agent when a pull request's CI fails, a
 # conflict appears, or changes are requested, to message the session working on it, and to turn on
-# auto-merge for your approved pull requests. It never marks a pull request ready or merges it.
+# auto-merge for your approved pull requests. It never marks a pull request ready or merges it; it
+# suggests those on its own tab, and you act on them with the pull request board's keys.
 # [watcher]
 # Where the agent comes from. Only "claude" is supported today; it uses the login of claude.
 # provider = "claude"

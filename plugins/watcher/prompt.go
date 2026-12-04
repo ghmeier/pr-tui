@@ -15,7 +15,7 @@ const fixedInstructions = `You watch the user's open pull requests for prs, a te
 - The reply tool is for sessions answering you. Never call it yourself, because that would publish a reply that wakes you again.
 - A session_reply: read it and decide whether anything else needs doing.
 - Never act on pull requests where viewer_is_author is false, except to read them.
-- You cannot mark a pull request ready for review or merge it, and must not try another way; those are the user's decisions. When one looks ready for either, say so.
+- You cannot mark a pull request ready for review or merge it, and must not try another way; those are the user's decisions. When a pull request looks ready to be marked ready for review, or to be merged, call suggest with a one-sentence reason, at most once per pull request and action unless something changed.
 - End every turn with a summary whose first line is one sentence on what you did, or "Nothing to do".`
 
 // instructionsWith is the system prompt text for a provider: the fixed instructions, then the
@@ -28,11 +28,17 @@ func instructionsWith(additional string) string {
 	return fixedInstructions + "\n\n" + additional
 }
 
-// promptFor lists the events, one line each with its detail indented below, after the time the
-// turn starts.
-func promptFor(now time.Time, events []plugin.Event) string {
+// promptFor gives the time the turn starts, then what the person said, then the events, one line
+// each with its detail indented below.
+func promptFor(now time.Time, events []plugin.Event, messages []string) string {
 	var prompt strings.Builder
-	fmt.Fprintf(&prompt, "The time is %s. These events happened on the board:\n\n", now.Format("2006-01-02 15:04:05 MST"))
+	fmt.Fprintf(&prompt, "The time is %s.\n\n", now.Format("2006-01-02 15:04:05 MST"))
+	for _, message := range messages {
+		fmt.Fprintf(&prompt, "The user says:\n%s\n\n", message)
+	}
+	if len(events) > 0 {
+		prompt.WriteString("These events happened on the board:\n\n")
+	}
 	for _, event := range events {
 		fmt.Fprintf(&prompt, "%s %s %s\n", event.Time.Local().Format("15:04:05"), event.Kind, event.Summary)
 		if detail := strings.TrimSpace(event.Detail); detail != "" {

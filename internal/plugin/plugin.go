@@ -213,6 +213,10 @@ type Action struct {
 	// from the help line and its key does nothing, as when LabelFor returns "". It runs on the
 	// update loop, so it must return quickly.
 	Applies func(selection Selection) bool
+	// WithoutRow lets the key run on a board that has no rows, as when the action starts
+	// something that is not about a row. Run then gets a Selection whose Row is nil. Other
+	// actions do nothing on an empty board, because they need a row to act on.
+	WithoutRow bool
 	// Label is shown in the help line. An empty label hides the action there. An action that
 	// takes a value needs one, because it is what a screen offers.
 	Label string

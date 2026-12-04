@@ -72,6 +72,25 @@ func TestActionDoesNotRunWhenNoRowIsSelected(t *testing.T) {
 	}
 }
 
+func TestActionMarkedWithoutRowRunsOnAnEmptyBoardWithNoRow(t *testing.T) {
+	var rows []Row
+	runs := 0
+	board := boardWithEffect(func(fakeRow) Effect { return Effect{} })
+	board.Load = func() ([]Row, error) { return nil, nil }
+	board.Actions = []Action{{Key: "x", Label: "act", WithoutRow: true, Run: func(selection Selection) Effect {
+		runs++
+		rows = append(rows, selection.Row)
+		return Effect{Notice: "ran without a row"}
+	}}}
+	model := modelForBoard(t, board)
+
+	plugintest.Press(t, model, "x")
+
+	if runs != 1 || rows[0] != nil || !strings.Contains(statusLine(model), "ran without a row") {
+		t.Fatalf("runs = %d, rows = %v, status = %q", runs, rows, statusLine(model))
+	}
+}
+
 func TestEffectNoticeShowsWhileTheCommandRunsAndIsClearedWhenItSucceeds(t *testing.T) {
 	count := &counter{}
 	notice := "Doing the thing…"

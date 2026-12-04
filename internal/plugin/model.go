@@ -641,9 +641,20 @@ func (m *Model) handleKey(key string) tea.Cmd {
 func (m *Model) runAction(key string) tea.Cmd {
 	selection, hasSelection := m.current().selection()
 	if !hasSelection {
-		return nil
+		return m.runActionWithoutRow(key)
 	}
 	return m.runBoardAction(m.active, selection, key)
+}
+
+// runActionWithoutRow runs the board's action with the key that may run on an empty board.
+func (m *Model) runActionWithoutRow(key string) tea.Cmd {
+	for _, action := range m.current().spec.Actions {
+		if action.WithoutRow && action.Takes == "" && action.Key == key {
+			selection := Selection{Data: func(string) any { return nil }, boardIndex: m.active}
+			return m.applyEffect(m.active, action.Run(selection))
+		}
+	}
+	return nil
 }
 
 // runBoardAction runs the board's action with the key on the selection, if it has one.

@@ -115,6 +115,7 @@ The State column uses these marks:
 | ⏩ | Auto-merge enabled |
 | 💥 | Merge conflicts with the base branch |
 | 🟢 / 🔴 / 🟡 | CI passing / failing / running |
+| 💡 | The watcher suggests marking it ready or merging it. Needs `watcher`. |
 
 The board's Branch column shows each pull request's head branch, and the Base column the branch it merges into.
 
@@ -363,6 +364,7 @@ The tools:
 | `enable_auto_merge` | Turns on auto-merge with a squash commit. It refuses a draft. |
 | `list_sessions` | The live agent sessions, with the pull requests each has mentioned. Needs `agent_sessions`. |
 | `message_session` | Sends a message to a session by its id. Needs `agent_sessions`. |
+| `suggest` | Suggests that you mark a pull request ready or merge it, with a reason. Needs `watcher`. |
 | `reply` | A session's answer to a message from `prs`: it appears as a `session_reply` event. Needs `agent_sessions`. |
 
 There is no tool to mark a pull request ready or to merge it. Those stay keys on the board. When
@@ -390,7 +392,11 @@ What it does on its own:
 - It only acts on pull requests you authored. On others it only reads.
 
 What it never does: mark a pull request ready for review, or merge one. `prs` has no tool for either, and
-the agent is told to leave them to you and to say when a pull request looks ready for one.
+the agent is told to leave them to you. When a pull request looks ready for either, it calls the `suggest`
+tool with a one-sentence reason. A suggestion shows as a 💡 in the pull request's State column and as a row
+on the Watcher board, and you act on it with the pull request board's own keys, `d` to mark it ready and `m`
+to merge. It clears itself when anything happens to that pull request, including it leaving the board, and
+a new suggestion for the same pull request and action replaces the old one.
 
 The events it reacts to are every pull request event except one opening, and a session's reply. It
 collects what arrives over 15 seconds into one turn, runs one turn at a time, and holds events that
@@ -398,6 +404,19 @@ arrive during a turn for the next. `max_turns_per_hour` limits how many turns st
 limit it says on the Events board when the next turn may run. Each turn's result appears there too, as a
 `watcher_turn` event with the agent's summary, or a `watcher_failed` event with the error. Add the
 `events` plugin to see them.
+
+The Watcher board is a tab of its own. Suggestions come first, then the last 200 finished turns,
+newest first. A turn shows its start time, what woke it (the kinds of event, in order, with `+N` for
+more than three, or `you` for your message), and the first line of the agent's reply, or `Failed:` and the
+first line of the error. A suggestion shows the pull request, such as `storefront #12`, and `Suggests: mark
+ready` or `Suggests: merge` with the reason.
+
+| Key | What it does |
+| --- | --- |
+| `enter` | Open the prompt a turn was given and its whole reply, or a suggestion's reason |
+| `c` | Write a message to the watcher in your editor. It starts a turn at once, without the settling wait or the hourly limit, and the agent reads it as "The user says:" together with any queued events. Saving nothing sends nothing. |
+| `p` | Pause or resume waking. While paused a row at the top says so, events and messages keep queueing, and no turn starts. Resuming starts a turn, after the usual wait, if anything is queued. |
+| `x` | Dismiss the suggestion under the cursor |
 
 A session can only answer when the `prs` server is added to it, as described in "Tools for agents".
 Without it the agent still messages the session, but the session cannot reply.
