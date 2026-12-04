@@ -31,6 +31,11 @@ func (*agentPlansPlugin) Setup(host *plugin.Host) error {
 	if err != nil {
 		return err
 	}
+	provider, err := newProvider(settings.providerName)
+	if err != nil {
+		return err
+	}
+	settings.logins = newLoginResolver(provider)
 	settings.editor = host.Editor()
 	host.AddBoard(board(settings))
 	if host.Enabled(pullrequests.BoardName) {

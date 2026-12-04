@@ -56,7 +56,7 @@ func TestRowStatusesComeFromAplTypesForTheDocumentsType(t *testing.T) {
 		doc{file: "plan/p.md", kind: "plan", updated: "2026-11-12"},
 		doc{file: "handoff/h.md", kind: "handoff", updated: "2026-11-11"})
 
-	rows, err := checkout{name: "storefront", path: path}.rows()
+	rows, err := checkout{name: "storefront", path: path}.rows(nil)
 
 	if err != nil {
 		t.Fatal(err)
@@ -76,7 +76,7 @@ func TestRowStatusesAreEmptyForATypeThatAplDoesNotList(t *testing.T) {
 	apl.types = []byte(`{"types":[{"name":"handoff","statuses":["open"]}]}`)
 	path := apl.newCheckout(t, "storefront", doc{file: "plan/p.md", kind: "plan", updated: "2026-11-12"})
 
-	rows, err := checkout{name: "storefront", path: path}.rows()
+	rows, err := checkout{name: "storefront", path: path}.rows(nil)
 
 	if err != nil || len(rows[0].Statuses) != 0 {
 		t.Fatalf("statuses = %v, error = %v", rows[0].Statuses, err)

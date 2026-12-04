@@ -349,6 +349,10 @@ repositories = ["your-organization/your-repository"]
 # Required. Local checkouts whose apl documents (plans, research, handoffs) are listed. Each
 # must contain a .apl directory, and no two may share a directory name.
 # repositories = ["~/git/your-repository"]
+# Where account names come from. Commit authors on the docs branch are turned into the accounts
+# the pull request board shows; an author the provider cannot match shows the name git records.
+# Only "github" is supported today; it uses the login of gh. Default "github".
+# provider = "github"
 
 # Only read when "agent_sessions" is in the plugins list above. Adds a 🤖 mark to the State column of
 # the pull request board, and the "c" key, which writes a message in your editor and sends it to the session.

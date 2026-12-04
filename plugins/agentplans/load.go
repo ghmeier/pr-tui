@@ -48,7 +48,7 @@ type typeListing struct {
 func (settings settings) load() ([]plugin.Row, error) {
 	var rows []Row
 	for _, checkout := range settings.checkouts {
-		found, err := checkout.rows()
+		found, err := checkout.rows(settings.logins)
 		if errors.Is(err, exec.ErrNotFound) {
 			return nil, errors.New("apl is not installed, so there are no plans to list")
 		}
@@ -111,26 +111,36 @@ func (checkout checkout) statusesByType() (map[string][]string, error) {
 	return statuses, nil
 }
 
+// commitAuthor is whoever made the commit that first added a document to the docs branch.
+type commitAuthor struct {
+	name, email, commit string
+}
+
 // authors maps each document's file to whoever first added it to the docs branch. The names are
 // a nicety, so a checkout that git cannot read just has none.
-func (checkout checkout) authors() map[string]string {
-	output, err := shell.RunIn(filepath.Join(checkout.path, ".apl"), "git", "log", "--diff-filter=A", "--name-only", "--format=@%an")
+func (checkout checkout) authors() map[string]commitAuthor {
+	output, err := shell.RunIn(filepath.Join(checkout.path, ".apl"), "git", "log", "--diff-filter=A", "--name-only", "--format=@%an%x00%ae%x00%H")
 	if err != nil {
 		return nil
 	}
 	return parseAuthors(string(output))
 }
 
-// parseAuthors reads git log output in which a line starting with "@" names the author of the
-// commit and the lines after it are the files that commit added. Commits come newest first, so
-// the last commit to add a file, which is the oldest, decides its author.
-func parseAuthors(log string) map[string]string {
-	authors := map[string]string{}
-	var current string
+// parseAuthors reads git log output in which a line starting with "@" holds the author's name and
+// email and the commit, separated by NUL characters, and the lines after it are the files that
+// commit added. Commits come newest first, so the last commit to add a file, which is the oldest,
+// decides its author.
+func parseAuthors(log string) map[string]commitAuthor {
+	authors := map[string]commitAuthor{}
+	var current commitAuthor
 	for _, line := range strings.Split(log, "\n") {
 		switch {
 		case strings.HasPrefix(line, "@"):
-			current = line[1:]
+			fields := strings.SplitN(line[1:], "\x00", 3)
+			current = commitAuthor{name: fields[0]}
+			if len(fields) == 3 {
+				current.email, current.commit = fields[1], fields[2]
+			}
 		case line != "":
 			authors[line] = current
 		}
@@ -138,7 +148,20 @@ func parseAuthors(log string) map[string]string {
 	return authors
 }
 
-func (checkout checkout) rows() ([]Row, error) {
+// commitsByEmail picks one commit for each author of the documents, by which a provider can look
+// the author up.
+func commitsByEmail(docs []Doc, authors map[string]commitAuthor) map[string]string {
+	commits := map[string]string{}
+	for _, doc := range docs {
+		author := authors[doc.File]
+		if _, seen := commits[author.email]; author.email != "" && !seen {
+			commits[author.email] = author.commit
+		}
+	}
+	return commits
+}
+
+func (checkout checkout) rows(resolver *loginResolver) ([]Row, error) {
 	docs, err := checkout.docs()
 	if err != nil {
 		return nil, err
@@ -148,9 +171,11 @@ func (checkout checkout) rows() ([]Row, error) {
 		return nil, err
 	}
 	authors := checkout.authors()
+	logins := resolver.logins(filepath.Join(checkout.path, ".apl"), commitsByEmail(docs, authors))
 	rows := make([]Row, len(docs))
 	for index, doc := range docs {
-		doc.Author = authors[doc.File]
+		author := authors[doc.File]
+		doc.Author = cmp.Or(logins[author.email], author.name)
 		path := filepath.Join(checkout.path, ".apl", doc.File)
 		// A document that cannot be read still has a row, only without pull requests.
 		if body, err := os.ReadFile(path); err == nil {
