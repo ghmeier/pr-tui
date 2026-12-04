@@ -37,6 +37,7 @@ plugins/pullrequests/github    the GitHub provider; the only package that runs g
 plugins/pullrequests/pullrequeststest  a small fake provider for tests of plugins that extend the pull request board
 plugins/workflows              the workflow runs plugin: one board per configured section, its run screen, and the Provider interface
 plugins/workflows/github       the GitHub Actions provider; the only other package that runs gh
+plugins/events                 the events plugin: a board of the latest events that boards and plugins report
 plugins/tickets                the example plugin from the guide; ships disabled, built from main.go
 docs                           the guide to writing a plugin; its code blocks are plugins/tickets
 ```
@@ -53,6 +54,7 @@ contribution can target a board that another plugin owns:
 | Action | A key on a board's rows. It returns an `Effect` that describes what to do (notice, confirmation, command, refresh, screen) and the host carries it out. |
 | Screen | A full-screen view that an action opens, such as the diff view. A screen keeps the `Selection` it was opened with and calls `selection.Run(effect)` to have the host do something for that board: set a notice, ask, run a command, refresh, or open another screen. |
 | Facet | A way of narrowing a board's rows, shown in the filter menu. |
+| Event | What changed on a board, from `Board.Changes` after each load or row refresh, or reported with `host.Publish`. Plugins receive them through `host.Subscribe` on the update loop. |
 
 Where plugin code runs matters. `Board.Load`, each column `Fetch`, and `Effect.Command` run
 on background goroutines. `Column.Load`, `Cell`, `Facet.Value`, and `Action.Run` run on the

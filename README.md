@@ -322,6 +322,16 @@ On the jobs screen, `j`/`k` or the arrow keys move between jobs and show the ste
 selected one, `o` opens the selected job in the browser, `r` reloads the jobs, and `esc` or
 `q` goes back.
 
+## Events
+
+Boards report what changed each time they refresh: a pull request opened, merged or closed,
+approved, given changes to make, or whose CI failed or passed, among others. The `events` plugin
+shows the latest 500 of them on an Events board, newest first, with the time, the board, and a
+one-line summary. It is off until you add `"events"` to `plugins`, and it has no settings. The
+first load of a board only sets the baseline, so nothing is reported for the pull requests that
+were already open when `prs` started. Other plugins can subscribe to the same events through
+`Host.Subscribe`.
+
 ## Extending
 
 A plugin is a Go package, compiled in, that registers boards and may add columns and keys to

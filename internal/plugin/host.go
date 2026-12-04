@@ -53,12 +53,13 @@ type Host struct {
 	boardOwners []string
 	columns     []pendingColumn
 	actions     []pendingAction
+	events      *eventHub
 }
 
 // NewHost sets up the plugins that the configuration file enables, in the order it lists them.
 // The path is only used to name the file in errors, which it does exactly once.
 func NewHost(path string, file *config.File, available []Plugin) (*Host, error) {
-	host := &Host{file: file}
+	host := &Host{file: file, events: newEventHub()}
 	if err := host.setUp(file, available); err != nil {
 		var usage usageError
 		if errors.As(err, &usage) {

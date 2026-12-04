@@ -185,8 +185,8 @@ func (board *pullRequestBoard) loadLineCounts([]plugin.Row) []plugin.Fetch {
 	return fetchPerRepository(board.provider, Provider.LineCounts)
 }
 
-func (board *pullRequestBoard) loadCIStates([]plugin.Row) []plugin.Fetch {
-	return fetchPerRepository(board.provider, Provider.CIStates)
+func (board *pullRequestBoard) loadCIStates(rows []plugin.Row) []plugin.Fetch {
+	return board.ciWatcher.watchCIStates(fetchPerRepository(board.provider, Provider.CIStates), rows)
 }
 
 // fetchPerRepository makes one fetch for each repository, so that a slow repository does not

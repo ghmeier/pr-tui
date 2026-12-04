@@ -47,6 +47,7 @@ type pullRequestBoard struct {
 	reviewTeam string
 	diffs      *diffCache
 	reviews    *pendingReviews
+	ciWatcher  *ciWatcher
 }
 
 func (pullRequests *pullRequestsPlugin) Setup(host *plugin.Host) error {
@@ -69,6 +70,7 @@ func (pullRequests *pullRequestsPlugin) Setup(host *plugin.Host) error {
 		reviewTeam: provider.ReviewTeam(),
 		diffs:      newDiffCache(),
 		reviews:    newPendingReviews(),
+		ciWatcher:  newCIWatcher(host.Publish),
 	}
 	host.AddBoard(plugin.Board{
 		Name:    BoardName,
@@ -77,6 +79,7 @@ func (pullRequests *pullRequestsPlugin) Setup(host *plugin.Host) error {
 		Load:    board.load,
 		Reload:  board.reload,
 		Section: board.section(),
+		Changes: changes,
 		Columns: board.columns(),
 		Actions: board.actions(),
 		Facets:  board.facets(selected, pullRequests.showBots),

@@ -238,9 +238,9 @@ func validate(raw rawFile) (*File, error) {
 const starterConfiguration = `# Configuration for prs, a board of open pull requests.
 
 # Which parts of the board to show: "pull_requests", and optionally "agent_plans",
-# "agent_sessions", and "workflows".
+# "agent_sessions", "workflows", and "events".
 plugins = ["pull_requests"]
-# plugins = ["pull_requests", "agent_plans", "agent_sessions", "workflows"]
+# plugins = ["pull_requests", "agent_plans", "agent_sessions", "workflows", "events"]
 
 # How often the board refreshes itself, as a Go duration such as "90s" or "5m", at least "1s".
 refresh_interval = "3m"

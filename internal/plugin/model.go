@@ -127,11 +127,12 @@ type Model struct {
 	clicks ui.Clicks
 	// textCommand is the command that writes text beside prs. Empty means RunEditor.
 	textCommand []string
+	events      *eventHub
 }
 
 // Model builds the interactive program for the boards the plugins registered.
 func (host *Host) Model() *Model {
-	model := &Model{refreshInterval: host.file.RefreshInterval, now: time.Now, width: 120, height: 30, textCommand: host.file.Editor.TextCommand}
+	model := &Model{refreshInterval: host.file.RefreshInterval, now: time.Now, width: 120, height: 30, textCommand: host.file.Editor.TextCommand, events: host.events}
 	for index, spec := range host.boards {
 		next := &boardState{
 			spec:            spec,
@@ -210,7 +211,12 @@ func (m *Model) Init() tea.Cmd {
 	if m.startTimer == nil {
 		m.startTimer = startRefreshTimer
 	}
-	return m.RefreshAll()
+	// Without subscribers nothing would handle what the listener returns, and a model that is driven
+	// only by its commands, as in a test, would wait on it forever.
+	if len(m.events.handlers) == 0 {
+		return m.RefreshAll()
+	}
+	return tea.Batch(m.RefreshAll(), m.listenForEvents())
 }
 
 // RefreshAll reloads every board.
@@ -327,6 +333,8 @@ func (m *Model) fetchCommands(index int, rows []Row, generation int) []tea.Cmd {
 func (m *Model) finishLoad(index int, rows []Row, generation int) []tea.Cmd {
 	board := m.boards[index]
 	board.notice = ""
+	events := board.changesOfLoad(board.loaded, rows, m.now())
+	board.baselined = true
 	board.loaded = rows
 	board.rowsGeneration = generation
 	board.loadedAt = time.Now()
@@ -344,7 +352,11 @@ func (m *Model) finishLoad(index int, rows []Row, generation int) []tea.Cmd {
 		}
 	}
 	board.rowsChanged()
-	return m.fetchCommands(index, board.rows, generation)
+	commands := m.fetchCommands(index, board.rows, generation)
+	if deliver := m.deliver(events); deliver != nil {
+		commands = append(commands, deliver)
+	}
+	return commands
 }
 
 // finishRowReload shows the reloaded version of one row, or drops the row when it no longer
@@ -357,6 +369,7 @@ func (m *Model) finishRowReload(message rowReloadedMessage) []tea.Cmd {
 	}
 	// The slice is copied because the previous load handed it over and may still share it.
 	board.loaded = slices.Clone(board.loaded)
+	events := board.changesOfRow(board.loaded[position], message.row, m.now())
 	if message.row == nil {
 		board.loaded = slices.Delete(board.loaded, position, position+1)
 		board.forgetData(message.key)
@@ -364,10 +377,14 @@ func (m *Model) finishRowReload(message rowReloadedMessage) []tea.Cmd {
 		board.loaded[position] = message.row
 	}
 	board.rowsChanged()
-	if message.row == nil {
-		return nil
+	var commands []tea.Cmd
+	if deliver := m.deliver(events); deliver != nil {
+		commands = append(commands, deliver)
 	}
-	return m.fetchCommands(message.board, []Row{message.row}, board.rowsGeneration)
+	if message.row == nil {
+		return commands
+	}
+	return append(commands, m.fetchCommands(message.board, []Row{message.row}, board.rowsGeneration)...)
 }
 
 func (m *Model) keepCursorVisible() {
@@ -448,6 +465,8 @@ func (m *Model) update(message tea.Msg) tea.Cmd {
 		return tea.Batch(m.finishCommand(message), m.updateEveryScreen(CommandFinished{Err: message.err}))
 	case refreshTickMessage:
 		return m.refreshDue(message)
+	case publishedMessage:
+		return m.deliverPublished(message)
 	case tea.MouseMsg:
 		if len(m.screens) > 0 {
 			if m.asking() {

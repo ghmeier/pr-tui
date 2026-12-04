@@ -20,6 +20,8 @@ type boardState struct {
 	loaded  []Row
 	rows    []Row
 	visible []Row
+	// baselined is true once a load has succeeded, so that later loads have rows to compare with.
+	baselined bool
 	// data holds, for each column, the values its fetches delivered, by row key.
 	data []map[string]any
 	// dataGenerations holds the load generation that each value in data came from, so that a

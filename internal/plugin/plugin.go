@@ -403,6 +403,11 @@ type Board struct {
 	// Section, when set, ranks each row; lower sections are shown first, and rows keep the order
 	// Load gave them within a section. It runs on the update loop.
 	Section func(row Row) int
+	// Changes is optional. After each load it compares a row before and after, and reports what
+	// changed. previous is nil for a new row and current is nil for a row that left the board. It
+	// also runs for a single row that was reloaded. It runs on the update loop and must return
+	// quickly. A board's first load only sets the baseline, so it reports nothing.
+	Changes func(previous, current Row) []Event
 	Columns []Column
 	Actions []Action
 	Facets  []Facet
