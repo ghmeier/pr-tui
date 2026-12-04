@@ -235,7 +235,7 @@ func (m *Model) Init() tea.Cmd {
 	}
 	// Without subscribers nothing would handle what the listener returns, and a model that is driven
 	// only by its commands, as in a test, would wait on it forever.
-	commands := []tea.Cmd{m.RefreshAll(), m.startScreens(m.currentTab())}
+	commands := []tea.Cmd{m.RefreshAll()}
 	if len(m.events.handlers) > 0 {
 		commands = append(commands, m.listenForEvents())
 	}
@@ -245,12 +245,13 @@ func (m *Model) Init() tea.Cmd {
 	return tea.Batch(commands...)
 }
 
-// RefreshAll reloads every board.
+// RefreshAll reloads every board, and makes the screens of the tab that is shown.
 func (m *Model) RefreshAll() tea.Cmd {
-	commands := make([]tea.Cmd, len(m.boards))
+	commands := make([]tea.Cmd, len(m.boards), len(m.boards)+1)
 	for index := range m.boards {
 		commands[index] = m.load(index)
 	}
+	commands = append(commands, m.startScreens(m.currentTab()))
 	return tea.Batch(commands...)
 }
 

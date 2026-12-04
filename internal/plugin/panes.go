@@ -172,19 +172,18 @@ func (m *Model) renderPane(shown pane) []string {
 		}
 	}
 	if board.spec.Screen != nil {
+		var drawing string
 		if board.screen != nil {
-			lines = append(lines, fitLines(board.screen.View(shown.width, shown.screenRows()), shown.width, shown.screenRows())...)
+			drawing = board.screen.View(shown.width, shown.screenRows())
 		}
-		for len(lines) < shown.height {
-			lines = append(lines, "")
+		lines = append(lines, fitLines(drawing, shown.width, shown.screenRows())...)
+	} else {
+		selected := -1
+		if shown.board == m.active {
+			selected = board.cursor
 		}
-		return lines
+		lines = append(lines, strings.Split(board.table(shown.width, selected, board.offset, shown.tableRows()), "\n")...)
 	}
-	selected := -1
-	if shown.board == m.active {
-		selected = board.cursor
-	}
-	lines = append(lines, strings.Split(board.table(shown.width, selected, board.offset, shown.tableRows()), "\n")...)
 	for len(lines) < shown.height {
 		lines = append(lines, "")
 	}

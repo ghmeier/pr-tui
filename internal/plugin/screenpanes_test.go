@@ -15,13 +15,11 @@ func screenPaneBoard(name string, weight int, screen Screen) Board {
 	return Board{Name: name, Title: name, Tab: sectionsTab, Weight: weight, Screen: func(Selection) Screen { return screen }}
 }
 
-// paneModel is a wide model of the given boards of the sections tab, followed by a tab of its own,
-// with the screens of the shown tab made.
+// paneModel is a wide model of the given boards of the sections tab, followed by a tab of its own.
 func paneModel(t *testing.T, boards ...Board) *Model {
 	t.Helper()
 	model := modelFor(t, boardsPlugin(append(boards, soloBoard())...))
 	plugintest.Resize(t, model, 200, 30)
-	plugintest.Settle(t, model, model.startScreens(model.currentTab()))
 	return model
 }
 
@@ -50,6 +48,14 @@ func TestScreenPaneDrawsItsViewBesideATablePane(t *testing.T) {
 	if !strings.Contains(header, "chat-line") || !strings.Contains(header, paneSeparator) {
 		t.Fatalf("the table header is not beside the screen: %q", header)
 	}
+}
+
+func TestScreenPaneIsDrawnAtTheSizeOfItsPane(t *testing.T) {
+	screen := &fakeScreen{}
+	model := paneModel(t, screenPaneBoard("chat", 2, screen), sectionBoard("fresh", "Fresh", newRowSource(groceries()...)))
+
+	model.View()
+
 	if pane := model.paneOf(0); screen.width != pane.width || screen.height != pane.screenRows() {
 		t.Fatalf("the screen was drawn at %dx%d in the pane %+v", screen.width, screen.height, pane)
 	}
