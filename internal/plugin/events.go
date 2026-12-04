@@ -164,7 +164,7 @@ func (board *boardState) changesOfRow(previous, current Row, now time.Time) []Ev
 // storeColumnValues keeps the values a fetch delivered, unless a newer load's are already kept, and
 // returns what the column's Changes reports for the rows that had a value before. A row's first
 // value only sets the baseline.
-func (board *boardState) storeColumnValues(message columnLoadedMessage) []Event {
+func (board *boardState) storeColumnValues(message columnLoadedMessage, now time.Time) []Event {
 	generations := board.dataGenerations[message.column]
 	column := board.spec.Columns[message.column]
 	keys := make([]string, 0, len(message.values))
@@ -188,7 +188,7 @@ func (board *boardState) storeColumnValues(message columnLoadedMessage) []Event 
 			events = append(events, column.Changes(row, previous, current)...)
 		}
 	}
-	return board.completed(events, time.Now())
+	return board.completed(events, now)
 }
 
 // completed fills in what the board knows and its plugin may leave out: the board's name and the

@@ -451,7 +451,7 @@ func (m *Model) update(message tea.Msg) tea.Cmd {
 			return nil
 		}
 		board := m.boards[message.board]
-		events := board.storeColumnValues(message)
+		events := board.storeColumnValues(message, m.now())
 		board.arrange()
 		board.applyFilters()
 		return m.deliver(events)

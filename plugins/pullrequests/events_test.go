@@ -9,16 +9,16 @@ import (
 )
 
 func eventPullRequest(change func(*PullRequest)) PullRequest {
-	pr := PullRequest{
+	pullRequest := PullRequest{
 		Repository: Repository{Owner: "acme", Name: "storefront"},
 		Number:     12,
 		Title:      "Fix the cart",
 		URL:        "https://example.test/acme/storefront/pull/12",
 	}
 	if change != nil {
-		change(&pr)
+		change(&pullRequest)
 	}
-	return pr
+	return pullRequest
 }
 
 func eventKinds(events []plugin.Event) []string {
@@ -29,38 +29,41 @@ func eventKinds(events []plugin.Event) []string {
 	return kinds
 }
 
-func TestChangesReportsWhatDiffersBetweenTwoVersionsOfAPullRequest(t *testing.T) {
+func TestPullRequestChangesReportsWhatDiffersBetweenTwoVersionsOfAPullRequest(t *testing.T) {
 	tests := []struct {
 		name     string
 		previous func(*PullRequest)
 		current  func(*PullRequest)
 		expected []string
 	}{
-		{"approval", nil, func(pr *PullRequest) { pr.ReviewDecision = ReviewDecisionApproved }, []string{EventApproved}},
-		{"requested changes", func(pr *PullRequest) { pr.ReviewDecision = ReviewDecisionApproved },
-			func(pr *PullRequest) { pr.ReviewDecision = ReviewDecisionChangesRequested }, []string{EventChangesRequested}},
-		{"review decision cleared", func(pr *PullRequest) { pr.ReviewDecision = ReviewDecisionApproved }, nil, nil},
-		{"new conflict", nil, func(pr *PullRequest) { pr.HasConflicts = true }, []string{EventConflict}},
-		{"conflict resolved", func(pr *PullRequest) { pr.HasConflicts = true }, nil, []string{EventConflictResolved}},
-		{"ready for review", func(pr *PullRequest) { pr.IsDraft = true }, nil, []string{EventReadyForReview}},
-		{"converted to draft", nil, func(pr *PullRequest) { pr.IsDraft = true }, []string{EventConvertedToDraft}},
-		{"person requested", nil, func(pr *PullRequest) { pr.RequestedUsers = []string{"alice"} }, []string{EventReviewRequested}},
-		{"team requested", nil, func(pr *PullRequest) { pr.RequestedTeams = []string{"platform"} }, []string{EventReviewRequested}},
-		{"request already there", func(pr *PullRequest) { pr.RequestedUsers = []string{"alice"} },
-			func(pr *PullRequest) { pr.RequestedUsers = []string{"alice"} }, nil},
-		{"request withdrawn", func(pr *PullRequest) { pr.RequestedUsers = []string{"alice"} }, nil, nil},
-		{"auto-merge enabled", nil, func(pr *PullRequest) { pr.AutoMerge = true }, []string{EventAutoMergeEnabled}},
-		{"auto-merge disabled", func(pr *PullRequest) { pr.AutoMerge = true }, nil, []string{EventAutoMergeDisabled}},
-		{"several at once", nil, func(pr *PullRequest) { pr.ReviewDecision = ReviewDecisionApproved; pr.AutoMerge = true },
+		{"approval", nil, func(pullRequest *PullRequest) { pullRequest.ReviewDecision = ReviewDecisionApproved }, []string{EventApproved}},
+		{"requested changes", func(pullRequest *PullRequest) { pullRequest.ReviewDecision = ReviewDecisionApproved },
+			func(pullRequest *PullRequest) { pullRequest.ReviewDecision = ReviewDecisionChangesRequested }, []string{EventChangesRequested}},
+		{"review decision cleared", func(pullRequest *PullRequest) { pullRequest.ReviewDecision = ReviewDecisionApproved }, nil, nil},
+		{"new conflict", nil, func(pullRequest *PullRequest) { pullRequest.HasConflicts = true }, []string{EventConflict}},
+		{"conflict resolved", func(pullRequest *PullRequest) { pullRequest.HasConflicts = true }, nil, []string{EventConflictResolved}},
+		{"ready for review", func(pullRequest *PullRequest) { pullRequest.IsDraft = true }, nil, []string{EventReadyForReview}},
+		{"converted to draft", nil, func(pullRequest *PullRequest) { pullRequest.IsDraft = true }, []string{EventConvertedToDraft}},
+		{"person requested", nil, func(pullRequest *PullRequest) { pullRequest.RequestedUsers = []string{"alice"} }, []string{EventReviewRequested}},
+		{"team requested", nil, func(pullRequest *PullRequest) { pullRequest.RequestedTeams = []string{"platform"} }, []string{EventReviewRequested}},
+		{"request already there", func(pullRequest *PullRequest) { pullRequest.RequestedUsers = []string{"alice"} },
+			func(pullRequest *PullRequest) { pullRequest.RequestedUsers = []string{"alice"} }, nil},
+		{"request withdrawn", func(pullRequest *PullRequest) { pullRequest.RequestedUsers = []string{"alice"} }, nil, nil},
+		{"auto-merge enabled", nil, func(pullRequest *PullRequest) { pullRequest.AutoMerge = true }, []string{EventAutoMergeEnabled}},
+		{"auto-merge disabled", func(pullRequest *PullRequest) { pullRequest.AutoMerge = true }, nil, []string{EventAutoMergeDisabled}},
+		{"several at once", nil, func(pullRequest *PullRequest) {
+			pullRequest.ReviewDecision = ReviewDecisionApproved
+			pullRequest.AutoMerge = true
+		},
 			[]string{EventApproved, EventAutoMergeEnabled}},
 		{"nothing", nil, nil, nil},
-		{"title edited", nil, func(pr *PullRequest) { pr.Title = "Fix the cart total" }, nil},
+		{"title edited", nil, func(pullRequest *PullRequest) { pullRequest.Title = "Fix the cart total" }, nil},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			previous, current := Row{PullRequest: eventPullRequest(test.previous)}, Row{PullRequest: eventPullRequest(test.current)}
 
-			events := changes(previous, current)
+			events := pullRequestChanges(previous, current)
 
 			if kinds := eventKinds(events); !slices.Equal(kinds, test.expected) {
 				t.Fatalf("kinds = %v, expected %v", kinds, test.expected)
@@ -69,10 +72,10 @@ func TestChangesReportsWhatDiffersBetweenTwoVersionsOfAPullRequest(t *testing.T)
 	}
 }
 
-func TestChangesReportsANewPullRequestAsOpenedAndARemovedOneAsLeft(t *testing.T) {
+func TestPullRequestChangesReportsANewPullRequestAsOpenedAndARemovedOneAsLeft(t *testing.T) {
 	row := Row{PullRequest: eventPullRequest(nil)}
 
-	opened, left := changes(nil, row), changes(row, nil)
+	opened, left := pullRequestChanges(nil, row), pullRequestChanges(row, nil)
 
 	if kinds := eventKinds(opened); !slices.Equal(kinds, []string{EventOpened}) {
 		t.Fatalf("opened kinds = %v", kinds)
@@ -82,11 +85,11 @@ func TestChangesReportsANewPullRequestAsOpenedAndARemovedOneAsLeft(t *testing.T)
 	}
 }
 
-func TestChangesSummaryNamesThePullRequestAndRowKey(t *testing.T) {
+func TestPullRequestChangesSummaryNamesThePullRequestAndRowKey(t *testing.T) {
 	previous := Row{PullRequest: eventPullRequest(nil)}
-	current := Row{PullRequest: eventPullRequest(func(pr *PullRequest) { pr.HasConflicts = true })}
+	current := Row{PullRequest: eventPullRequest(func(pullRequest *PullRequest) { pullRequest.HasConflicts = true })}
 
-	events := changes(previous, current)
+	events := pullRequestChanges(previous, current)
 
 	if events[0].RowKey != current.Key() || !strings.HasPrefix(events[0].Summary, current.PullRequest.label()+": ") || events[0].Board != BoardName {
 		t.Fatalf("event = %+v", events[0])
@@ -95,9 +98,9 @@ func TestChangesSummaryNamesThePullRequestAndRowKey(t *testing.T) {
 
 func TestReviewRequestedSummaryNamesWhoWasAsked(t *testing.T) {
 	previous := Row{PullRequest: eventPullRequest(nil)}
-	current := Row{PullRequest: eventPullRequest(func(pr *PullRequest) { pr.RequestedUsers = []string{"alice"} })}
+	current := Row{PullRequest: eventPullRequest(func(pullRequest *PullRequest) { pullRequest.RequestedUsers = []string{"alice"} })}
 
-	events := changes(previous, current)
+	events := pullRequestChanges(previous, current)
 
 	if !strings.Contains(events[0].Summary, "alice") {
 		t.Fatalf("summary = %q", events[0].Summary)

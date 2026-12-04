@@ -26,22 +26,23 @@ const (
 	EventAutoMergeDisabled = "auto_merge_disabled"
 )
 
-// changes reports what differs between a pull request's rows before and after a load. A nil
+// pullRequestChanges reports what differs between a pull request's rows before and after a load. A nil
 // previous is a pull request that is new to the board, and a nil current one that left it. CI
 // results are not on the row, because they load after it, so the State column reports those.
-func changes(previous, current plugin.Row) []plugin.Event {
+func pullRequestChanges(previous, current plugin.Row) []plugin.Event {
 	switch {
 	case previous == nil && current == nil:
 		return nil
 	case previous == nil:
-		pr := current.(Row).PullRequest
-		return []plugin.Event{eventAbout(pr, EventOpened, fmt.Sprintf("opened %q", pr.Title))}
+		row := current.(Row)
+		return []plugin.Event{eventAbout(row, EventOpened, fmt.Sprintf("opened %q", row.PullRequest.Title))}
 	case current == nil:
-		return []plugin.Event{eventAbout(previous.(Row).PullRequest, EventLeft, "merged or closed")}
+		return []plugin.Event{eventAbout(previous.(Row), EventLeft, "merged or closed")}
 	}
-	before, after := previous.(Row).PullRequest, current.(Row).PullRequest
+	currentRow := current.(Row)
+	before, after := previous.(Row).PullRequest, currentRow.PullRequest
 	var events []plugin.Event
-	report := func(kind, text string) { events = append(events, eventAbout(after, kind, text)) }
+	report := func(kind, text string) { events = append(events, eventAbout(currentRow, kind, text)) }
 
 	if before.ReviewDecision != after.ReviewDecision {
 		switch after.ReviewDecision {
@@ -92,12 +93,12 @@ func newReviewers(before, after PullRequest) []string {
 	return added
 }
 
-func eventAbout(pr PullRequest, kind, text string) plugin.Event {
+func eventAbout(row Row, kind, text string) plugin.Event {
 	return plugin.Event{
 		Board:   BoardName,
-		RowKey:  Row{PullRequest: pr}.Key(),
+		RowKey:  row.Key(),
 		Kind:    kind,
-		Summary: pr.label() + ": " + text,
+		Summary: row.PullRequest.label() + ": " + text,
 	}
 }
 
@@ -109,12 +110,11 @@ func ciStateChanges(row plugin.Row, previous, current any) []plugin.Event {
 	if !isState || before == after {
 		return nil
 	}
-	pr := row.(Row).PullRequest
 	switch after {
 	case CIStateFailing:
-		return []plugin.Event{eventAbout(pr, EventCIFailed, "CI failed")}
+		return []plugin.Event{eventAbout(row.(Row), EventCIFailed, "CI failed")}
 	case CIStatePassing:
-		return []plugin.Event{eventAbout(pr, EventCIPassed, "CI passed")}
+		return []plugin.Event{eventAbout(row.(Row), EventCIPassed, "CI passed")}
 	}
 	return nil
 }

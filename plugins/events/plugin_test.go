@@ -119,7 +119,7 @@ func TestEventsBoardKeepsOnlyTheLatestFiveHundredEvents(t *testing.T) {
 	}
 }
 
-func TestPublishedEventShowsOnTheEventsBoardWithoutWaitingForTheRefreshInterval(t *testing.T) {
+func TestEventsBoardShowsAnEventWhenTheReportingBoardLoadsItsRow(t *testing.T) {
 	source := &reporter{}
 	file := configtest.Load(t, "plugins = [\"reporter\", \"events\"]\n")
 	host, err := plugin.NewHost("config.toml", file, []plugin.Plugin{source, &eventsPlugin{}})
