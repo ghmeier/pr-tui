@@ -32,6 +32,7 @@ internal/config                the TOML file: top-level settings, strict per-tab
 internal/plugin                the host: plugin registry, boards, columns, actions, screens, facets, tabs
 internal/ui                    styles, segments, and text helpers shared by everything
 internal/shell                 runs external commands; tests replace shell.Run
+internal/registry              the provider registry that each plugin with providers holds
 plugins/pullrequests           the pull request board, its diff and description screens, and the Provider interface
 plugins/pullrequests/github    the GitHub provider; the only package that runs gh
 plugins/pullrequests/pullrequeststest  a small fake provider for tests of plugins that extend the pull request board

@@ -49,7 +49,7 @@ func (provider *fakeProvider) Send(session Session, message string) error {
 func registerTestProvider(t *testing.T, name string, factory ProviderFactory) {
 	t.Helper()
 	RegisterProvider(name, factory)
-	t.Cleanup(func() { delete(providerFactories, name) })
+	t.Cleanup(func() { providers.Unregister(name) })
 }
 
 // registerFake makes the provider selectable as "fake" and keeps the settings it was built with.

@@ -20,27 +20,6 @@ func TestNewProviderBuildsTheRegisteredProviderWithTheSettings(t *testing.T) {
 	}
 }
 
-func TestNewProviderRejectsAnUnknownNameNamingTheKeyAndTheSupportedProviders(t *testing.T) {
-	registerFake(t, &fakeProvider{})
-
-	_, err := newProvider("other", ProviderSettings{})
-
-	if err == nil || !strings.Contains(err.Error(), "[agent_sessions] provider") || !strings.Contains(err.Error(), `"other"`) || !strings.Contains(err.Error(), "fake") {
-		t.Fatalf("error = %v", err)
-	}
-}
-
-func TestRegisteringAProviderNameTwiceIsAProgrammingError(t *testing.T) {
-	registerFake(t, &fakeProvider{})
-	defer func() {
-		if recover() == nil {
-			t.Fatal("expected a panic")
-		}
-	}()
-
-	RegisterProvider("fake", func(ProviderSettings) (Provider, error) { return &fakeProvider{}, nil })
-}
-
 func TestPluginPassesTheConfiguredRelayModelToTheProvider(t *testing.T) {
 	provider := &fakeProvider{}
 	registerFake(t, provider)

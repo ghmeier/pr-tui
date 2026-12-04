@@ -1,10 +1,6 @@
 package workflows
 
-import (
-	"fmt"
-	"slices"
-	"strings"
-)
+import "github.com/ghmeier/pr-tui/internal/registry"
 
 // Provider is where workflow runs come from. Every method that takes a repository, a workflow
 // or a run is given the values the provider itself returned, and may block on the network.
@@ -33,32 +29,18 @@ type Provider interface {
 // repositories are the plugin's setting, and the login of the tool it calls is its credential.
 type ProviderFactory func() (Provider, error)
 
-var providerFactories = map[string]ProviderFactory{}
+var providers = registry.New[ProviderFactory](pluginName, "workflow provider")
 
 // RegisterProvider makes a provider selectable by the name used in the configuration file.
 // Providers call it from init, so a program gets the providers it imports.
 func RegisterProvider(name string, factory ProviderFactory) {
-	if _, taken := providerFactories[name]; taken {
-		panic(fmt.Sprintf("workflow provider %q is registered twice", name))
-	}
-	providerFactories[name] = factory
-}
-
-func providerNames() []string {
-	names := make([]string, 0, len(providerFactories))
-	for name := range providerFactories {
-		names = append(names, name)
-	}
-	slices.Sort(names)
-	return names
+	providers.Register(name, factory)
 }
 
 func newProvider(name string) (Provider, error) {
-	factory, known := providerFactories[name]
-	if !known {
-		return nil, fmt.Errorf(
-			"[%s] provider %q is not supported; supported providers: %s", pluginName, name, strings.Join(providerNames(), ", "),
-		)
+	factory, err := providers.Lookup(name)
+	if err != nil {
+		return nil, err
 	}
 	return factory()
 }

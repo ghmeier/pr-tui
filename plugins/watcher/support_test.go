@@ -57,7 +57,7 @@ func registerFake(t *testing.T, provider *fakeProvider) {
 		provider.settings = settings
 		return provider, nil
 	})
-	t.Cleanup(func() { delete(providerFactories, "fake") })
+	t.Cleanup(func() { providers.Unregister("fake") })
 }
 
 var reportedAt = time.Date(2026, 12, 4, 9, 30, 0, 0, time.UTC)

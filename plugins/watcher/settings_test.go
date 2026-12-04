@@ -68,27 +68,6 @@ func TestNewProviderBuildsTheRegisteredProviderWithTheSettings(t *testing.T) {
 	}
 }
 
-func TestNewProviderRejectsAnUnknownNameNamingTheKeyAndTheSupportedProviders(t *testing.T) {
-	registerFake(t, newFakeProvider())
-
-	_, err := newProvider("other", ProviderSettings{})
-
-	if err == nil || !strings.Contains(err.Error(), "[watcher] provider") || !strings.Contains(err.Error(), `"other"`) || !strings.Contains(err.Error(), "fake") {
-		t.Fatalf("error = %v", err)
-	}
-}
-
-func TestRegisteringAProviderNameTwiceIsAProgrammingError(t *testing.T) {
-	registerFake(t, newFakeProvider())
-	defer func() {
-		if recover() == nil {
-			t.Fatal("expected a panic")
-		}
-	}()
-
-	RegisterProvider("fake", func(ProviderSettings) (Provider, error) { return newFakeProvider(), nil })
-}
-
 func TestSettingsReadTiersAndEffort(t *testing.T) {
 	loaded, err := loadSettings(configtest.Load(t, "[watcher]\ntiers = [\"my_drafts\", \"others\"]\neffort = \"xhigh\"\n").Section, t.TempDir())
 

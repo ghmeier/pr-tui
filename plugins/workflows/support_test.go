@@ -270,7 +270,7 @@ func (fake *fakeProvider) rerunRequests() []rerunRequest {
 func registerTestProvider(t *testing.T, name string, factory ProviderFactory) {
 	t.Helper()
 	RegisterProvider(name, factory)
-	t.Cleanup(func() { delete(providerFactories, name) })
+	t.Cleanup(func() { providers.Unregister(name) })
 }
 
 const bothRepositories = `repositories = ["acme/storefront", "acme/billing"]`
