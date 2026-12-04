@@ -45,6 +45,23 @@ func TestSettingsWithoutSectionsMakeOneRunsSectionOfEveryRepository(t *testing.T
 	}
 }
 
+func TestSettingsReadAgentWorkflowsAndDefaultToNone(t *testing.T) {
+	loaded, err := loadSettingsFrom(t, tablePrefix+`agent_workflows = ["migrate.yml", "Deploy"]`)
+	none, noneErr := loadSettingsFrom(t, tablePrefix)
+
+	if err != nil || strings.Join(loaded.agentWorkflows, ",") != "migrate.yml,Deploy" {
+		t.Fatalf("settings = %+v, error = %v", loaded, err)
+	}
+	if noneErr != nil || len(none.agentWorkflows) != 0 {
+		t.Fatalf("settings = %+v, error = %v", none, noneErr)
+	}
+}
+
+func TestSettingsRejectAnEmptyOrRepeatedAgentWorkflow(t *testing.T) {
+	assertRejected(t, tablePrefix+`agent_workflows = ["migrate.yml", ""]`, "[workflows] agent_workflows", "empty")
+	assertRejected(t, tablePrefix+`agent_workflows = ["migrate.yml", "migrate.yml"]`, "[workflows] agent_workflows", "migrate.yml")
+}
+
 func TestSettingsReadEveryKeyOfASection(t *testing.T) {
 	loaded, err := loadSettingsFrom(t, "[workflows]\nprovider = \"other\"\n"+bothRepositories+`
 [[workflows.sections]]

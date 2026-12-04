@@ -396,6 +396,9 @@ repositories = ["your-organization/your-repository"]
 # so do sections of tabs that are not on screen. A Go duration, at least 1s; leave it out to use
 # the refresh_interval above.
 # refresh_interval = "30s"
+# Workflows an agent may start through prs's tools, by name or file name, in any of the
+# repositories above. Empty, the default, allows none.
+# agent_workflows = []
 #
 # With no sections, one tab titled "Recent runs" lists every recent run.
 #
