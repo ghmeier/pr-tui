@@ -40,6 +40,9 @@ func newEventHub() *eventHub {
 	return &eventHub{wake: make(chan struct{}, 1)}
 }
 
+// refreshBoardMessage asks the host to reload a board.
+type refreshBoardMessage struct{ board int }
+
 // publishedMessage carries the batches that were published since the model last listened.
 type publishedMessage struct {
 	batches [][]Event
@@ -65,6 +68,16 @@ func (host *Host) Publish(events ...Event) {
 	case hub.wake <- struct{}{}:
 	default:
 	}
+}
+
+// RefreshBoard reloads the named board, as its refresh key does. It returns nil for a name no board
+// has. A subscriber returns it to show what an event changed.
+func (host *Host) RefreshBoard(boardName string) tea.Cmd {
+	index, found := host.boardIndex(boardName)
+	if !found {
+		return nil
+	}
+	return func() tea.Msg { return refreshBoardMessage{board: index} }
 }
 
 // stampTimes gives the events that have no time the given one.
@@ -146,6 +159,36 @@ func (board *boardState) changesOfRow(previous, current Row, now time.Time) []Ev
 		return nil
 	}
 	return board.completed(board.spec.Changes(previous, current), now)
+}
+
+// storeColumnValues keeps the values a fetch delivered, unless a newer load's are already kept, and
+// returns what the column's Changes reports for the rows that had a value before. A row's first
+// value only sets the baseline.
+func (board *boardState) storeColumnValues(message columnLoadedMessage) []Event {
+	generations := board.dataGenerations[message.column]
+	column := board.spec.Columns[message.column]
+	keys := make([]string, 0, len(message.values))
+	for key := range message.values {
+		keys = append(keys, key)
+	}
+	slices.Sort(keys)
+	var events []Event
+	for _, key := range keys {
+		if stored, found := generations[key]; found && message.generation < stored {
+			continue
+		}
+		previous, hadPrevious := board.data[message.column][key]
+		current := message.values[key]
+		board.data[message.column][key] = current
+		generations[key] = message.generation
+		if !hadPrevious || column.Changes == nil {
+			continue
+		}
+		if row, found := board.rowWithKey(key); found {
+			events = append(events, column.Changes(row, previous, current)...)
+		}
+	}
+	return board.completed(events, time.Now())
 }
 
 // completed fills in what the board knows and its plugin may leave out: the board's name and the

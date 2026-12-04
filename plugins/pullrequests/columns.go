@@ -171,7 +171,7 @@ func (board *pullRequestBoard) columns() []plugin.Column {
 		}, Load: board.loadLineCounts},
 		{Header: StateColumn, Cell: func(row plugin.Row, data any) []ui.Segment {
 			return ui.PlainSegments(row.(Row).stateMarks(board.reviewTeam, data))
-		}, Load: board.loadCIStates},
+		}, Load: board.loadCIStates, Changes: ciStateChanges},
 		{Header: "Review requested", MaxWidth: 30, Cell: func(row plugin.Row, _ any) []ui.Segment {
 			return row.(Row).reviewSegments(board.reviewTeam)
 		}},
@@ -185,8 +185,8 @@ func (board *pullRequestBoard) loadLineCounts([]plugin.Row) []plugin.Fetch {
 	return fetchPerRepository(board.provider, Provider.LineCounts)
 }
 
-func (board *pullRequestBoard) loadCIStates(rows []plugin.Row) []plugin.Fetch {
-	return board.ciWatcher.watchCIStates(fetchPerRepository(board.provider, Provider.CIStates), rows)
+func (board *pullRequestBoard) loadCIStates([]plugin.Row) []plugin.Fetch {
+	return fetchPerRepository(board.provider, Provider.CIStates)
 }
 
 // fetchPerRepository makes one fetch for each repository, so that a slow repository does not

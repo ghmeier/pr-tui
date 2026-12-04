@@ -104,49 +104,35 @@ func TestReviewRequestedSummaryNamesWhoWasAsked(t *testing.T) {
 	}
 }
 
-// ciObservation shows the watcher the same state for each of the pull requests, as one load would.
-func ciObservation(watcher *ciWatcher, pullRequests []PullRequest, state CIState) {
-	known := map[string]PullRequest{}
-	states := map[string]any{}
-	for _, pr := range pullRequests {
-		known[pr.URL] = pr
-		states[pr.URL] = state
+func TestCIStateChangesReportsFailingAndPassingOnly(t *testing.T) {
+	row := Row{PullRequest: eventPullRequest(nil)}
+	tests := []struct {
+		name              string
+		previous, current CIState
+		expected          []string
+	}{
+		{"started failing", CIStateRunning, CIStateFailing, []string{EventCIFailed}},
+		{"started passing", CIStateFailing, CIStatePassing, []string{EventCIPassed}},
+		{"started running", CIStatePassing, CIStateRunning, nil},
+		{"still failing", CIStateFailing, CIStateFailing, nil},
 	}
-	watcher.observe(known, states)
-}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			events := ciStateChanges(row, test.previous, test.current)
 
-func TestCIWatcherReportsOnlyChangesAfterTheFirstStateSeen(t *testing.T) {
-	var published []plugin.Event
-	watcher := newCIWatcher(func(events ...plugin.Event) { published = append(published, events...) })
-	pr := eventPullRequest(nil)
-
-	ciObservation(watcher, []PullRequest{pr}, CIStateRunning)
-	ciObservation(watcher, []PullRequest{pr}, CIStateRunning)
-	if len(published) != 0 {
-		t.Fatalf("published before any change: %v", published)
-	}
-	ciObservation(watcher, []PullRequest{pr}, CIStateFailing)
-	ciObservation(watcher, []PullRequest{pr}, CIStateFailing)
-	ciObservation(watcher, []PullRequest{pr}, CIStatePassing)
-
-	if kinds := eventKinds(published); !slices.Equal(kinds, []string{EventCIFailed, EventCIPassed}) {
-		t.Fatalf("kinds = %v", kinds)
-	}
-	if published[0].RowKey != pr.URL || published[0].Summary != pr.label()+": CI failed" {
-		t.Fatalf("event = %+v", published[0])
+			if kinds := eventKinds(events); !slices.Equal(kinds, test.expected) {
+				t.Fatalf("kinds = %v, expected %v", kinds, test.expected)
+			}
+		})
 	}
 }
 
-func TestCIWatcherIgnoresPullRequestsThatTheLoadWasNotFor(t *testing.T) {
-	var published []plugin.Event
-	watcher := newCIWatcher(func(events ...plugin.Event) { published = append(published, events...) })
-	pr := eventPullRequest(nil)
-	other := eventPullRequest(func(other *PullRequest) { other.URL += "-other" })
-	ciObservation(watcher, []PullRequest{pr}, CIStatePassing)
+func TestCIStateChangesSummaryNamesThePullRequest(t *testing.T) {
+	row := Row{PullRequest: eventPullRequest(nil)}
 
-	watcher.observe(map[string]PullRequest{other.URL: other}, map[string]any{pr.URL: CIStateFailing})
+	events := ciStateChanges(row, CIStateRunning, CIStateFailing)
 
-	if len(published) != 0 {
-		t.Fatalf("published = %v", published)
+	if events[0].RowKey != row.Key() || events[0].Summary != row.PullRequest.label()+": CI failed" {
+		t.Fatalf("event = %+v", events[0])
 	}
 }

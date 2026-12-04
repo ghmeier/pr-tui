@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"sync"
 
 	"github.com/ghmeier/pr-tui/internal/plugin"
 )
@@ -29,7 +28,7 @@ const (
 
 // changes reports what differs between a pull request's rows before and after a load. A nil
 // previous is a pull request that is new to the board, and a nil current one that left it. CI
-// results are not on the row, because they load after it, so ciWatcher reports those.
+// results are not on the row, because they load after it, so the State column reports those.
 func changes(previous, current plugin.Row) []plugin.Event {
 	switch {
 	case previous == nil && current == nil:
@@ -102,61 +101,20 @@ func eventAbout(pr PullRequest, kind, text string) plugin.Event {
 	}
 }
 
-// ciWatcher reports changes of CI state. The state loads in the background after the rows are
-// shown, so it cannot be compared when the rows are, and it remembers the last state it saw of
-// each pull request instead. The first state seen of a pull request is only remembered.
-type ciWatcher struct {
-	publish func(events ...plugin.Event)
-
-	mutex sync.Mutex
-	seen  map[string]CIState
-}
-
-func newCIWatcher(publish func(events ...plugin.Event)) *ciWatcher {
-	return &ciWatcher{publish: publish, seen: map[string]CIState{}}
-}
-
-// observe compares the states just loaded with the ones seen before, for the pull requests that
-// the load was for, and publishes what changed as one batch.
-func (watcher *ciWatcher) observe(pullRequests map[string]PullRequest, states map[string]any) {
-	var events []plugin.Event
-	watcher.mutex.Lock()
-	for url, value := range states {
-		pr, wanted := pullRequests[url]
-		state, isState := value.(CIState)
-		if !wanted || !isState {
-			continue
-		}
-		previous, known := watcher.seen[url]
-		watcher.seen[url] = state
-		switch {
-		case !known || previous == state:
-		case state == CIStateFailing:
-			events = append(events, eventAbout(pr, EventCIFailed, "CI failed"))
-		case state == CIStatePassing:
-			events = append(events, eventAbout(pr, EventCIPassed, "CI passed"))
-		}
+// ciStateChanges reports a pull request whose checks started failing or started passing. The
+// state loads after the row, so it is compared as column data rather than with the rows.
+func ciStateChanges(row plugin.Row, previous, current any) []plugin.Event {
+	before, _ := previous.(CIState)
+	after, isState := current.(CIState)
+	if !isState || before == after {
+		return nil
 	}
-	watcher.mutex.Unlock()
-	slices.SortFunc(events, func(first, second plugin.Event) int { return strings.Compare(first.RowKey, second.RowKey) })
-	watcher.publish(events...)
-}
-
-// watchCIStates makes each of the fetches report what changed in the CI state it loaded.
-func (watcher *ciWatcher) watchCIStates(fetches []plugin.Fetch, rows []plugin.Row) []plugin.Fetch {
-	pullRequests := make(map[string]PullRequest, len(rows))
-	for _, row := range rows {
-		pullRequests[row.Key()] = row.(Row).PullRequest
+	pr := row.(Row).PullRequest
+	switch after {
+	case CIStateFailing:
+		return []plugin.Event{eventAbout(pr, EventCIFailed, "CI failed")}
+	case CIStatePassing:
+		return []plugin.Event{eventAbout(pr, EventCIPassed, "CI passed")}
 	}
-	watched := make([]plugin.Fetch, len(fetches))
-	for index, fetch := range fetches {
-		watched[index] = func() (map[string]any, error) {
-			states, err := fetch()
-			if err == nil {
-				watcher.observe(pullRequests, states)
-			}
-			return states, err
-		}
-	}
-	return watched
+	return nil
 }

@@ -7,7 +7,6 @@ import (
 	"flag"
 	"strconv"
 	"sync"
-	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 
@@ -23,10 +22,6 @@ const BoardName = pluginName
 // capacity is how many events the board keeps; the oldest are dropped first.
 const capacity = 500
 
-// refreshInterval is how often the board looks for events that arrived. Reading the list is cheap,
-// and the host has no way for a plugin to ask a board to reload when something arrives.
-const refreshInterval = time.Second
-
 func init() {
 	plugin.Register(&eventsPlugin{})
 }
@@ -40,13 +35,15 @@ func (*eventsPlugin) Flags(*flag.FlagSet) {}
 
 func (*eventsPlugin) Setup(host *plugin.Host) error {
 	log := &eventLog{}
-	host.Subscribe(log.record)
+	host.Subscribe(func(events []plugin.Event) tea.Cmd {
+		log.record(events)
+		return host.RefreshBoard(BoardName)
+	})
 	host.AddBoard(plugin.Board{
-		Name:            BoardName,
-		Title:           "Events",
-		RowNoun:         "events",
-		RefreshInterval: refreshInterval,
-		Load:            log.load,
+		Name:    BoardName,
+		Title:   "Events",
+		RowNoun: "events",
+		Load:    log.load,
 		Columns: []plugin.Column{
 			{Header: "Time", Cell: func(row plugin.Row, _ any) []ui.Segment {
 				return ui.PlainSegments(row.(eventRow).Time.Local().Format("15:04:05"))
@@ -81,7 +78,7 @@ type eventLog struct {
 	latest []plugin.Row
 }
 
-func (log *eventLog) record(events []plugin.Event) tea.Cmd {
+func (log *eventLog) record(events []plugin.Event) {
 	log.mutex.Lock()
 	defer log.mutex.Unlock()
 	added := make([]plugin.Row, 0, len(events))
@@ -91,7 +88,6 @@ func (log *eventLog) record(events []plugin.Event) tea.Cmd {
 	}
 	latest := append(added, log.latest...)
 	log.latest = latest[:min(len(latest), capacity)]
-	return nil
 }
 
 // load returns the kept events. The slice is never changed after it is handed out, so the board

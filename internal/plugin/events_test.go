@@ -2,6 +2,7 @@ package plugin
 
 import (
 	"slices"
+	"sync"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -212,5 +213,97 @@ func TestEverySubscriberReceivesTheBatch(t *testing.T) {
 		if len(recorder.kinds()) != len(groceries()) {
 			t.Fatalf("subscriber %d received %v", index, recorder.kinds())
 		}
+	}
+}
+
+// stockLevels is where the fake stock column's fetch reads its values from.
+type stockLevels struct {
+	mutex  sync.Mutex
+	values map[string]any
+}
+
+func (levels *stockLevels) set(values map[string]any) {
+	levels.mutex.Lock()
+	defer levels.mutex.Unlock()
+	levels.values = values
+}
+
+func (levels *stockLevels) load([]Row) []Fetch {
+	return []Fetch{func() (map[string]any, error) {
+		levels.mutex.Lock()
+		defer levels.mutex.Unlock()
+		return levels.values, nil
+	}}
+}
+
+// restockedModel is a loaded model of a grocery board whose stock column reports a change of value
+// as an event.
+func restockedModel(t *testing.T, levels *stockLevels) (*Model, *eventRecorder) {
+	t.Helper()
+	board := groceryBoard(newRowSource(groceries()...))
+	column := stockColumn(levels.load)
+	column.Changes = func(row Row, previous, current any) []Event {
+		if previous == current {
+			return nil
+		}
+		return []Event{{RowKey: row.Key(), Kind: "restocked", Summary: previous.(string) + " to " + current.(string)}}
+	}
+	board.Columns = append(board.Columns, column)
+	model, _, recorders := watchedModel(t, board, 1)
+	return model, recorders[0]
+}
+
+func TestFirstValueOfAColumnReportsNoEvent(t *testing.T) {
+	levels := &stockLevels{}
+	levels.set(map[string]any{"apple-key": "3"})
+
+	_, recorder := restockedModel(t, levels)
+
+	if len(recorder.batches) != 0 {
+		t.Fatalf("batches = %v", recorder.batches)
+	}
+}
+
+func TestChangedValueOfAColumnReportsTheColumnsEventsInOneBatch(t *testing.T) {
+	levels := &stockLevels{}
+	levels.set(map[string]any{"apple-key": "3", "cherry-key": "9"})
+	model, recorder := restockedModel(t, levels)
+	levels.set(map[string]any{"apple-key": "0", "cherry-key": "4"})
+
+	plugintest.Press(t, model, "r")
+
+	if len(recorder.batches) != 1 || len(recorder.batches[0]) != 2 {
+		t.Fatalf("batches = %v", recorder.batches)
+	}
+	first := recorder.batches[0][0]
+	if first.RowKey != "apple-key" || first.Summary != "3 to 0" || first.Board != "groceries" || first.Time.IsZero() {
+		t.Fatalf("event = %+v", first)
+	}
+}
+
+func TestEqualValueOfAColumnReportsNoEvent(t *testing.T) {
+	levels := &stockLevels{}
+	levels.set(map[string]any{"apple-key": "3"})
+	model, recorder := restockedModel(t, levels)
+
+	plugintest.Press(t, model, "r")
+
+	if len(recorder.batches) != 0 {
+		t.Fatalf("batches = %v", recorder.batches)
+	}
+}
+
+func TestRefreshBoardReloadsTheNamedBoardAndIgnoresAnUnknownName(t *testing.T) {
+	source := newRowSource(groceries()...)
+	model, host, _ := watchedModel(t, groceryBoard(source), 0)
+	loadsBefore := source.loadCount()
+
+	plugintest.Settle(t, model, host.RefreshBoard("groceries"))
+
+	if source.loadCount() != loadsBefore+1 {
+		t.Fatalf("loads = %d, expected %d", source.loadCount(), loadsBefore+1)
+	}
+	if host.RefreshBoard("no such board") != nil {
+		t.Fatalf("an unknown board gave a command")
 	}
 }

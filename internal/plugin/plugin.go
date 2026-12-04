@@ -83,6 +83,10 @@ type Column struct {
 	// to just after the first row with that value, keeping their order. It runs on the update loop
 	// whenever the column's data arrives, so rows may move once after a refresh.
 	Group func(row Row, data any) string
+	// Changes, when set, compares the value a fetch delivers for a row with the one delivered
+	// before for that row. It is not called for the first value a row gets, which sets the
+	// baseline. It runs on the update loop.
+	Changes func(row Row, previous, current any) []Event
 }
 
 // Fetch is one background lookup of column data. A fetch that fails leaves its cells unloaded.

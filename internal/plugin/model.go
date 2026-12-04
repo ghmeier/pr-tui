@@ -451,22 +451,18 @@ func (m *Model) update(message tea.Msg) tea.Cmd {
 			return nil
 		}
 		board := m.boards[message.board]
-		generations := board.dataGenerations[message.column]
-		for key, value := range message.values {
-			if stored, found := generations[key]; found && message.generation < stored {
-				continue
-			}
-			board.data[message.column][key] = value
-			generations[key] = message.generation
-		}
+		events := board.storeColumnValues(message)
 		board.arrange()
 		board.applyFilters()
+		return m.deliver(events)
 	case commandFinishedMessage:
 		return tea.Batch(m.finishCommand(message), m.updateEveryScreen(CommandFinished{Err: message.err}))
 	case refreshTickMessage:
 		return m.refreshDue(message)
 	case publishedMessage:
 		return m.deliverPublished(message)
+	case refreshBoardMessage:
+		return m.load(message.board)
 	case tea.MouseMsg:
 		if len(m.screens) > 0 {
 			if m.asking() {

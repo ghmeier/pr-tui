@@ -8,6 +8,8 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/ghmeier/pr-tui/internal/config/configtest"
 	"github.com/ghmeier/pr-tui/internal/plugin"
 	"github.com/ghmeier/pr-tui/internal/plugin/plugintest"
@@ -114,5 +116,24 @@ func TestEventsBoardKeepsOnlyTheLatestFiveHundredEvents(t *testing.T) {
 	}
 	if !strings.Contains(printed[0], "item 600") || !strings.Contains(printed[len(printed)-1], "item 101") {
 		t.Fatalf("first = %q, last = %q", printed[0], printed[len(printed)-1])
+	}
+}
+
+func TestPublishedEventShowsOnTheEventsBoardWithoutWaitingForTheRefreshInterval(t *testing.T) {
+	source := &reporter{}
+	file := configtest.Load(t, "plugins = [\"reporter\", \"events\"]\n")
+	host, err := plugin.NewHost("config.toml", file, []plugin.Plugin{source, &eventsPlugin{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	model := host.Model()
+	source.set(0)
+	plugintest.Start(t, model)
+	source.set(1)
+
+	plugintest.Press(t, model, "r", "tab")
+
+	if shown := ansi.Strip(model.View()); !strings.Contains(shown, "item 001 appeared") {
+		t.Fatalf("the events board shows %q", shown)
 	}
 }
