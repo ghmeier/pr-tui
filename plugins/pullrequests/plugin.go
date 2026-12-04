@@ -76,6 +76,7 @@ func (pullRequests *pullRequestsPlugin) Setup(host *plugin.Host) error {
 		RowNoun: "open pull requests",
 		Load:    board.load,
 		Reload:  board.reload,
+		Section: board.section(),
 		Columns: board.columns(),
 		Actions: board.actions(),
 		Facets:  board.facets(selected, pullRequests.showBots),
@@ -100,11 +101,20 @@ func (board *pullRequestBoard) load() ([]plugin.Row, error) {
 	if err != nil {
 		return nil, err
 	}
+	slices.SortStableFunc(pullRequests, func(first, second PullRequest) int { return second.UpdatedAt.Compare(first.UpdatedAt) })
 	rows := make([]plugin.Row, len(pullRequests))
 	for index, pr := range pullRequests {
 		rows[index] = Row{PullRequest: pr, Viewer: viewer, TeamMembers: membersByOwner[strings.ToLower(pr.Repository.Owner)]}
 	}
-	return rows, nil
+	return inStackOrder(rows), nil
+}
+
+// section is nil when no order is configured, which leaves the board as load returns it.
+func (board *pullRequestBoard) section() func(plugin.Row) int {
+	if len(board.settings.Order) == 0 {
+		return nil
+	}
+	return board.settings.section
 }
 
 // loadTeamMembers starts listing the review team's members once per distinct owner of the

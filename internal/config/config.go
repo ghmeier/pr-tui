@@ -266,6 +266,13 @@ provider = "github"
 # Local clones are expected at <clone_root>/<repository name>.
 clone_root = "~/git"
 
+# The order of the board, as tiers from first to last: "my_drafts", "my_awaiting_review",
+# "my_reviewed", "review_requested", "others", and "others_drafts". A pull request is placed in
+# the first listed tier it fits, and one that fits none comes last. Within a tier, and when the
+# list is empty, pull requests are in order of last update. A pull request stacked on another
+# one follows its parent either way.
+# order = ["my_drafts", "my_awaiting_review", "my_reviewed", "review_requested", "others", "others_drafts"]
+
 [github]
 # Required. Each entry is "owner/name"; the owners may differ.
 repositories = ["your-organization/your-repository"]

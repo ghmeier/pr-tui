@@ -14,7 +14,10 @@ type boardState struct {
 	// work carry back to find it.
 	index int
 	// tab is the position of the board's tab among the host's tabs.
-	tab     int
+	tab int
+	// loaded are the rows in the order the load and later reloads gave them. rows are the same
+	// rows in the order shown, and visible are the ones the filters let through.
+	loaded  []Row
 	rows    []Row
 	visible []Row
 	// data holds, for each column, the values its fetches delivered, by row key.
@@ -148,8 +151,10 @@ func (board *boardState) reportFinished(notice string) {
 	}
 }
 
-// rowsChanged rebuilds what is derived from the rows: the facet options and the visible rows.
+// rowsChanged rebuilds what is derived from the loaded rows: their order, the facet options, and
+// the visible rows.
 func (board *boardState) rowsChanged() {
+	board.arrange()
 	for facet := range board.facets {
 		board.facets[facet].refreshOptionsFromRows(board.rows)
 	}

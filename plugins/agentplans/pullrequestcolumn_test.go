@@ -136,6 +136,23 @@ func TestPlanColumnShowsTheFirstTitleAndCountsTheOtherDocumentsLinkedToTheBranch
 	}
 }
 
+func TestPlanColumnKeepsPullRequestsOfTheSamePlanTogether(t *testing.T) {
+	example := newPlanFixture(t)
+	example.first.branches = []string{example.linked.HeadBranch, "feature/sign-in-validation"}
+	example.checkout = example.apl.newCheckout(t, example.linked.Repository.Name, example.first)
+	samePlan := example.unlinked
+	samePlan.Number, samePlan.Title, samePlan.URL = 4, "Validate the sign-in form", "https://example.test/pull/4"
+	samePlan.HeadBranch = "feature/sign-in-validation"
+	samePlan.UpdatedAt = example.unlinked.UpdatedAt.Add(-time.Hour)
+
+	model := example.startedWith(t, []pullrequests.PullRequest{example.linked, example.unlinked, samePlan}, example.checkout)
+
+	first, second, third := lineIndex(model, example.linked.Title), lineIndex(model, samePlan.Title), lineIndex(model, example.unlinked.Title)
+	if first < 0 || first > second || second > third {
+		t.Fatalf("lines of %q, %q, %q = %d, %d, %d; expected them in that order", example.linked.Title, samePlan.Title, example.unlinked.Title, first, second, third)
+	}
+}
+
 func TestPlanColumnDoesNotRunAplOutsideTheConfiguredCheckouts(t *testing.T) {
 	example := newPlanFixture(t)
 

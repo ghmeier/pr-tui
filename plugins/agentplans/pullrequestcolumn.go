@@ -30,6 +30,14 @@ func (settings settings) pullRequestColumn() plugin.Column {
 			}
 			return segments
 		},
+		// Pull requests linked to the same document sit together on the board.
+		Group: func(_ plugin.Row, data any) string {
+			docs, _ := data.(linkedDocs)
+			if len(docs) == 0 {
+				return ""
+			}
+			return docs[0].File
+		},
 		// Load runs on the update loop, so it only reads names and branches off the rows. Each
 		// fetch lists one checkout's documents on a background goroutine.
 		Load: func(rows []plugin.Row) []plugin.Fetch {

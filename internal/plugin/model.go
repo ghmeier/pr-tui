@@ -327,7 +327,7 @@ func (m *Model) fetchCommands(index int, rows []Row, generation int) []tea.Cmd {
 func (m *Model) finishLoad(index int, rows []Row, generation int) []tea.Cmd {
 	board := m.boards[index]
 	board.notice = ""
-	board.rows = rows
+	board.loaded = rows
 	board.rowsGeneration = generation
 	board.loadedAt = time.Now()
 	// Values for rows that are gone would only pile up.
@@ -351,17 +351,17 @@ func (m *Model) finishLoad(index int, rows []Row, generation int) []tea.Cmd {
 // belongs on the board, and returns the commands that fetch the row's column data again.
 func (m *Model) finishRowReload(message rowReloadedMessage) []tea.Cmd {
 	board := m.boards[message.board]
-	position := slices.IndexFunc(board.rows, func(row Row) bool { return row.Key() == message.key })
+	position := slices.IndexFunc(board.loaded, func(row Row) bool { return row.Key() == message.key })
 	if position < 0 {
 		return nil
 	}
 	// The slice is copied because the previous load handed it over and may still share it.
-	board.rows = slices.Clone(board.rows)
+	board.loaded = slices.Clone(board.loaded)
 	if message.row == nil {
-		board.rows = slices.Delete(board.rows, position, position+1)
+		board.loaded = slices.Delete(board.loaded, position, position+1)
 		board.forgetData(message.key)
 	} else {
-		board.rows[position] = message.row
+		board.loaded[position] = message.row
 	}
 	board.rowsChanged()
 	if message.row == nil {
@@ -442,6 +442,7 @@ func (m *Model) update(message tea.Msg) tea.Cmd {
 			board.data[message.column][key] = value
 			generations[key] = message.generation
 		}
+		board.arrange()
 		board.applyFilters()
 	case commandFinishedMessage:
 		return tea.Batch(m.finishCommand(message), m.updateEveryScreen(CommandFinished{Err: message.err}))

@@ -2,6 +2,7 @@ package pullrequests
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -78,6 +79,55 @@ func TestSettingsRejectsAnUnknownKeyNamingTheSectionAndTheKey(t *testing.T) {
 		if !strings.Contains(err.Error(), expected) {
 			t.Fatalf("error %q should contain %q", err, expected)
 		}
+	}
+}
+
+func TestSettingsReadsTheOrderOfTiersInTheGivenSequence(t *testing.T) {
+	isolateHome(t)
+
+	settings, err := settingsFrom(t, "[pull_requests]\norder = [\"others\", \"my_drafts\"]\n")
+
+	if expected := []tier{tierOthers, tierMyDrafts}; err != nil || !slices.Equal(settings.Order, expected) {
+		t.Fatalf("order = %v, err = %v, expected %v", settings.Order, err, expected)
+	}
+}
+
+func TestSettingsLeavesTheOrderEmptyByDefault(t *testing.T) {
+	isolateHome(t)
+
+	settings, err := settingsFrom(t, "")
+
+	if err != nil || len(settings.Order) != 0 {
+		t.Fatalf("order = %v, err = %v", settings.Order, err)
+	}
+}
+
+func TestSettingsRejectsAnUnknownTierNamingTheKeyAndListingTheValidNames(t *testing.T) {
+	isolateHome(t)
+
+	_, err := settingsFrom(t, "[pull_requests]\norder = [\"my_drafts\", \"mine\"]\n")
+
+	if err == nil {
+		t.Fatal("expected an error")
+	}
+	expected := []string{"[pull_requests] order", `"mine"`}
+	for _, name := range allTiers {
+		expected = append(expected, string(name))
+	}
+	for _, text := range expected {
+		if !strings.Contains(err.Error(), text) {
+			t.Fatalf("error %q should contain %q", err, text)
+		}
+	}
+}
+
+func TestSettingsRejectsARepeatedTierNamingTheKeyAndTheTier(t *testing.T) {
+	isolateHome(t)
+
+	_, err := settingsFrom(t, "[pull_requests]\norder = [\"others\", \"my_drafts\", \"others\"]\n")
+
+	if err == nil || !strings.Contains(err.Error(), "[pull_requests] order") || !strings.Contains(err.Error(), `"others"`) {
+		t.Fatalf("error = %v", err)
 	}
 }
 

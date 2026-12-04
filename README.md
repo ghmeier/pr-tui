@@ -42,6 +42,7 @@ command = "code"                   # default "code"; a string is one executable,
 [pull_requests]
 provider = "github"                # only "github" is supported; default "github"
 clone_root = "~/git"               # default "~/git"; a clone lives at <clone_root>/<name>
+order = ["my_drafts", "my_awaiting_review", "my_reviewed", "review_requested", "others", "others_drafts"]   # default []
 
 [github]                           # the settings of the provider named above
 repositories = ["acme/storefront", "acme/billing"]   # required; owners may differ
@@ -107,6 +108,19 @@ The State column uses these marks:
 | 🟢 / 🔴 / 🟡 | CI passing / failing / running |
 
 The board's Branch column shows each pull request's head branch, and the Base column the branch it merges into.
+
+By default the board lists pull requests by last update. `order` arranges it by tiers instead, from first to last, and a pull request goes in the first listed tier that fits it. One that fits none of the listed tiers comes last, and within a tier the order is by last update. An unknown or repeated name is an error.
+
+| Tier | Pull requests it holds |
+| --- | --- |
+| `my_drafts` | Yours, still a draft |
+| `my_awaiting_review` | Yours, ready, with no approval or requested changes yet |
+| `my_reviewed` | Yours, ready, approved or with changes requested |
+| `review_requested` | Someone else's, ready, with a review requested from anyone |
+| `others` | Someone else's, ready (after `review_requested`, only those without a request) |
+| `others_drafts` | Someone else's, still a draft |
+
+Whatever the order, a pull request stacked on another one (its base branch is the other's head branch) is listed right after its parent. With `agent_plans` on, pull requests linked to the same document are kept together within their tier.
 
 Board keys:
 
