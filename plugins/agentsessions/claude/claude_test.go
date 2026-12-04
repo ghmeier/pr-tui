@@ -19,10 +19,10 @@ func sessionsOf(t *testing.T) []agentsessions.Session {
 	return sessions
 }
 
-func TestStartCommandStartsAnInteractiveSessionWithTheNameAndThePrompt(t *testing.T) {
-	command := provider{}.StartCommand("storefront-1", "Fix the lint step.")
+func TestStartCommandPassesThePromptAfterTheEndOfFlagsSoALeadingDashStaysText(t *testing.T) {
+	command := provider{}.StartCommand("storefront-1", "- Fix the lint step.")
 
-	if expected := []string{"claude", "--name", "storefront-1", "Fix the lint step."}; !slices.Equal(command, expected) {
+	if expected := []string{"claude", "--name", "storefront-1", "--", "- Fix the lint step."}; !slices.Equal(command, expected) {
 		t.Fatalf("command = %q, expected %q", command, expected)
 	}
 }

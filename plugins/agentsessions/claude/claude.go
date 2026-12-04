@@ -121,9 +121,9 @@ func repositoryName(directory string) string {
 }
 
 // StartCommand starts an interactive session, which shows in the list of sessions once it is
-// running.
+// running. The prompt follows --, so a prompt that starts with a dash is not read as a flag.
 func (provider) StartCommand(name, prompt string) []string {
-	return []string{"claude", "--name", name, prompt}
+	return []string{"claude", "--name", name, "--", prompt}
 }
 
 // relayInstructions replace Claude Code's own system prompt, so a send costs few tokens.
