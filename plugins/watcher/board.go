@@ -85,6 +85,8 @@ func (board *watcherBoard) spec() plugin.Board {
 					return ui.PlainSegments(row.wokenBy)
 				case suggestionRow:
 					return ui.PlainSegments(row.label)
+				case pausedRow:
+					return nil
 				}
 				return ui.PlainSegments(userKind)
 			}},

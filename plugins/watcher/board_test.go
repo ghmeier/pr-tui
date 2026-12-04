@@ -263,6 +263,20 @@ func TestPausingKeepsEventsQueuedAndResumingRunsOneTurnWithAllOfThem(t *testing.
 	live.waitUntilGone(pausedRowText)
 }
 
+func TestPausedRowLeavesWokenByBlank(t *testing.T) {
+	live := startWatcher(t, "")
+	live.showWatcher()
+
+	live.press("p")
+
+	live.waitFor(pausedRowText)
+	for _, line := range strings.Split(live.observed.text(), "\n") {
+		if strings.Contains(line, pausedRowText) && strings.Contains(line, userKind) {
+			t.Fatalf("the paused row names a waker: %q", line)
+		}
+	}
+}
+
 func TestSuggestAddsARowAndAMarkOnThePullRequestAndAnEventClearsBoth(t *testing.T) {
 	live := startWatcher(t, "")
 
