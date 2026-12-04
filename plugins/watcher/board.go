@@ -7,8 +7,14 @@ import (
 	"github.com/ghmeier/pr-tui/internal/ui"
 )
 
-// BoardName is the name of the Watcher board, for plugins that add to it.
+// BoardName is the name of the board of suggestions, for plugins that add to it.
 const BoardName = pluginName
+
+// chatBoardName is the name of the board whose pane is the chat.
+const chatBoardName = pluginName + "_chat"
+
+// tabTitle is the title of the tab that the chat and the suggestions share.
+const tabTitle = "Watcher"
 
 // The sections of the board, which Board.Section ranks from first to last.
 const (
@@ -27,8 +33,8 @@ type pausedRow struct{ since time.Time }
 
 func (pausedRow) Key() string { return "paused" }
 
-// watcherBoard is what the Watcher board shows: whether waking is paused, and the suggestions. The
-// conversation with the watcher is the chat screen, which the board opens.
+// watcherBoard is what the Watcher tab shows: the suggestions board, which also says whether waking is
+// paused, and beside it the chat, the conversation with the watcher.
 type watcherBoard struct {
 	loop        *turnLoop
 	suggestions *suggestionBook
@@ -56,10 +62,26 @@ func section(row plugin.Row) int {
 	return sectionSuggestions
 }
 
-func (board *watcherBoard) spec() plugin.Board {
+// chatSpec is the chat pane, which takes two thirds of the tab's width.
+func (board *watcherBoard) chatSpec() plugin.Board {
+	return plugin.Board{
+		Name:   chatBoardName,
+		Title:  "Chat",
+		Tab:    tabTitle,
+		Weight: 2,
+		Screen: func(selection plugin.Selection) plugin.Screen {
+			return newChatScreen(selection, board.loop, board.readOnly)
+		},
+	}
+}
+
+// suggestionsSpec is the board of suggestions, which takes one third of the tab's width.
+func (board *watcherBoard) suggestionsSpec() plugin.Board {
 	return plugin.Board{
 		Name:    BoardName,
-		Title:   "Watcher",
+		Title:   "Suggestions",
+		Tab:     tabTitle,
+		Weight:  1,
 		RowNoun: "suggestions",
 		Load:    board.load,
 		Section: section,
@@ -82,7 +104,6 @@ func (board *watcherBoard) spec() plugin.Board {
 		},
 		Actions: []plugin.Action{
 			{Key: "enter", Label: "view", Run: board.view},
-			{Key: "c", WithoutRow: true, Label: "chat", Run: board.openChat},
 			{Key: "p", WithoutRow: true, Label: "pause / resume", Run: func(plugin.Selection) plugin.Effect {
 				if board.loop.togglePause() {
 					return plugin.Effect{Notice: "Watcher paused", Refresh: true}
@@ -119,9 +140,4 @@ func (board *watcherBoard) view(selection plugin.Selection) plugin.Effect {
 		return plugin.Effect{Screen: newDetailScreen(selection, suggestionDetail([]suggestion{row.suggestion}))}
 	}
 	return plugin.Effect{}
-}
-
-// openChat opens the conversation with the watcher, where the person types in place.
-func (board *watcherBoard) openChat(selection plugin.Selection) plugin.Effect {
-	return plugin.Effect{Screen: newChatScreen(selection, board.loop, board.readOnly)}
 }

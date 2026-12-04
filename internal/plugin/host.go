@@ -141,7 +141,7 @@ func (host *Host) boardIndex(name string) (int, bool) {
 }
 
 func validateBoard(board Board, owner string) error {
-	if board.Load == nil {
+	if board.Load == nil && board.Screen == nil {
 		return fmt.Errorf("plugin %q registers board %q without a Load function", owner, board.Name)
 	}
 	if board.RefreshInterval < 0 {

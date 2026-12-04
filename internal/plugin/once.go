@@ -14,7 +14,11 @@ import (
 func (host *Host) PrintOnce(out io.Writer, width int) error {
 	model := host.Model()
 	model.width = width
+	printed := false
 	for index, board := range model.boards {
+		if board.spec.Screen != nil {
+			continue
+		}
 		rows, err := board.spec.Load()
 		if err != nil {
 			if len(model.boards) > 1 {
@@ -33,13 +37,14 @@ func (host *Host) PrintOnce(out io.Writer, width int) error {
 		}
 
 		if len(model.boards) > 1 {
-			if index > 0 {
+			if printed {
 				fmt.Fprintln(out)
 			}
 			fmt.Fprintln(out, ui.BoldStyle.Render(board.spec.displayTitle()))
 		}
 		fmt.Fprintln(out, facetSummary(board.facets))
 		fmt.Fprintln(out, board.table(width, -1, 0, len(board.visible)))
+		printed = true
 	}
 	return nil
 }

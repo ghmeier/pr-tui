@@ -108,7 +108,11 @@ func (m *Model) View() string {
 	}
 	lines := m.aboveLines(m.currentTab())
 	lines = append(lines, m.renderPanes(m.panesOf(m.currentTab()))...)
-	lines = append(lines, m.bottomLines(m.statusLine(m.current()), m.help())...)
+	status, help := m.statusLine(m.current()), m.help()
+	if screen := m.current().screen; screen != nil {
+		status, help = m.screenStatusLine(m.current(), screen), m.paneScreenHelp(screen)
+	}
+	lines = append(lines, m.bottomLines(status, help)...)
 	return strings.Join(lines, "\n")
 }
 
@@ -137,6 +141,19 @@ func (m *Model) screenHelp(screen Screen) string {
 		return ""
 	}
 	return ui.HelpLine(slices.Concat(screen.Help(), []string{"esc", "back"})...)
+}
+
+// paneScreenHelp is the help line under a focused screen pane: the screen's keys and then the keys
+// that switch tabs, because esc does not go back from a pane.
+func (m *Model) paneScreenHelp(screen Screen) string {
+	if m.asking() {
+		return ""
+	}
+	keys := screen.Help()
+	if len(m.tabs) > 1 {
+		keys = slices.Concat(keys, []string{"tab", "next tab", "shift+tab", "previous tab"})
+	}
+	return ui.HelpLine(keys...)
 }
 
 // fitLines splits what a screen drew into exactly height lines, each cut to the width, so that

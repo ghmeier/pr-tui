@@ -41,6 +41,20 @@ func (shown pane) tableRows() int {
 	return max(shown.y+shown.height-shown.headerLine()-1, 1)
 }
 
+// screenLine is the line of the screen where a screen pane's drawing starts, which is below the
+// title and has no facet summary.
+func (shown pane) screenLine() int {
+	if shown.titled {
+		return shown.y + 1
+	}
+	return shown.y
+}
+
+// screenRows is how many lines a screen pane's drawing has.
+func (shown pane) screenRows() int {
+	return max(shown.y+shown.height-shown.screenLine(), 1)
+}
+
 func (shown pane) contains(x, y int) bool {
 	return x >= shown.x && x < shown.x+shown.width && y >= shown.y && y < shown.y+shown.height
 }
@@ -54,7 +68,7 @@ func (m *Model) aboveLines(tabIndex int) []string {
 		sections = append(sections, ansi.Truncate(m.tabBar(), m.width, "…"))
 	}
 	boards := m.tabs[tabIndex].boards
-	if len(boards) == 1 {
+	if len(boards) == 1 && m.boards[boards[0]].spec.Screen == nil {
 		sections = append(sections, facetSummary(m.boards[boards[0]].facets))
 	}
 	if m.mode == filterMode && tabIndex == m.currentTab() {
@@ -72,7 +86,8 @@ func (m *Model) aboveLines(tabIndex int) []string {
 
 // panesOf lays the boards of a tab out in a grid of rows and columns that fills the space
 // between the lines above and the lines below. Boards run along each row in registration order.
-// A row that is not full gives its width to the panes it has.
+// A row that is not full gives its width to the panes it has, and the panes of a row share the
+// width in proportion to their boards' weights.
 func (m *Model) panesOf(tabIndex int) []pane {
 	boards := m.tabs[tabIndex].boards
 	top := len(m.aboveLines(tabIndex))
@@ -90,19 +105,30 @@ func (m *Model) panesOf(tabIndex int) []pane {
 			height = available - height*(gridRows-1)
 		}
 		usable := m.width - (inRow - 1)
-		width := usable / inRow
+		totalWeight := 0
+		for _, board := range boards[first : first+inRow] {
+			totalWeight += m.weightOf(board)
+		}
 		x := 0
+		remaining := usable
 		for position := range inRow {
-			paneWidth := width
-			if position == inRow-1 {
-				paneWidth = usable - width*(inRow-1)
+			board := boards[first+position]
+			paneWidth := remaining
+			if position < inRow-1 {
+				paneWidth = usable * m.weightOf(board) / totalWeight
 			}
-			panes = append(panes, pane{board: boards[first+position], x: x, y: y, width: paneWidth, height: height, titled: len(boards) > 1})
+			remaining -= paneWidth
+			panes = append(panes, pane{board: board, x: x, y: y, width: paneWidth, height: height, titled: len(boards) > 1})
 			x += paneWidth + lipgloss.Width(paneSeparator)
 		}
 		y += height
 	}
 	return panes
+}
+
+// weightOf is the share of its row's width that a board's pane takes.
+func (m *Model) weightOf(boardIndex int) int {
+	return max(m.boards[boardIndex].spec.Weight, 1)
 }
 
 // paneOf is where a board is drawn when its tab is shown.
@@ -125,19 +151,34 @@ func (m *Model) paneAt(x, y int) (pane, bool) {
 	return pane{}, false
 }
 
+// paneTitle is the board's title, highlighted while its pane has the focus.
+func (m *Model) paneTitle(shown pane) string {
+	title := ansi.Truncate(m.boards[shown.board].spec.Title, shown.width, "…")
+	if shown.board == m.active {
+		return ui.SelectedStyle.Render(title)
+	}
+	return ui.DimStyle.Bold(true).Render(title)
+}
+
 // renderPane draws a pane as exactly its height in lines. Only the focused pane shows its cursor
 // row, so that the one that keys apply to is clear.
 func (m *Model) renderPane(shown pane) []string {
 	board := m.boards[shown.board]
 	var lines []string
 	if shown.titled {
-		title := ansi.Truncate(board.spec.Title, shown.width, "…")
-		if shown.board == m.active {
-			lines = append(lines, ui.SelectedStyle.Render(title))
-		} else {
-			lines = append(lines, ui.DimStyle.Bold(true).Render(title))
+		lines = append(lines, m.paneTitle(shown))
+		if board.spec.Screen == nil {
+			lines = append(lines, ansi.Truncate(facetSummary(board.facets), shown.width, "…"))
 		}
-		lines = append(lines, ansi.Truncate(facetSummary(board.facets), shown.width, "…"))
+	}
+	if board.spec.Screen != nil {
+		if board.screen != nil {
+			lines = append(lines, fitLines(board.screen.View(shown.width, shown.screenRows()), shown.width, shown.screenRows())...)
+		}
+		for len(lines) < shown.height {
+			lines = append(lines, "")
+		}
+		return lines
 	}
 	selected := -1
 	if shown.board == m.active {
