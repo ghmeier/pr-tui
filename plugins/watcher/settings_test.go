@@ -1,6 +1,10 @@
 package watcher
 
 import (
+	"os"
+	"path/filepath"
+	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -8,9 +12,10 @@ import (
 )
 
 func TestSettingsDefaultWhenTheTableIsMissing(t *testing.T) {
-	loaded, err := loadSettings(configtest.Load(t, "").Section)
+	loaded, err := loadSettings(configtest.Load(t, "").Section, t.TempDir())
 
-	if err != nil || loaded != (settings{providerName: "claude", model: "sonnet", maxTurnsPerHour: 30}) {
+	expected := settings{providerName: "claude", model: "sonnet", maxTurnsPerHour: 30, tiers: []string{"my_drafts", "my_awaiting_review", "my_reviewed"}}
+	if err != nil || !reflect.DeepEqual(loaded, expected) {
 		t.Fatalf("settings = %+v, error = %v", loaded, err)
 	}
 }
@@ -18,15 +23,16 @@ func TestSettingsDefaultWhenTheTableIsMissing(t *testing.T) {
 func TestSettingsReadEveryKey(t *testing.T) {
 	text := "[watcher]\nprovider = \"other\"\nmodel = \"opus\"\nmax_turns_per_hour = 5\ninstructions = \"Be brief.\"\n"
 
-	loaded, err := loadSettings(configtest.Load(t, text).Section)
+	loaded, err := loadSettings(configtest.Load(t, text).Section, t.TempDir())
 
-	if err != nil || loaded != (settings{providerName: "other", model: "opus", maxTurnsPerHour: 5, instructions: "Be brief."}) {
+	expected := settings{providerName: "other", model: "opus", maxTurnsPerHour: 5, instructions: "Be brief.", tiers: defaultTiers}
+	if err != nil || !reflect.DeepEqual(loaded, expected) {
 		t.Fatalf("settings = %+v, error = %v", loaded, err)
 	}
 }
 
 func TestSettingsRejectAnEmptyModelNamingTheTableAndKey(t *testing.T) {
-	_, err := loadSettings(configtest.Load(t, "[watcher]\nmodel = \"\"\n").Section)
+	_, err := loadSettings(configtest.Load(t, "[watcher]\nmodel = \"\"\n").Section, t.TempDir())
 
 	if err == nil || !strings.Contains(err.Error(), "[watcher] model") {
 		t.Fatalf("error = %v", err)
@@ -35,7 +41,7 @@ func TestSettingsRejectAnEmptyModelNamingTheTableAndKey(t *testing.T) {
 
 func TestSettingsRejectFewerThanOneTurnPerHourNamingTheTableAndKey(t *testing.T) {
 	for _, value := range []string{"0", "-3"} {
-		_, err := loadSettings(configtest.Load(t, "[watcher]\nmax_turns_per_hour = "+value+"\n").Section)
+		_, err := loadSettings(configtest.Load(t, "[watcher]\nmax_turns_per_hour = "+value+"\n").Section, t.TempDir())
 
 		if err == nil || !strings.Contains(err.Error(), "[watcher] max_turns_per_hour") {
 			t.Fatalf("value %s: error = %v", value, err)
@@ -44,7 +50,7 @@ func TestSettingsRejectFewerThanOneTurnPerHourNamingTheTableAndKey(t *testing.T)
 }
 
 func TestSettingsRejectAnUnknownKey(t *testing.T) {
-	_, err := loadSettings(configtest.Load(t, "[watcher]\nturns = 3\n").Section)
+	_, err := loadSettings(configtest.Load(t, "[watcher]\nturns = 3\n").Section, t.TempDir())
 
 	if err == nil || !strings.Contains(err.Error(), "turns") {
 		t.Fatalf("error = %v", err)
@@ -81,4 +87,75 @@ func TestRegisteringAProviderNameTwiceIsAProgrammingError(t *testing.T) {
 	}()
 
 	RegisterProvider("fake", func(ProviderSettings) (Provider, error) { return newFakeProvider(), nil })
+}
+
+func TestSettingsReadTiersAndEffort(t *testing.T) {
+	loaded, err := loadSettings(configtest.Load(t, "[watcher]\ntiers = [\"my_drafts\", \"others\"]\neffort = \"xhigh\"\n").Section, t.TempDir())
+
+	if err != nil || !reflect.DeepEqual(loaded.tiers, []string{"my_drafts", "others"}) || loaded.effort != "xhigh" {
+		t.Fatalf("settings = %+v, error = %v", loaded, err)
+	}
+}
+
+func TestSettingsRejectAnUnknownOrRepeatedTierNamingTheKeyAndListingTheValidOnes(t *testing.T) {
+	for _, list := range []string{"[\"nonsense\"]", "[\"others\", \"others\"]"} {
+		_, err := loadSettings(configtest.Load(t, "[watcher]\ntiers = "+list+"\n").Section, t.TempDir())
+
+		if err == nil || !strings.Contains(err.Error(), "[watcher] tiers") || !strings.Contains(err.Error(), "my_drafts") {
+			t.Fatalf("list %s: error = %v", list, err)
+		}
+	}
+}
+
+func TestSettingsRejectAnEffortThatIsNotOneOfTheLevelsNamingTheKey(t *testing.T) {
+	_, err := loadSettings(configtest.Load(t, "[watcher]\neffort = \"extreme\"\n").Section, t.TempDir())
+
+	if err == nil || !strings.Contains(err.Error(), "[watcher] effort") || !strings.Contains(err.Error(), "xhigh") {
+		t.Fatalf("error = %v", err)
+	}
+}
+
+func TestSettingsResolveARelativeInstructionsFileAgainstTheConfigurationDirectory(t *testing.T) {
+	directory := t.TempDir()
+	if err := os.WriteFile(filepath.Join(directory, "more.md"), []byte("More."), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	loaded, err := loadSettings(configtest.Load(t, "[watcher]\ninstructions_file = \"more.md\"\n").Section, directory)
+
+	if err != nil || loaded.instructionsFile != filepath.Join(directory, "more.md") {
+		t.Fatalf("settings = %+v, error = %v", loaded, err)
+	}
+}
+
+func TestSettingsExpandATildeInTheInstructionsFile(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	if err := os.WriteFile(filepath.Join(home, "more.md"), []byte("More."), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	loaded, err := loadSettings(configtest.Load(t, "[watcher]\ninstructions_file = \"~/more.md\"\n").Section, t.TempDir())
+
+	if err != nil || loaded.instructionsFile != filepath.Join(home, "more.md") {
+		t.Fatalf("settings = %+v, error = %v", loaded, err)
+	}
+}
+
+func TestSettingsRejectAMissingInstructionsFileNamingTheKey(t *testing.T) {
+	_, err := loadSettings(configtest.Load(t, "[watcher]\ninstructions_file = \"missing.md\"\n").Section, t.TempDir())
+
+	if err == nil || !strings.Contains(err.Error(), "[watcher] instructions_file") {
+		t.Fatalf("error = %v", err)
+	}
+}
+
+func TestSettingsRejectAnInstructionsFileThatIsADirectory(t *testing.T) {
+	directory := t.TempDir()
+
+	_, err := loadSettings(configtest.Load(t, "[watcher]\ninstructions_file = "+strconv.Quote(directory)+"\n").Section, t.TempDir())
+
+	if err == nil || !strings.Contains(err.Error(), "[watcher] instructions_file") {
+		t.Fatalf("error = %v", err)
+	}
 }

@@ -60,6 +60,9 @@ type File struct {
 	RefreshInterval time.Duration
 	Editor          Editor
 	MCP             MCP
+	// Directory is where the file is, which a setting that names another file resolves a
+	// relative path against.
+	Directory string
 
 	sections map[string]map[string]any
 }
@@ -155,6 +158,10 @@ func Load(path string) (*File, error) {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	file.sections = sections
+	if absolute, err := filepath.Abs(path); err == nil {
+		path = absolute
+	}
+	file.Directory = filepath.Dir(path)
 	return file, nil
 }
 
@@ -323,6 +330,11 @@ clone_root = "~/git"
 # one follows its parent either way.
 # order = ["my_drafts", "my_awaiting_review", "my_reviewed", "review_requested", "others", "others_drafts"]
 
+# The tiers whose pull requests agents may change through prs's tools, which is the hard limit for
+# every agent. The tiers are the same as for order, but here a pull request counts when it fits any
+# of them. An empty list lets agents change nothing. Widen it by adding tiers, such as "others".
+# agent_tiers = ["my_drafts", "my_awaiting_review", "my_reviewed"]
+
 [github]
 # Required. Each entry is "owner/name"; the owners may differ.
 repositories = ["your-organization/your-repository"]
@@ -356,8 +368,19 @@ repositories = ["your-organization/your-repository"]
 # provider = "claude"
 # The model that runs each turn.
 # model = "sonnet"
+# How hard the model thinks: "low", "medium", "high", "xhigh", or "max". Empty passes no flag, which
+# leaves it to claude.
+# effort = ""
+# The pull request tiers the watcher acts on and wakes for; see agent_tiers above for the names. A
+# pull request outside them is only read, and its events do not wake the watcher. Agents are held to
+# agent_tiers whatever this says, so a tier here that agent_tiers lacks cannot be acted on.
+# tiers = ["my_drafts", "my_awaiting_review", "my_reviewed"]
 # At most this many turns start in an hour, at least 1. Events wait for the next turn after that.
 # max_turns_per_hour = 30
+# A file of more instructions, after the watcher's own and before instructions below. A leading ~ is
+# your home directory, and a relative path is from the directory of this file. It must exist at
+# startup, and it is read again at the start of every turn, so edits apply without a restart.
+# instructions_file = ""
 # Added to the watcher's own instructions.
 # instructions = ""
 

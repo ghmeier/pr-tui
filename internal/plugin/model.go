@@ -157,6 +157,7 @@ func (host *Host) Model() *Model {
 		next.tab = model.tabFor(spec, index)
 		model.boards = append(model.boards, next)
 	}
+	host.model = model
 	return model
 }
 

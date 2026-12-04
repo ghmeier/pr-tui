@@ -110,10 +110,56 @@ func TestListPullRequestsHasNoTierWhenNoOrderIsSet(t *testing.T) {
 	}
 }
 
-func TestEnableAutoMergeAsksTheProviderForThatPullRequest(t *testing.T) {
+func TestListPullRequestsReportsEveryTierAPullRequestIsInAndWhetherAgentsMayChangeIt(t *testing.T) {
 	provider := newFakeProvider()
+	provider.pullRequests[0].Author = testViewer
+	client := newSetup(provider).withAgentTiers("my_drafts", "review_requested").servedBoard(t)
+
+	summaries := listPullRequests(t, client)
+
+	mine, others := summaryOf(t, summaries, provider.pullRequest(1)), summaryOf(t, summaries, provider.pullRequest(3))
+	if strings.Join(mine.Tiers, ",") != "my_drafts" || !mine.AgentsMayChange {
+		t.Fatalf("the viewer's draft = %+v", mine)
+	}
+	if strings.Join(others.Tiers, ",") != "review_requested,others" || !others.AgentsMayChange {
+		t.Fatalf("a pull request awaiting the viewer's review = %+v", others)
+	}
+	if other := summaryOf(t, summaries, provider.pullRequest(2)); len(other.Tiers) == 0 || other.AgentsMayChange {
+		t.Fatalf("a bot's pull request outside agent_tiers = %+v", other)
+	}
+}
+
+func TestEnableAutoMergeAsksTheProviderForAPullRequestInsideAgentTiers(t *testing.T) {
+	provider := newFakeProvider()
+	provider.pullRequests[1].Author = testViewer
 	pr := provider.pullRequest(2)
 	client := newSetup(provider).servedBoard(t)
+
+	_, failed := client.Call(t, "enable_auto_merge", map[string]any{"url": pr.URL})
+
+	if failed {
+		t.Fatal("the call failed")
+	}
+	assertCalls(t, provider, autoMergeCall(pr, true))
+}
+
+func TestEnableAutoMergeRefusesAPullRequestOutsideAgentTiersAndChangesNothing(t *testing.T) {
+	provider := newFakeProvider()
+	outside := provider.pullRequest(2)
+	client := newSetup(provider).servedBoard(t)
+
+	text, failed := client.Call(t, "enable_auto_merge", map[string]any{"url": outside.URL})
+
+	if !failed || !strings.Contains(text, "#2") || !strings.Contains(text, "[pull_requests] agent_tiers does not include it") {
+		t.Fatalf("text = %q, failed = %v", text, failed)
+	}
+	assertCalls(t, provider)
+}
+
+func TestEnableAutoMergeAcceptsAPullRequestOnceAgentTiersIncludeItsTier(t *testing.T) {
+	provider := newFakeProvider()
+	pr := provider.pullRequest(2)
+	client := newSetup(provider).withAgentTiers("others").servedBoard(t)
 
 	_, failed := client.Call(t, "enable_auto_merge", map[string]any{"url": pr.URL})
 
@@ -138,6 +184,7 @@ func TestEnableAutoMergeNamesAnAddressThatIsNotOnTheBoardAndChangesNothing(t *te
 
 func TestEnableAutoMergeRefusesADraftAndChangesNothing(t *testing.T) {
 	provider := newFakeProvider()
+	provider.pullRequests[0].Author = testViewer
 	draft := provider.pullRequest(1)
 	client := newSetup(provider).servedBoard(t)
 

@@ -96,7 +96,7 @@ type suggestInput struct {
 }
 
 // suggestTool records advice for the person, who acts on it with the pull request board's keys.
-func suggestTool(book *suggestionBook, publish func(events ...plugin.Event), now func() time.Time) plugin.Tool {
+func suggestTool(book *suggestionBook, tiers []string, publish func(events ...plugin.Event), now func() time.Time) plugin.Tool {
 	return plugin.Tool{
 		Name:        "suggest",
 		Description: "Suggests that the person mark a pull request ready for review, or merge it. You cannot do either yourself. The suggestion shows on the Watcher board and as a mark on the pull request, and clears itself when the pull request changes. A new suggestion for the same pull request and action replaces the old one.",
@@ -111,14 +111,16 @@ func suggestTool(book *suggestionBook, publish func(events ...plugin.Event), now
 				return plugin.ToolError(fmt.Errorf("reason is required: say in one sentence why the person should do it"))
 			}
 			for _, toolRow := range call.Rows(pullrequests.BoardName) {
-				pullRequest := toolRow.Row.(pullrequests.Row).PullRequest
+				row := toolRow.Row.(pullrequests.Row)
+				pullRequest := row.PullRequest
 				if pullRequest.URL != input.PullRequest {
 					continue
 				}
-				advice := suggestion{
-					url: pullRequest.URL, label: fmt.Sprintf("%s #%d", pullRequest.Repository.Name, pullRequest.Number),
-					action: input.Action, reason: reason, madeAt: now(),
+				label := fmt.Sprintf("%s #%d", pullRequest.Repository.Name, pullRequest.Number)
+				if !inTiers(row, tiers) {
+					return plugin.ToolError(fmt.Errorf("%s is outside [%s] tiers, so the watcher does not suggest for it", label, pluginName))
 				}
+				advice := suggestion{url: pullRequest.URL, label: label, action: input.Action, reason: reason, madeAt: now()}
 				book.put(advice)
 				publish(plugin.Event{Board: pluginName, RowKey: advice.url, Kind: eventSuggested, Summary: advice.label + ": " + advice.summary()})
 				return plugin.ToolResult{Value: "ok"}

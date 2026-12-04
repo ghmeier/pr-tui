@@ -22,6 +22,38 @@ const (
 // allTiers are the valid names, in the order the documentation lists them.
 var allTiers = []tier{tierMyDrafts, tierMyAwaitingReview, tierMyReviewed, tierReviewRequested, tierOthers, tierOthersDrafts}
 
+// TierNames are the names of the tiers, for settings of other plugins that list them.
+func TierNames() []string {
+	names := make([]string, len(allTiers))
+	for index, name := range allTiers {
+		names[index] = string(name)
+	}
+	return names
+}
+
+// InTier says whether the pull request is in the tier with the name, which is false for a name
+// that is not a tier.
+func (row Row) InTier(name string) bool {
+	return tier(name).matches(row)
+}
+
+// matchingTiers are the names of every tier the row is in. Unlike the order, which gives each
+// pull request one place, the tiers may overlap.
+func matchingTiers(row Row) []string {
+	names := []string{}
+	for _, candidate := range allTiers {
+		if candidate.matches(row) {
+			names = append(names, string(candidate))
+		}
+	}
+	return names
+}
+
+// agentsMayChange says whether the row is in any of the tiers agents may change.
+func (settings boardSettings) agentsMayChange(row Row) bool {
+	return slices.ContainsFunc(settings.AgentTiers, func(candidate tier) bool { return candidate.matches(row) })
+}
+
 // matches says whether the row belongs in the tier.
 func (candidate tier) matches(row Row) bool {
 	pr := row.PullRequest

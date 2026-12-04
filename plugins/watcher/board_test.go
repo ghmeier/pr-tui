@@ -368,3 +368,49 @@ func TestWokenByNamesTheDistinctKindsInOrderAndCountsTheRest(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+func TestEventAboutAPullRequestOutsideTheWatchersTiersDoesNotWakeIt(t *testing.T) {
+	live := startWatcher(t, "tiers = [\"my_drafts\"]\n")
+
+	live.wakeWith(pullrequests.EventCIFailed)
+
+	select {
+	case prompt := <-live.provider.prompts:
+		t.Fatalf("a turn started for a pull request outside the tiers: %q", prompt)
+	case <-time.After(200 * time.Millisecond):
+	}
+}
+
+func TestEventAboutAPullRequestInsideTheWatchersTiersWakesIt(t *testing.T) {
+	live := startWatcher(t, "tiers = [\"my_awaiting_review\"]\n")
+
+	event := live.wakeWith(pullrequests.EventCIFailed)
+
+	if prompt := live.nextPrompt(); !strings.Contains(prompt, event.Summary) {
+		t.Fatalf("prompt = %q", prompt)
+	}
+}
+
+func TestEventAboutAPullRequestThatLeftTheBoardIsDroppedButASessionReplyStillWakes(t *testing.T) {
+	live := startWatcher(t, "")
+	gone := plugin.Event{Board: pullrequests.BoardName, RowKey: "https://example.test/pull/99", Kind: pullrequests.EventApproved, Summary: "storefront #99: approved"}
+	reply := replyEvent("storefront-1: Fixed the test.")
+
+	live.publish(gone)
+	live.publish(reply)
+
+	prompt := live.nextPrompt()
+	if !strings.Contains(prompt, reply.Summary) || strings.Contains(prompt, gone.Summary) {
+		t.Fatalf("prompt = %q", prompt)
+	}
+}
+
+func TestSuggestForAPullRequestOutsideTheWatchersTiersIsAToolError(t *testing.T) {
+	live := startWatcher(t, "tiers = [\"my_drafts\"]\n")
+
+	text, failed := live.suggest("merge", "Approved and CI passed.")
+
+	if !failed || !strings.Contains(text, "[watcher] tiers") || !strings.Contains(text, "storefront #1") {
+		t.Fatalf("text = %q, failed = %v", text, failed)
+	}
+}

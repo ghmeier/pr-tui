@@ -52,6 +52,8 @@ type turnLoop struct {
 	now             func() time.Time
 	wait            func(time.Duration) <-chan time.Time
 	settle          time.Duration
+	// inScope, when set, decides which events may wake the loop. It runs where receive is called.
+	inScope func(event plugin.Event) bool
 	// stop ends the goroutine, which tests need and the program never does.
 	stop    chan struct{}
 	started sync.Once
@@ -90,7 +92,7 @@ func newTurnLoop(provider Provider, maxTurnsPerHour int, publish func(events ...
 func (loop *turnLoop) receive(events []plugin.Event) {
 	var interesting []plugin.Event
 	for _, event := range events {
-		if isInteresting(event) {
+		if isInteresting(event) && (loop.inScope == nil || loop.inScope(event)) {
 			interesting = append(interesting, event)
 		}
 	}

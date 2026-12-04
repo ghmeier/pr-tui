@@ -43,6 +43,7 @@ command = "code"                   # default "code"; a string is one executable,
 provider = "github"                # only "github" is supported; default "github"
 clone_root = "~/git"               # default "~/git"; a clone lives at <clone_root>/<name>
 order = ["my_drafts", "my_awaiting_review", "my_reviewed", "review_requested", "others", "others_drafts"]   # default []
+agent_tiers = ["my_drafts", "my_awaiting_review", "my_reviewed"]   # the default; the tiers agents may change
 
 [github]                           # the settings of the provider named above
 repositories = ["acme/storefront", "acme/billing"]   # required; owners may differ
@@ -58,7 +59,10 @@ relay_model = "haiku"              # the model that relays a message to a sessio
 [watcher]                          # read only when "watcher" is in plugins; needs [mcp] address
 provider = "claude"                # only "claude" is supported; default "claude"
 model = "sonnet"                   # the model that runs each turn; default "sonnet"
+effort = ""                        # low, medium, high, xhigh or max; default "", which passes no flag
 max_turns_per_hour = 30            # default 30, at least 1
+tiers = ["my_drafts", "my_awaiting_review", "my_reviewed"]   # the watcher's scope; this is the default
+instructions_file = ""             # more instructions, read again every turn; default ""
 instructions = ""                  # added to the watcher's own instructions; default ""
 
 [workflows]                        # read only when "workflows" is in plugins
@@ -359,13 +363,20 @@ The tools:
 
 | Tool | What it does |
 | --- | --- |
-| `list_pull_requests` | The open pull requests on the board: repository, number, title, address, author, whether you are the author, draft, branches, review decision, conflict, auto-merge, requested reviewers, the tier the `order` setting places it in, and the text of every column's cell. |
+| `list_pull_requests` | The open pull requests on the board: repository, number, title, address, author, whether you are the author, draft, branches, review decision, conflict, auto-merge, requested reviewers, the tier the `order` setting places it in, every tier it is in (`tiers`), whether `agent_tiers` lets agents change it (`agents_may_change`), and the text of every column's cell. |
 | `pull_request_conversation` | A pull request's description, its conversation, and its review comments. |
-| `enable_auto_merge` | Turns on auto-merge with a squash commit. It refuses a draft. |
+| `enable_auto_merge` | Turns on auto-merge with a squash commit. It refuses a draft, and a pull request outside `agent_tiers`. |
 | `list_sessions` | The live agent sessions, with the pull requests each has mentioned. Needs `agent_sessions`. |
 | `message_session` | Sends a message to a session by its id. Needs `agent_sessions`. |
 | `suggest` | Suggests that you mark a pull request ready or merge it, with a reason. Needs `watcher`. |
 | `reply` | A session's answer to a message from `prs`: it appears as a `session_reply` event. Needs `agent_sessions`. |
+
+`[pull_requests] agent_tiers` is the hard limit on what any agent may change, whichever client calls the
+tools: a tool that changes a pull request refuses one that is in none of the listed tiers, with an error
+that names it. The tiers are the ones `order` uses (`my_drafts`, `my_awaiting_review`, `my_reviewed`,
+`review_requested`, `others`, `others_drafts`), and a pull request counts when it fits any of them. It
+defaults to your own pull requests, and widening it is a change to this one line. An empty list lets
+agents change nothing. `list_pull_requests` shows `tiers` and `agents_may_change` for each pull request.
 
 There is no tool to mark a pull request ready or to merge it. Those stay keys on the board. When
 `[mcp] address` is set, every message that `prs` sends to a session ends with the line `To answer,
@@ -389,7 +400,7 @@ What it does on its own:
   review comment has been answered, it turns on auto-merge. When a reviewer approved but left comments, it
   messages the session to address them first.
 - When a session answers with `reply`, it reads the answer and decides whether anything else needs doing.
-- It only acts on pull requests you authored. On others it only reads.
+- It only acts on pull requests in its tiers, which `[watcher] tiers` sets, and only reads the rest.
 
 What it never does: mark a pull request ready for review, or merge one. `prs` has no tool for either, and
 the agent is told to leave them to you. When a pull request looks ready for either, it calls the `suggest`
@@ -398,7 +409,20 @@ on the Watcher board, and you act on it with the pull request board's own keys, 
 to merge. It clears itself when anything happens to that pull request, including it leaving the board, and
 a new suggestion for the same pull request and action replaces the old one.
 
-The events it reacts to are every pull request event except one opening, and a session's reply. It
+Its scope is `[watcher] tiers`, by default your own pull requests. `[pull_requests] agent_tiers` is the hard
+limit for every agent, so a tier listed in `tiers` that `agent_tiers` lacks can be read and suggested for
+but not changed. A pull request outside `tiers` is only read, an event about it does not wake the watcher,
+and `suggest` refuses it. The agent is told the tiers, and told that enabling auto-merge also needs
+`agents_may_change` to be true. `effort`, when set, is passed to `claude` as `--effort`. `instructions_file`
+names a file of more instructions, placed after the watcher's own and before `instructions`. A leading `~`
+is your home directory and a relative path is from the directory of the configuration file. It must
+exist at startup and is read again at the start of every turn, so an edit applies to the next turn, and
+a turn fails if the file cannot be read then.
+
+The events it reacts to are every pull request event except one opening, and a session's reply. A pull
+request event wakes the watcher only while its pull request is on the board and in `tiers`, so the event
+for a pull request that was merged or closed is dropped. A session's reply and your own messages always
+wake it. It
 collects what arrives over 15 seconds into one turn, runs one turn at a time, and holds events that
 arrive during a turn for the next. `max_turns_per_hour` limits how many turns start in an hour; at the
 limit it says on the Events board when the next turn may run. Each turn's result appears there too, as a

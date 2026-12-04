@@ -18,9 +18,13 @@ type Provider interface {
 type ProviderSettings struct {
 	// Model is the model that runs the turns.
 	Model string
-	// Instructions are the full text to add to the agent's system prompt: the watcher's own
-	// instructions followed by the person's.
-	Instructions string
+	// Effort is how hard the model thinks, or empty to leave it to the provider.
+	Effort string
+	// Instructions returns the full text to add to the agent's system prompt: the watcher's own
+	// instructions followed by the person's. A provider calls it at the start of every turn, so an
+	// edit to the person's instructions file applies to the next turn, and a turn fails when it
+	// returns an error.
+	Instructions func() (string, error)
 	// ToolServerURL is where prs serves its tools, which are all the agent may use.
 	ToolServerURL string
 }

@@ -56,8 +56,47 @@ func installFakeShell(t *testing.T, outcomes ...outcome) *fakeShell {
 
 func newProvider() *provider {
 	return &provider{settings: watcher.ProviderSettings{
-		Model: "sonnet", Instructions: "Watch the pull requests.", ToolServerURL: "http://127.0.0.1:7341/mcp",
+		Model: "sonnet", Instructions: func() (string, error) { return "Watch the pull requests.", nil },
+		ToolServerURL: "http://127.0.0.1:7341/mcp",
 	}}
+}
+
+func TestWakePassesEffortOnlyWhenOneIsSet(t *testing.T) {
+	fake := installFakeShell(t)
+	without, with := newProvider(), newProvider()
+	with.settings.Effort = "xhigh"
+
+	without.Wake("prompt")
+	with.Wake("prompt")
+
+	withoutLine, withLine := strings.Join(fake.commands[0], " "), strings.Join(fake.commands[1], " ")
+	if strings.Contains(withoutLine, "--effort") {
+		t.Fatalf("command = %q", withoutLine)
+	}
+	if !strings.Contains(withLine, "--model sonnet --effort xhigh --setting-sources") {
+		t.Fatalf("command = %q", withLine)
+	}
+}
+
+func TestWakeAsksForTheInstructionsOnEveryTurnAndFailsWhenTheyCannotBeRead(t *testing.T) {
+	fake := installFakeShell(t)
+	provider := newProvider()
+	text, failure := "first instructions", error(nil)
+	provider.settings.Instructions = func() (string, error) { return text, failure }
+
+	_, firstErr := provider.Wake("first")
+	text = "edited instructions"
+	_, secondErr := provider.Wake("second")
+	failure = errors.New("instructions_file cannot be read")
+	_, thirdErr := provider.Wake("third")
+
+	if firstErr != nil || secondErr != nil || thirdErr == nil || !strings.Contains(thirdErr.Error(), "cannot be read") {
+		t.Fatalf("errors = %v, %v, %v", firstErr, secondErr, thirdErr)
+	}
+	if len(fake.commands) != 2 || !strings.HasSuffix(strings.Join(fake.commands[0], " "), "first instructions --name prs-watcher") ||
+		!strings.Contains(strings.Join(fake.commands[1], " "), "edited instructions") {
+		t.Fatalf("commands = %q", fake.commands)
+	}
 }
 
 const success = `{"is_error":false,"result":"Messaged the session."}`
