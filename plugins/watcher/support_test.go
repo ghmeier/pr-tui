@@ -49,20 +49,15 @@ func (provider *fakeProvider) setOutcome(reply string, err error) {
 	provider.reply, provider.err = reply, err
 }
 
-// registerTestProvider makes a provider selectable under the name for the length of the test.
-func registerTestProvider(t *testing.T, name string, factory ProviderFactory) {
-	t.Helper()
-	RegisterProvider(name, factory)
-	t.Cleanup(func() { delete(providerFactories, name) })
-}
-
-// registerFake makes the provider selectable as "fake" and keeps the settings it was built with.
+// registerFake makes the provider selectable as "fake" for the length of the test and keeps the
+// settings it was built with.
 func registerFake(t *testing.T, provider *fakeProvider) {
 	t.Helper()
-	registerTestProvider(t, "fake", func(settings ProviderSettings) (Provider, error) {
+	RegisterProvider("fake", func(settings ProviderSettings) (Provider, error) {
 		provider.settings = settings
 		return provider, nil
 	})
+	t.Cleanup(func() { delete(providerFactories, "fake") })
 }
 
 var reportedAt = time.Date(2026, 12, 4, 9, 30, 0, 0, time.UTC)
@@ -122,85 +117,85 @@ func newHarness(t *testing.T, maxTurnsPerHour int) *harness {
 	events := &publishedEvents{arrive: make(chan plugin.Event, 64)}
 	loop := newTurnLoop(provider, maxTurnsPerHour, events.publish)
 	start := time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC)
-	h := &harness{t: t, loop: loop, provider: provider, events: events, start: start, current: start, ticks: make(chan struct{})}
-	loop.now = h.now
-	loop.wait = h.wait
+	fixture := &harness{t: t, loop: loop, provider: provider, events: events, start: start, current: start, ticks: make(chan struct{})}
+	loop.now = fixture.now
+	loop.wait = fixture.wait
 	t.Cleanup(func() { close(loop.stop) })
-	return h
+	return fixture
 }
 
-func (h *harness) now() time.Time {
-	h.mutex.Lock()
-	defer h.mutex.Unlock()
-	return h.current
+func (fixture *harness) now() time.Time {
+	fixture.mutex.Lock()
+	defer fixture.mutex.Unlock()
+	return fixture.current
 }
 
-func (h *harness) wait(duration time.Duration) <-chan time.Time {
-	h.mutex.Lock()
-	h.waits = append(h.waits, duration)
-	h.mutex.Unlock()
+func (fixture *harness) wait(duration time.Duration) <-chan time.Time {
+	fixture.mutex.Lock()
+	fixture.waits = append(fixture.waits, duration)
+	fixture.mutex.Unlock()
 	arrived := make(chan time.Time, 1)
 	go func() {
 		select {
-		case <-h.ticks:
-			h.mutex.Lock()
-			h.current = h.current.Add(duration)
-			now := h.current
-			h.mutex.Unlock()
+		case <-fixture.ticks:
+			fixture.mutex.Lock()
+			fixture.current = fixture.current.Add(duration)
+			now := fixture.current
+			fixture.mutex.Unlock()
 			arrived <- now
-		case <-h.loop.stop:
+		case <-fixture.loop.stop:
 		}
 	}()
 	return arrived
 }
 
 // tick ends the wait that the loop is in, or the next one it starts.
-func (h *harness) tick() {
-	h.t.Helper()
+func (fixture *harness) tick() {
+	fixture.t.Helper()
 	select {
-	case h.ticks <- struct{}{}:
+	case fixture.ticks <- struct{}{}:
 	case <-time.After(5 * time.Second):
-		h.t.Fatal("the loop never waited")
+		fixture.t.Fatal("the loop never waited")
 	}
 }
 
-func (h *harness) requestedWaits() []time.Duration {
-	h.mutex.Lock()
-	defer h.mutex.Unlock()
-	return append([]time.Duration(nil), h.waits...)
+func (fixture *harness) requestedWaits() []time.Duration {
+	fixture.mutex.Lock()
+	defer fixture.mutex.Unlock()
+	return append([]time.Duration(nil), fixture.waits...)
 }
 
 // nextPrompt is the prompt of the next turn to start.
-func (h *harness) nextPrompt() string {
-	h.t.Helper()
+func (fixture *harness) nextPrompt() string {
+	fixture.t.Helper()
 	select {
-	case prompt := <-h.provider.prompts:
+	case prompt := <-fixture.provider.prompts:
 		return prompt
 	case <-time.After(5 * time.Second):
-		h.t.Fatal("no turn started")
+		fixture.t.Fatal("no turn started")
 		return ""
 	}
 }
 
 // nextPublished is the next event the loop publishes.
-func (h *harness) nextPublished() plugin.Event {
-	h.t.Helper()
+func (fixture *harness) nextPublished() plugin.Event {
+	fixture.t.Helper()
 	select {
-	case event := <-h.events.arrive:
+	case event := <-fixture.events.arrive:
 		return event
 	case <-time.After(5 * time.Second):
-		h.t.Fatal("nothing was published")
+		fixture.t.Fatal("nothing was published")
 		return plugin.Event{}
 	}
 }
 
 // completeTurn feeds the event, lets the settle time pass, and waits for the turn's result.
-func (h *harness) completeTurn(event plugin.Event) (prompt string, result plugin.Event) {
-	h.t.Helper()
-	h.loop.receive([]plugin.Event{event})
-	h.tick()
-	prompt = h.nextPrompt()
-	return prompt, h.nextPublished()
+func (fixture *harness) completeTurn(event plugin.Event) (prompt string, result plugin.Event) {
+	fixture.t.Helper()
+	fixture.loop.receive([]plugin.Event{event})
+	fixture.tick()
+	prompt = fixture.nextPrompt()
+	return prompt, fixture.nextPublished()
 }
 
 // publisherPlugin is a plugin that keeps its host, so that a test can publish events as a board would.

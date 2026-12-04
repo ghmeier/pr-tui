@@ -13,17 +13,14 @@ import (
 
 // The kinds of event the watcher reports, which the Events board shows.
 const (
-	EventTurn   = "watcher_turn"
-	EventFailed = "watcher_failed"
-	EventPaused = "watcher_paused"
+	eventTurn   = "watcher_turn"
+	eventFailed = "watcher_failed"
+	eventPaused = "watcher_paused"
 )
 
-// The clock, the wait, and how long to collect a batch are replaced in tests.
-var (
-	clock       = time.Now
-	waitFor     = time.After
-	settleDelay = 15 * time.Second
-)
+// settleDelay is how long the loop collects events after the first before it starts a turn.
+// A test of the whole plugin shortens it.
+var settleDelay = 15 * time.Second
 
 // capWindow is the span over which turns are counted against the cap.
 const capWindow = time.Hour
@@ -67,7 +64,7 @@ type turnLoop struct {
 func newTurnLoop(provider Provider, maxTurnsPerHour int, publish func(events ...plugin.Event)) *turnLoop {
 	return &turnLoop{
 		provider: provider, maxTurnsPerHour: maxTurnsPerHour, publish: publish,
-		now: clock, wait: waitFor, settle: settleDelay,
+		now: time.Now, wait: time.After, settle: settleDelay,
 		stop: make(chan struct{}), wake: make(chan struct{}, 1),
 	}
 }
@@ -148,7 +145,7 @@ func (loop *turnLoop) awaitWindow() bool {
 			loop.pauseAnnounced = true
 			resumes := loop.now().Add(remaining).Local().Format("15:04:05")
 			loop.publish(plugin.Event{
-				Board: pluginName, Kind: EventPaused,
+				Board: pluginName, Kind: eventPaused,
 				Summary: fmt.Sprintf("paused after %d turns in an hour; the next turn may run at %s", loop.maxTurnsPerHour, resumes),
 			})
 		}
@@ -179,7 +176,7 @@ func (loop *turnLoop) runTurn(events []plugin.Event) {
 	reply, err := loop.provider.Wake(promptFor(now, events))
 	if err != nil {
 		message := strings.TrimSpace(err.Error())
-		loop.publish(plugin.Event{Board: pluginName, Kind: EventFailed, Summary: "turn failed: " + firstLine(message), Detail: message})
+		loop.publish(plugin.Event{Board: pluginName, Kind: eventFailed, Summary: "turn failed: " + firstLine(message), Detail: message})
 		return
 	}
 	reply = strings.TrimSpace(reply)
@@ -187,7 +184,7 @@ func (loop *turnLoop) runTurn(events []plugin.Event) {
 	if summary == "" {
 		summary = "no reply"
 	}
-	loop.publish(plugin.Event{Board: pluginName, Kind: EventTurn, Summary: summary, Detail: reply})
+	loop.publish(plugin.Event{Board: pluginName, Kind: eventTurn, Summary: summary, Detail: reply})
 }
 
 func firstLine(text string) string {
