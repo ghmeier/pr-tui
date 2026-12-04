@@ -10,7 +10,8 @@ type Doc struct {
 	Status  string
 	Tags    []string
 	Created string
-	// Author is whoever first added the document to the docs branch, or empty when unknown.
+	// Author is the account name, or else the git name, of whoever first added the document to the
+	// docs branch, or empty when unknown.
 	Author string
 	// Updated is the date as apl prints it, YYYY-MM-DD.
 	Updated string

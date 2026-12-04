@@ -4,10 +4,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -43,6 +45,35 @@ type fakeApl struct {
 	gitLog   string
 	gitError error
 	calls    []call
+	// provider stands in for the forge that hosts the docs branch.
+	provider *fakeProvider
+}
+
+// fakeProvider answers from canned account names and records which emails it was asked about.
+type fakeProvider struct {
+	mutex        sync.Mutex
+	loginByEmail map[string]string
+	err          error
+	asked        [][]string
+}
+
+func (provider *fakeProvider) Logins(directory string, commitByEmail map[string]string) (map[string]string, error) {
+	provider.mutex.Lock()
+	defer provider.mutex.Unlock()
+	emails := slices.Sorted(maps.Keys(commitByEmail))
+	provider.asked = append(provider.asked, emails)
+	found := map[string]string{}
+	for _, email := range emails {
+		if login, matched := provider.loginByEmail[email]; matched {
+			found[email] = login
+		}
+	}
+	return found, provider.err
+}
+
+// gitEntry is how git log prints a commit that added the files.
+func gitEntry(name, email, commit string, files ...string) string {
+	return "@" + name + "\x00" + email + "\x00" + commit + "\n" + strings.Join(files, "\n") + "\n\n"
 }
 
 // defaultTypes lists the statuses of the types the tests use. The research type has none.
@@ -95,7 +126,10 @@ func (apl *fakeApl) newCheckout(t *testing.T, name string, docs ...doc) string {
 // installFakeApl replaces shell.RunIn for the test. With missing set, the program is not found.
 func installFakeApl(t *testing.T, missing bool) *fakeApl {
 	t.Helper()
-	apl := &fakeApl{listings: map[string][]byte{}, types: []byte(defaultTypes)}
+	apl := &fakeApl{listings: map[string][]byte{}, types: []byte(defaultTypes), provider: &fakeProvider{loginByEmail: map[string]string{}}}
+	providers.Unregister("github")
+	providers.Register("github", func() (Provider, error) { return apl.provider, nil })
+	t.Cleanup(func() { providers.Unregister("github") })
 	original := shell.RunIn
 	t.Cleanup(func() { shell.RunIn = original })
 	shell.RunIn = func(directory string, arguments ...string) ([]byte, error) {
@@ -335,7 +369,7 @@ func TestLoadNamesTheCheckoutWhoseListingFails(t *testing.T) {
 	}
 }
 
-var gitLogArguments = []string{"git", "log", "--diff-filter=A", "--name-only", "--format=@%an"}
+var gitLogArguments = []string{"git", "log", "--diff-filter=A", "--name-only", "--format=@%an%x00%ae%x00%H"}
 
 func TestLoadRunsAplListInEachCheckoutsDirectory(t *testing.T) {
 	apl := installFakeApl(t, false)
@@ -358,21 +392,66 @@ func TestLoadRunsAplListInEachCheckoutsDirectory(t *testing.T) {
 }
 
 func TestParseAuthorsCreditsTheOldestCommitThatAddedAFile(t *testing.T) {
-	log := "@Newer Author\nplan/new.md\nplan/again.md\n\n@Older Author\nplan/old.md\nplan/again.md\n"
+	log := gitEntry("Newer Author", "newer@example.test", "bbb", "plan/new.md", "plan/again.md") +
+		gitEntry("Older Author", "older@example.test", "aaa", "plan/old.md", "plan/again.md")
 
 	authors := parseAuthors(log)
 
-	expected := map[string]string{"plan/new.md": "Newer Author", "plan/old.md": "Older Author", "plan/again.md": "Older Author"}
+	newer := commitAuthor{name: "Newer Author", email: "newer@example.test", commit: "bbb"}
+	older := commitAuthor{name: "Older Author", email: "older@example.test", commit: "aaa"}
+	expected := map[string]commitAuthor{"plan/new.md": newer, "plan/old.md": older, "plan/again.md": older}
 	if !reflect.DeepEqual(authors, expected) {
 		t.Fatalf("authors = %v, expected %v", authors, expected)
 	}
 }
 
-func TestAuthorColumnShowsWhoAddedTheDocument(t *testing.T) {
+func TestAuthorColumnShowsTheAccountNameWhenTheProviderMatchedTheEmailAndTheGitNameWhenItDidNot(t *testing.T) {
+	apl := installFakeApl(t, false)
+	matched := doc{file: "plan/matched.md", kind: "plan", title: "Matched plan", updated: "2026-11-12"}
+	unmatched := doc{file: "plan/unmatched.md", kind: "plan", title: "Unmatched plan", updated: "2026-11-11"}
+	checkout := apl.newCheckout(t, "storefront", matched, unmatched)
+	apl.gitLog = gitEntry("Ada Lovelace", "ada@example.test", "aaa", matched.file) +
+		gitEntry("Guest Visitor", "guest@example.test", "bbb", unmatched.file)
+	apl.provider.loginByEmail["ada@example.test"] = "ada-l"
+
+	model := startedModel(t, checkout)
+
+	if line := lineWith(model, matched.title); !strings.Contains(line, "ada-l") || strings.Contains(line, "Ada Lovelace") {
+		t.Fatalf("line = %q", line)
+	}
+	if line := lineWith(model, unmatched.title); !strings.Contains(line, "Guest Visitor") {
+		t.Fatalf("line = %q", line)
+	}
+}
+
+func TestARefreshDoesNotAskTheProviderAgainAboutEmailsItAnswered(t *testing.T) {
+	apl := installFakeApl(t, false)
+	matched := doc{file: "plan/matched.md", kind: "plan", title: "Matched plan", updated: "2026-11-12"}
+	unmatched := doc{file: "plan/unmatched.md", kind: "plan", title: "Unmatched plan", updated: "2026-11-11"}
+	checkout := apl.newCheckout(t, "storefront", matched, unmatched)
+	apl.gitLog = gitEntry("Ada Lovelace", "ada@example.test", "aaa", matched.file) +
+		gitEntry("Guest Visitor", "guest@example.test", "bbb", unmatched.file)
+	apl.provider.loginByEmail["ada@example.test"] = "ada-l"
+	model := startedModel(t, checkout)
+	loadsBefore := apl.loadCount()
+
+	plugintest.Press(t, model, "r")
+
+	if apl.loadCount() <= loadsBefore {
+		t.Fatal("the refresh did not load again")
+	}
+	expected := [][]string{{"ada@example.test", "guest@example.test"}}
+	if !reflect.DeepEqual(apl.provider.asked, expected) {
+		t.Fatalf("provider asked about %v, expected %v", apl.provider.asked, expected)
+	}
+}
+
+func TestAProviderErrorLeavesGitNamesAndDoesNotFailTheLoad(t *testing.T) {
 	apl := installFakeApl(t, false)
 	authored := doc{file: "plan/authored.md", kind: "plan", title: "Authored plan", updated: "2026-11-12"}
 	checkout := apl.newCheckout(t, "storefront", authored)
-	apl.gitLog = "@Ada Lovelace\n" + authored.file + "\n"
+	apl.gitLog = gitEntry("Ada Lovelace", "ada@example.test", "aaa", authored.file)
+	apl.provider.err = errors.New("the forge is unreachable")
 
 	model := startedModel(t, checkout)
 
@@ -381,11 +460,52 @@ func TestAuthorColumnShowsWhoAddedTheDocument(t *testing.T) {
 	}
 }
 
+func TestAProviderErrorIsNotRememberedSoTheNextLoadAsksAgain(t *testing.T) {
+	apl := installFakeApl(t, false)
+	authored := doc{file: "plan/authored.md", kind: "plan", title: "Authored plan", updated: "2026-11-12"}
+	checkout := apl.newCheckout(t, "storefront", authored)
+	apl.gitLog = gitEntry("Ada Lovelace", "ada@example.test", "aaa", authored.file)
+	apl.provider.err = errors.New("the forge is unreachable")
+	model := startedModel(t, checkout)
+	apl.provider.mutex.Lock()
+	apl.provider.err = nil
+	apl.provider.loginByEmail["ada@example.test"] = "ada-l"
+	apl.provider.mutex.Unlock()
+
+	plugintest.Press(t, model, "r")
+
+	if line := lineWith(model, authored.title); !strings.Contains(line, "ada-l") {
+		t.Fatalf("line = %q", line)
+	}
+}
+
+func TestAFailedLookupKeepsTheLoginsFoundAndAsksAgainOnlyAboutTheEmailsLeftOut(t *testing.T) {
+	apl := installFakeApl(t, false)
+	matched := doc{file: "plan/matched.md", kind: "plan", title: "Matched plan", updated: "2026-11-12"}
+	unmatched := doc{file: "plan/unmatched.md", kind: "plan", title: "Unmatched plan", updated: "2026-11-11"}
+	checkout := apl.newCheckout(t, "storefront", matched, unmatched)
+	apl.gitLog = gitEntry("Ada Lovelace", "ada@example.test", "aaa", matched.file) +
+		gitEntry("Guest Visitor", "guest@example.test", "bbb", unmatched.file)
+	apl.provider.loginByEmail["ada@example.test"] = "ada-l"
+	apl.provider.err = errors.New("the forge is unreachable")
+	model := startedModel(t, checkout)
+
+	plugintest.Press(t, model, "r")
+
+	if line := lineWith(model, matched.title); !strings.Contains(line, "ada-l") {
+		t.Fatalf("line = %q", line)
+	}
+	expected := [][]string{{"ada@example.test", "guest@example.test"}, {"guest@example.test"}}
+	if !reflect.DeepEqual(apl.provider.asked, expected) {
+		t.Fatalf("provider asked about %v, expected %v", apl.provider.asked, expected)
+	}
+}
+
 func TestBoardStillLoadsDocumentsWithoutAuthorsWhenGitFails(t *testing.T) {
 	apl := installFakeApl(t, false)
 	authored := doc{file: "plan/authored.md", kind: "plan", title: "Authored plan", updated: "2026-11-12"}
 	checkout := apl.newCheckout(t, "storefront", authored)
-	apl.gitLog = "@Ada Lovelace\n" + authored.file + "\n"
+	apl.gitLog = gitEntry("Ada Lovelace", "ada@example.test", "aaa", authored.file)
 	apl.gitError = errors.New("not a git repository")
 
 	model := startedModel(t, checkout)

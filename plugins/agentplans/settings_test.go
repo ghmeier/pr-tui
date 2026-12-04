@@ -127,3 +127,27 @@ func TestSettingsRejectAnUnknownKey(t *testing.T) {
 		t.Fatalf("error = %v", err)
 	}
 }
+
+func TestSettingsDefaultTheProviderToGitHubAndReadAConfiguredOne(t *testing.T) {
+	checkout := checkoutIn(t, t.TempDir(), "storefront")
+
+	defaulted, defaultError := loadSettingsFor(t, checkout)
+	configured, configuredError := loadSettings(configtest.Load(t, fmt.Sprintf("[agent_plans]\nrepositories = [%q]\nprovider = \"gitea\"\n", checkout)).Section)
+
+	if defaultError != nil || configuredError != nil {
+		t.Fatalf("errors = %v and %v", defaultError, configuredError)
+	}
+	if defaulted.providerName != "github" || configured.providerName != "gitea" {
+		t.Fatalf("provider names = %q and %q", defaulted.providerName, configured.providerName)
+	}
+}
+
+func TestAnUnknownProviderIsAnErrorNamingTheTableAndTheSupportedProviders(t *testing.T) {
+	installFakeApl(t, false)
+
+	_, err := newProvider("gitea")
+
+	if err == nil || !strings.Contains(err.Error(), "[agent_plans]") || !strings.Contains(err.Error(), "gitea") || !strings.Contains(err.Error(), "github") {
+		t.Fatalf("error = %v", err)
+	}
+}

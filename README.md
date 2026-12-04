@@ -51,6 +51,7 @@ review_team = "engineering"        # optional
 
 [agent_plans]                      # read only when "agent_plans" is in plugins
 repositories = ["~/git/storefront", "~/git/billing"]   # required; checkouts that contain a .apl directory
+provider = "github"                # only "github" is supported; default "github"
 
 [agent_sessions]                   # read only when "agent_sessions" is in plugins; every key is optional
 provider = "claude"                # only "claude" is supported; default "claude"
@@ -210,7 +211,10 @@ Description view keys:
 The `agent_plans` plugin adds a board of the `apl` documents
 (plans, research notes, and handoffs) in your local checkouts, newest first, with the pull
 request numbers each document mentions, its tags, and its author (whoever first added it to the
-docs branch, read with git from the checkout's `.apl` directory; blank when git cannot say). It
+docs branch, read with git from the checkout's `.apl` directory; blank when git cannot say). The
+author is shown as the account the pull request board shows, which the `github` provider looks up
+with `gh` from the checkout's `origin` remote, once per author until `prs` restarts; an author
+GitHub cannot match, or any author when the lookup fails, shows the name git records. It
 needs `apl` on your `PATH` and is off until you add `"agent_plans"` to `plugins`. Each entry
 of `repositories` must be a directory with a `.apl` directory inside, and two entries cannot
 have the same directory name, because the name is how the board tells repositories apart. The filter menu (`f`) narrows by repository, type, and
