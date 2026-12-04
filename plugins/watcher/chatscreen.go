@@ -30,11 +30,7 @@ type chatScreen struct {
 	loop      *turnLoop
 	readOnly  func(name string) bool
 	input     textinput.Model
-	width     int
-	height    int
-	lines     []string
-	viewport  ui.Viewport
-	mouse     ui.LineMouse
+	scrollBody
 	// following keeps the newest line in view until the person scrolls up.
 	following bool
 	// replies are the rendered replies of finished turns by sequence, because rendering markdown
@@ -52,7 +48,7 @@ func newChatScreen(selection plugin.Selection, loop *turnLoop, readOnly func(nam
 	input.Focus()
 	screen := &chatScreen{
 		selection: selection, loop: loop, readOnly: readOnly, input: input,
-		width: 120, height: 30, following: true, replies: map[int][]string{}, renderedWidth: 120,
+		scrollBody: scrollBody{width: 120, height: 30}, following: true, replies: map[int][]string{}, renderedWidth: 120,
 	}
 	screen.refresh()
 	return screen
@@ -64,11 +60,6 @@ func (screen *chatScreen) tick() tea.Cmd {
 	return tea.Tick(chatRefresh, func(time.Time) tea.Msg { return chatTick{} })
 }
 
-// rows is the height of the body, which leaves the last line for the input.
-func (screen *chatScreen) rows() int {
-	return max(screen.height-1, 1)
-}
-
 // Update ignores messages that are not its own, because screens are given every message that the
 // host does not handle.
 func (screen *chatScreen) Update(message tea.Msg) (plugin.Screen, tea.Cmd) {
@@ -77,7 +68,7 @@ func (screen *chatScreen) Update(message tea.Msg) (plugin.Screen, tea.Cmd) {
 	if next == nil {
 		return nil, command
 	}
-	screen.viewport.Clamp(len(screen.lines), screen.rows())
+	screen.clamp()
 	screen.following = screen.viewport.Offset >= len(screen.lines)-screen.rows()
 	return next, command
 }
@@ -87,9 +78,7 @@ func (screen *chatScreen) update(message tea.Msg) (plugin.Screen, tea.Cmd) {
 	case chatTick:
 		return screen, screen.tick()
 	case tea.MouseMsg:
-		if text, copied := screen.mouse.HandleScrolled(message, &screen.viewport, screen.rows(), screen.lines); copied {
-			return screen, screen.selection.Run(plugin.Effect{Copy: text})
-		}
+		return screen, screen.copySelected(message, screen.selection)
 	case tea.KeyMsg:
 		return screen.handleKey(message)
 	}
@@ -136,16 +125,11 @@ func (screen *chatScreen) View(width, height int) string {
 	screen.width, screen.height = width, height
 	screen.input.Width = max(width-ansi.StringWidth(screen.input.Prompt)-1, 1)
 	screen.refresh()
-	body := screen.viewport.Visible(screen.lines, screen.rows())
-	body = screen.mouse.Selection.Highlighted(body, screen.viewport.Offset, width)
+	body := screen.visible()
 	for len(body) < screen.rows() {
 		body = append(body[:len(body):len(body)], "")
 	}
 	return strings.Join(append(body, screen.input.View()), "\n")
-}
-
-func (screen *chatScreen) Status() string {
-	return screen.viewport.Position(len(screen.lines), screen.rows())
 }
 
 func (screen *chatScreen) Help() []string {
@@ -213,16 +197,20 @@ func chatHeader(speaker, when string) string {
 	return ui.BoldStyle.Render(speaker + " · " + when)
 }
 
+// wrapped breaks text into lines that fit the width, without the escape codes that could move the
+// terminal.
+func (screen *chatScreen) wrapped(text string) []string {
+	return strings.Split(ansi.Wrap(strings.ReplaceAll(text, "\x1b", ""), screen.width, ""), "\n")
+}
+
 func (screen *chatScreen) messageEntry(message, when string) []string {
-	message = strings.ReplaceAll(message, "\x1b", "")
-	return append([]string{chatHeader("You", when)}, strings.Split(ansi.Wrap(message, screen.width, ""), "\n")...)
+	return append([]string{chatHeader("You", when)}, screen.wrapped(message)...)
 }
 
 func (screen *chatScreen) watcherEntry(finished turn, when string) []string {
 	entry := []string{chatHeader("Watcher", when)}
 	if finished.failure != "" {
-		failure := strings.ReplaceAll("Failed: "+finished.failure, "\x1b", "")
-		for _, line := range strings.Split(ansi.Wrap(failure, screen.width, ""), "\n") {
+		for _, line := range screen.wrapped("Failed: " + finished.failure) {
 			entry = append(entry, ui.RedStyle.Render(line))
 		}
 		return entry

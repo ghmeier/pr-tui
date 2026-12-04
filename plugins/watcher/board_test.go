@@ -119,7 +119,7 @@ func (live *liveWatcher) waitUntilGone(text string) {
 // showWatcher moves from the pull request board to the Watcher board.
 func (live *liveWatcher) showWatcher() {
 	live.press("tab")
-	live.waitFor("Pull request")
+	live.waitFor(summaryHeader)
 }
 
 // showPullRequests moves back to the pull request board.
@@ -150,6 +150,10 @@ func (live *liveWatcher) suggest(action, reason string) (string, bool) {
 	live.t.Helper()
 	return live.client.Call(live.t, "suggest", map[string]any{"pull_request": live.signIn.URL, "action": action, "reason": reason})
 }
+
+// summaryHeader is a column header that only the Watcher board draws. The words "Pull request" are
+// no sign of it, because the pull request board's tab says "Pull requests".
+const summaryHeader = "Summary"
 
 // pausedRowText is part of the row that says waking is paused.
 const pausedRowText = "Press p to resume"

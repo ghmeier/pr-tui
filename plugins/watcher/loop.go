@@ -167,11 +167,14 @@ func (loop *turnLoop) signal(channel chan struct{}) {
 	}
 }
 
+// take hands over everything queued and marks a turn as running in the same lock, so that the chat
+// never sees messages that left the queue while no turn is working on them.
 func (loop *turnLoop) take() (events []plugin.Event, messages []string) {
 	loop.mutex.Lock()
 	defer loop.mutex.Unlock()
 	events, messages = loop.queued, loop.messages
 	loop.queued, loop.messages = nil, nil
+	loop.working = true
 	return events, messages
 }
 
@@ -299,9 +302,6 @@ func (loop *turnLoop) runTurn(events []plugin.Event, messages []string) {
 	loop.turnStarts = append(loop.turnStarts, now)
 	loop.pauseAnnounced = false
 	finished := turn{started: now, messages: messages}
-	loop.mutex.Lock()
-	loop.working = true
-	loop.mutex.Unlock()
 	reply, err := loop.provider.Wake(promptFor(now, events, messages))
 	if err != nil {
 		message := strings.TrimSpace(err.Error())

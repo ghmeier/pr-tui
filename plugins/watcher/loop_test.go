@@ -175,3 +175,15 @@ func TestFailedTurnPublishesTheError(t *testing.T) {
 		t.Fatalf("result = %+v", result)
 	}
 }
+
+func TestTakingQueuedMessagesMarksTheTurnWorkingInTheSameStep(t *testing.T) {
+	fixture := newHarness(t, 30)
+	fixture.loop.messages = []string{"Look at the build."}
+
+	_, messages := fixture.loop.take()
+
+	state := fixture.loop.conversation()
+	if !state.working || len(state.queued) != 0 || len(messages) != 1 {
+		t.Fatalf("working = %v, queued = %q, taken = %q", state.working, state.queued, messages)
+	}
+}
