@@ -4,8 +4,6 @@ import (
 	"errors"
 	"flag"
 	"slices"
-	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -73,23 +71,6 @@ func (recorder *eventRecorder) eventOfKind(t *testing.T, kind string) plugin.Eve
 	}
 }
 
-// screenKeeper is a model that keeps a copy of the last screen it drew, which a test can read while
-// the program runs on another goroutine.
-type screenKeeper struct {
-	model  *plugin.Model
-	screen atomic.Value
-}
-
-func (keeper *screenKeeper) Init() tea.Cmd { return keeper.model.Init() }
-
-func (keeper *screenKeeper) Update(message tea.Msg) (tea.Model, tea.Cmd) {
-	_, command := keeper.model.Update(message)
-	keeper.screen.Store(view(keeper.model))
-	return keeper, command
-}
-
-func (keeper *screenKeeper) View() string { return keeper.model.View() }
-
 // runningDepartureBoard runs the board once it shows its first load, which is the baseline that a
 // pull request later leaves.
 func runningDepartureBoard(t *testing.T, provider *fakeProvider) (*tea.Program, *eventRecorder) {
@@ -99,19 +80,11 @@ func runningDepartureBoard(t *testing.T, provider *fakeProvider) (*tea.Program, 
 	if err != nil {
 		t.Fatal(err)
 	}
-	keeper := &screenKeeper{model: host.Model()}
-	program := plugintest.RunProgram(t, keeper)
+	observed := plugintest.Observe(host.Model())
+	program := plugintest.RunProgram(t, observed)
 	program.Send(tea.WindowSizeMsg{Width: 200, Height: 30})
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		if screen, _ := keeper.screen.Load().(string); strings.Contains(screen, provider.pullRequest(1).Title) {
-			return program, recorder
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("the board never showed its pull requests")
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
+	observed.WaitForScreen(t, provider.pullRequest(1).Title)
+	return program, recorder
 }
 
 func TestPullRequestThatLeftAndWasMergedIsReportedAsMergedWithItsRow(t *testing.T) {

@@ -125,11 +125,11 @@ func reportHowPullRequestsLeft(host *plugin.Host, provider Provider) func(events
 					return nil
 				}
 				row.PullRequest = current
+				outcome := EventClosed
 				if current.Merged {
-					host.Publish(eventAbout(row, EventMerged, "merged"))
-				} else {
-					host.Publish(eventAbout(row, EventClosed, "closed"))
+					outcome = EventMerged
 				}
+				host.Publish(eventAbout(row, outcome, outcome))
 				return nil
 			})
 		}

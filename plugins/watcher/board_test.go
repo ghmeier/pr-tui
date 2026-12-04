@@ -4,12 +4,10 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/x/ansi"
 
 	"github.com/ghmeier/pr-tui/internal/config/configtest"
 	"github.com/ghmeier/pr-tui/internal/plugin"
@@ -18,36 +16,12 @@ import (
 	"github.com/ghmeier/pr-tui/plugins/pullrequests/pullrequeststest"
 )
 
-// observedModel is the host's model with a copy of the last screen it drew, which a test can read
-// while the program runs on another goroutine.
-type observedModel struct {
-	model  *plugin.Model
-	screen atomic.Value
-}
-
-func (observed *observedModel) Init() tea.Cmd { return observed.model.Init() }
-
-func (observed *observedModel) Update(message tea.Msg) (tea.Model, tea.Cmd) {
-	_, command := observed.model.Update(message)
-	observed.screen.Store(ansi.Strip(observed.model.View()))
-	return observed, command
-}
-
-func (observed *observedModel) View() string { return observed.model.View() }
-
-func (observed *observedModel) ServeTools() func() { return observed.model.ServeTools() }
-
-func (observed *observedModel) text() string {
-	screen, _ := observed.screen.Load().(string)
-	return screen
-}
-
 // liveWatcher is the pull request board and the Watcher board running together over a fake
 // provider, with the tools served.
 type liveWatcher struct {
 	t        *testing.T
 	provider *fakeProvider
-	observed *observedModel
+	observed *plugintest.ObservedModel
 	program  *tea.Program
 	client   *plugintest.ToolClient
 	publish  func(events ...plugin.Event)
@@ -76,9 +50,10 @@ func startWatcher(t *testing.T, watcherSettings string) *liveWatcher {
 	if err != nil {
 		t.Fatal(err)
 	}
-	observed := &observedModel{model: host.Model()}
+	model := host.Model()
+	observed := plugintest.Observe(model)
 	live := &liveWatcher{t: t, provider: provider, observed: observed, publish: publisher.host.Publish, seen: publisher.seen, signIn: signIn, tidy: tidy}
-	t.Cleanup(observed.model.ServeTools())
+	t.Cleanup(model.ServeTools())
 	live.program = plugintest.RunProgram(t, observed)
 	live.program.Send(tea.WindowSizeMsg{Width: 200, Height: 30})
 	live.client = plugintest.ConnectTools(t, host.ToolServerURL())
@@ -96,22 +71,16 @@ func (live *liveWatcher) press(keys ...string) {
 // waitFor waits until the screen shows the text.
 func (live *liveWatcher) waitFor(text string) {
 	live.t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for !strings.Contains(live.observed.text(), text) {
-		if time.Now().After(deadline) {
-			live.t.Fatalf("the screen never showed %q:\n%s", text, live.observed.text())
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
+	live.observed.WaitForScreen(live.t, text)
 }
 
 // waitUntilGone waits until the screen no longer shows the text.
 func (live *liveWatcher) waitUntilGone(text string) {
 	live.t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
-	for strings.Contains(live.observed.text(), text) {
+	for strings.Contains(live.observed.Screen(), text) {
 		if time.Now().After(deadline) {
-			live.t.Fatalf("the screen still showed %q:\n%s", text, live.observed.text())
+			live.t.Fatalf("the screen still showed %q:\n%s", text, live.observed.Screen())
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
@@ -222,11 +191,7 @@ func TestBlankMessageInTheChatSendsNothing(t *testing.T) {
 
 	live.say("   ")
 
-	select {
-	case prompt := <-live.provider.prompts:
-		t.Fatalf("a turn started: %q", prompt)
-	case <-time.After(100 * time.Millisecond):
-	}
+	live.assertNoTurn()
 }
 
 func TestChatShowsTheMessageTheReplyAndTheActionsButNotTheReads(t *testing.T) {
@@ -239,7 +204,7 @@ func TestChatShowsTheMessageTheReplyAndTheActionsButNotTheReads(t *testing.T) {
 	live.say("Merge the sign-in form when it is green.")
 
 	live.waitFor("Turned on auto-merge for storefront #1.")
-	screen := live.observed.text()
+	screen := live.observed.Screen()
 	for _, shown := range []string{"You · ", "Watcher · ", "Merge the sign-in form when it is green.", actingToolUse.Name, actingToolUse.Input} {
 		if !strings.Contains(screen, shown) {
 			t.Fatalf("the chat lacks %q:\n%s", shown, screen)
@@ -266,7 +231,7 @@ func TestChatLeavesOutATurnThatOnlyFoundNothingToDoAfterEvents(t *testing.T) {
 
 	live.waitFor("Only the review.")
 
-	if screen := live.observed.text(); strings.Contains(screen, "Nothing to do") || strings.Count(screen, "Watcher · ") != 1 {
+	if screen := live.observed.Screen(); strings.Contains(screen, "Nothing to do") || strings.Count(screen, "Watcher · ") != 1 {
 		t.Fatalf("the chat shows the idle turn:\n%s", screen)
 	}
 }
@@ -320,11 +285,7 @@ func TestChatShowsAMessageAsWaitingWhileWakingIsPaused(t *testing.T) {
 
 	live.waitFor("You · waiting")
 	live.waitFor("Paused: messages wait until you resume")
-	select {
-	case prompt := <-live.provider.prompts:
-		t.Fatalf("a turn started while paused: %q", prompt)
-	case <-time.After(100 * time.Millisecond):
-	}
+	live.assertNoTurn()
 }
 
 func TestWatcherBoardListsSuggestionsAndNoTurns(t *testing.T) {
@@ -338,7 +299,7 @@ func TestWatcherBoardListsSuggestionsAndNoTurns(t *testing.T) {
 	live.nextPrompt()
 	time.Sleep(200 * time.Millisecond)
 
-	if screen := live.observed.text(); strings.Contains(screen, "Handled the failure.") {
+	if screen := live.observed.Screen(); strings.Contains(screen, "Handled the failure.") {
 		t.Fatalf("the board shows a turn:\n%s", screen)
 	}
 }
@@ -351,11 +312,7 @@ func TestPausingKeepsEventsQueuedAndResumingRunsOneTurnWithAllOfThem(t *testing.
 	first := live.wakeWith(pullrequests.EventCIFailed)
 	second := live.wakeWith(pullrequests.EventConflict)
 
-	select {
-	case prompt := <-live.provider.prompts:
-		t.Fatalf("a turn started while paused: %q", prompt)
-	case <-time.After(200 * time.Millisecond):
-	}
+	live.assertNoTurn()
 	live.press("p")
 
 	prompt := live.nextPrompt()
@@ -376,7 +333,7 @@ func TestSuggestAddsARowAndAMarkOnThePullRequestAndAnEventClearsBoth(t *testing.
 	live.waitFor(suggestionMark)
 	live.showWatcher()
 	live.waitFor("Suggests: merge — Approved and CI passed.")
-	if screen := live.observed.text(); !strings.Contains(screen, "storefront #1") {
+	if screen := live.observed.Screen(); !strings.Contains(screen, "storefront #1") {
 		t.Fatalf("screen = %s", screen)
 	}
 
@@ -391,7 +348,9 @@ func TestSuggestAddsARowAndAMarkOnThePullRequestAndAnEventClearsBoth(t *testing.
 // change says otherwise.
 func (live *liveWatcher) departedPullRequest(change func(*pullrequests.PullRequest)) pullrequests.Row {
 	pullRequest := live.signIn
-	pullRequest.Number, pullRequest.Title, pullRequest.URL = 9, "Remove the old checkout", "https://example.test/pull/9"
+	pullRequest.Number = 9
+	pullRequest.Title = "Remove the old checkout"
+	pullRequest.URL = "https://example.test/pull/9"
 	if change != nil {
 		change(&pullRequest)
 	}
@@ -470,7 +429,7 @@ func TestSuggestionForTheSamePullRequestAndActionReplacesTheEarlierReason(t *tes
 	live.showWatcher()
 
 	live.waitFor("Suggests: merge — Second reason.")
-	if screen := live.observed.text(); strings.Contains(screen, "First reason.") {
+	if screen := live.observed.Screen(); strings.Contains(screen, "First reason.") {
 		t.Fatalf("screen = %s", screen)
 	}
 }
@@ -518,7 +477,7 @@ func TestWIsNotOfferedOnAPullRequestWithoutASuggestion(t *testing.T) {
 	live.press("w")
 	live.showWatcher()
 
-	if screen := live.observed.text(); strings.Contains(screen, "watcher suggestion") || strings.Contains(screen, live.signIn.URL) {
+	if screen := live.observed.Screen(); strings.Contains(screen, "watcher suggestion") || strings.Contains(screen, live.signIn.URL) {
 		t.Fatalf("screen = %s", screen)
 	}
 }
@@ -544,8 +503,8 @@ func TestSuggestForAPullRequestNotOnTheBoardIsAToolError(t *testing.T) {
 		t.Fatalf("text = %q, failed = %v", text, failed)
 	}
 	live.showWatcher()
-	if strings.Contains(live.observed.text(), "Suggests") {
-		t.Fatalf("screen = %s", live.observed.text())
+	if strings.Contains(live.observed.Screen(), "Suggests") {
+		t.Fatalf("screen = %s", live.observed.Screen())
 	}
 }
 
