@@ -357,7 +357,7 @@ func TestLoadRunsAplListInEachCheckoutsDirectory(t *testing.T) {
 	}
 }
 
-func TestParseAuthorsGivesEachFileTheAuthorOfTheCommitThatAddedItAndTheOldestWhenAddedTwice(t *testing.T) {
+func TestParseAuthorsCreditsTheOldestCommitThatAddedAFile(t *testing.T) {
 	log := "@Newer Author\nplan/new.md\nplan/again.md\n\n@Older Author\nplan/old.md\nplan/again.md\n"
 
 	authors := parseAuthors(log)

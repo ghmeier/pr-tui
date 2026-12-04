@@ -27,6 +27,19 @@ func (apl *fakeApl) callsTo(subcommand string) []call {
 	return matching
 }
 
+// aplCalls are the calls of the apl program, leaving out the git calls that read authors.
+func (apl *fakeApl) aplCalls() []call {
+	apl.mutex.Lock()
+	defer apl.mutex.Unlock()
+	var matching []call
+	for _, received := range apl.calls {
+		if received.arguments[0] == "apl" {
+			matching = append(matching, received)
+		}
+	}
+	return matching
+}
+
 func (apl *fakeApl) setCalls() []call { return apl.callsTo("set") }
 
 func (apl *fakeApl) loadCount() int { return len(apl.callsTo("ls")) }
@@ -53,8 +66,8 @@ func TestRowStatusesComeFromAplTypesForTheDocumentsType(t *testing.T) {
 		t.Fatalf("statuses = %v and %v", rows[0].Statuses, rows[1].Statuses)
 	}
 	expected := call{directory: path, arguments: []string{"apl", "types", "--json"}}
-	if len(apl.calls) != 3 || !reflect.DeepEqual(apl.calls[1], expected) {
-		t.Fatalf("calls = %v, expected apl types to run once after apl ls in %s", apl.calls, path)
+	if calls := apl.aplCalls(); len(calls) != 2 || !reflect.DeepEqual(calls[1], expected) {
+		t.Fatalf("calls = %v, expected apl types to run once after apl ls in %s", calls, path)
 	}
 }
 

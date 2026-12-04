@@ -128,7 +128,6 @@ func parseAuthors(log string) map[string]string {
 	authors := map[string]string{}
 	var current string
 	for _, line := range strings.Split(log, "\n") {
-		line = strings.TrimRight(line, "\r")
 		switch {
 		case strings.HasPrefix(line, "@"):
 			current = line[1:]
