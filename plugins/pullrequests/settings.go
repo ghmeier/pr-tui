@@ -22,7 +22,12 @@ type boardSettings struct {
 	// Order lists the tiers the board is arranged by, first to last. It is empty to keep the
 	// board in order of last update.
 	Order []tier
+	// AgentTiers are the tiers whose pull requests agents may change through prs's tools.
+	AgentTiers []tier
 }
+
+// defaultAgentTiers are the tiers of the viewer's own pull requests.
+var defaultAgentTiers = []tier{tierMyDrafts, tierMyAwaitingReview, tierMyReviewed}
 
 // loadSettings reads the [pull_requests] table.
 func loadSettings(decodeSection SectionDecoder) (boardSettings, error) {
@@ -30,6 +35,9 @@ func loadSettings(decodeSection SectionDecoder) (boardSettings, error) {
 		Provider  string   `toml:"provider"`
 		CloneRoot string   `toml:"clone_root"`
 		Order     []string `toml:"order"`
+		// AgentTiers is a pointer so that a missing key, which means the default, differs from an
+		// empty list, which means agents may change nothing.
+		AgentTiers *[]string `toml:"agent_tiers"`
 		// These two were settings of this table before each provider got a table of its own.
 		// They are decoded only so that they can be refused with a pointer to the new table.
 		Repositories any `toml:"repositories"`
@@ -49,34 +57,43 @@ func loadSettings(decodeSection SectionDecoder) (boardSettings, error) {
 	if err != nil {
 		return boardSettings{}, fmt.Errorf("[%s] clone_root: %w", pluginName, err)
 	}
-	order, err := parseOrder(section.Order)
+	order, err := parseTiers("order", section.Order)
 	if err != nil {
 		return boardSettings{}, err
 	}
-	return boardSettings{ProviderName: providerName, CloneRoot: cloneRoot, Order: order}, nil
+	agentTiers := slices.Clone(defaultAgentTiers)
+	if section.AgentTiers != nil {
+		if agentTiers, err = parseTiers("agent_tiers", *section.AgentTiers); err != nil {
+			return boardSettings{}, err
+		}
+	}
+	return boardSettings{ProviderName: providerName, CloneRoot: cloneRoot, Order: order, AgentTiers: agentTiers}, nil
 }
 
-func parseOrder(names []string) ([]tier, error) {
-	var order []tier
+// CheckTierNames refuses a name that is not a tier, or one listed twice, with an error that names
+// the key of the table that holds the list.
+func CheckTierNames(table, key string, names []string) error {
+	for position, name := range names {
+		if !slices.Contains(allTiers, tier(name)) {
+			return fmt.Errorf("[%s] %s: %q is not a tier; the tiers are %s", table, key, name, strings.Join(TierNames(), ", "))
+		}
+		if slices.Contains(names[:position], name) {
+			return fmt.Errorf("[%s] %s: %q is listed more than once; the tiers are %s", table, key, name, strings.Join(TierNames(), ", "))
+		}
+	}
+	return nil
+}
+
+// parseTiers reads the list of tier names that the key holds.
+func parseTiers(key string, names []string) ([]tier, error) {
+	if err := CheckTierNames(pluginName, key, names); err != nil {
+		return nil, err
+	}
+	var tiers []tier
 	for _, name := range names {
-		candidate := tier(name)
-		if !slices.Contains(allTiers, candidate) {
-			return nil, fmt.Errorf("[%s] order: %q is not a tier; the tiers are %s", pluginName, name, tierNames())
-		}
-		if slices.Contains(order, candidate) {
-			return nil, fmt.Errorf("[%s] order: %q is listed more than once; the tiers are %s", pluginName, name, tierNames())
-		}
-		order = append(order, candidate)
+		tiers = append(tiers, tier(name))
 	}
-	return order, nil
-}
-
-func tierNames() string {
-	names := make([]string, len(allTiers))
-	for index, name := range allTiers {
-		names[index] = string(name)
-	}
-	return strings.Join(names, ", ")
+	return tiers, nil
 }
 
 func movedKeyError(key, providerName string) error {

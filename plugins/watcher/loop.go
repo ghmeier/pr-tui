@@ -11,11 +11,13 @@ import (
 	"github.com/ghmeier/pr-tui/plugins/pullrequests"
 )
 
-// The kinds of event the watcher reports, which the Events board shows.
+// The kinds of event the watcher reports, which the Events board shows. The Watcher board also
+// reloads when it sees one.
 const (
-	eventTurn   = "watcher_turn"
-	eventFailed = "watcher_failed"
-	eventPaused = "watcher_paused"
+	eventTurn      = "watcher_turn"
+	eventFailed    = "watcher_failed"
+	eventPaused    = "watcher_paused"
+	eventSuggested = "watcher_suggested"
 )
 
 // settleDelay is how long the loop collects events after the first before it starts a turn.
@@ -24,6 +26,9 @@ var settleDelay = 15 * time.Second
 
 // capWindow is the span over which turns are counted against the cap.
 const capWindow = time.Hour
+
+// keptTurns is how many finished turns the loop remembers for the Watcher board.
+const keptTurns = 200
 
 // isInteresting says whether the event is one the watcher should wake for: everything that
 // happens to a pull request except one appearing, and a session's reply.
@@ -37,8 +42,9 @@ func isInteresting(event plugin.Event) bool {
 	return false
 }
 
-// turnLoop runs one turn at a time for the events it is given. Events arrive on the update loop,
-// which must never wait, so they only join a queue that the loop's own goroutine reads.
+// turnLoop runs one turn at a time for the events and messages it is given. They arrive on the
+// update loop, which must never wait, so they only join a queue that the loop's own goroutine
+// reads.
 type turnLoop struct {
 	provider        Provider
 	maxTurnsPerHour int
@@ -46,15 +52,27 @@ type turnLoop struct {
 	now             func() time.Time
 	wait            func(time.Duration) <-chan time.Time
 	settle          time.Duration
+	// inScope, when set, decides which events may wake the loop. It runs where receive is called.
+	inScope func(event plugin.Event) bool
 	// stop ends the goroutine, which tests need and the program never does.
 	stop    chan struct{}
 	started sync.Once
 
-	mutex  sync.Mutex
-	queued []plugin.Event
-	// wake has room for one signal, so a sender never blocks and the loop never misses events that
-	// were queued while it was busy.
+	mutex    sync.Mutex
+	queued   []plugin.Event
+	messages []string
+	paused   bool
+	// pausedSince is when waking was last paused.
+	pausedSince time.Time
+	// finished are the finished turns, newest first. The slice is replaced rather than changed, so
+	// a reader can keep what it was given.
+	finished     []turn
+	turnSequence int
+	// wake has room for one signal, so a sender never blocks and the loop never misses work that
+	// was queued while it was busy.
 	wake chan struct{}
+	// urgent is signalled for a message from the person, which ends a wait for more events.
+	urgent chan struct{}
 
 	// turnStarts and pauseAnnounced belong to the goroutine.
 	turnStarts     []time.Time
@@ -65,7 +83,7 @@ func newTurnLoop(provider Provider, maxTurnsPerHour int, publish func(events ...
 	return &turnLoop{
 		provider: provider, maxTurnsPerHour: maxTurnsPerHour, publish: publish,
 		now: time.Now, wait: time.After, settle: settleDelay,
-		stop: make(chan struct{}), wake: make(chan struct{}, 1),
+		stop: make(chan struct{}), wake: make(chan struct{}, 1), urgent: make(chan struct{}, 1),
 	}
 }
 
@@ -74,7 +92,7 @@ func newTurnLoop(provider Provider, maxTurnsPerHour int, publish func(events ...
 func (loop *turnLoop) receive(events []plugin.Event) {
 	var interesting []plugin.Event
 	for _, event := range events {
-		if isInteresting(event) {
+		if isInteresting(event) && (loop.inScope == nil || loop.inScope(event)) {
 			interesting = append(interesting, event)
 		}
 	}
@@ -84,19 +102,61 @@ func (loop *turnLoop) receive(events []plugin.Event) {
 	loop.mutex.Lock()
 	loop.queued = append(loop.queued, interesting...)
 	loop.mutex.Unlock()
+	loop.signal(loop.wake)
+}
+
+// sendMessage queues text from the person. It starts a turn without waiting for the settle time
+// or for the hourly cap, unless waking is paused.
+func (loop *turnLoop) sendMessage(text string) {
+	loop.mutex.Lock()
+	loop.messages = append(loop.messages, text)
+	loop.mutex.Unlock()
+	loop.signal(loop.urgent)
+	loop.signal(loop.wake)
+}
+
+// togglePause pauses waking, or resumes it, and reports whether it is now paused. Events and
+// messages keep queueing while it is paused.
+func (loop *turnLoop) togglePause() bool {
+	loop.mutex.Lock()
+	loop.paused = !loop.paused
+	loop.pausedSince = loop.now()
+	paused := loop.paused
+	loop.mutex.Unlock()
+	if !paused {
+		loop.signal(loop.wake)
+	}
+	return paused
+}
+
+// pauseState says whether waking is paused, and since when.
+func (loop *turnLoop) pauseState() (paused bool, since time.Time) {
+	loop.mutex.Lock()
+	defer loop.mutex.Unlock()
+	return loop.paused, loop.pausedSince
+}
+
+// turns are the finished turns, newest first.
+func (loop *turnLoop) turns() []turn {
+	loop.mutex.Lock()
+	defer loop.mutex.Unlock()
+	return loop.finished
+}
+
+func (loop *turnLoop) signal(channel chan struct{}) {
 	loop.started.Do(func() { go loop.run() })
 	select {
-	case loop.wake <- struct{}{}:
+	case channel <- struct{}{}:
 	default:
 	}
 }
 
-func (loop *turnLoop) take() []plugin.Event {
+func (loop *turnLoop) take() (events []plugin.Event, messages []string) {
 	loop.mutex.Lock()
 	defer loop.mutex.Unlock()
-	taken := loop.queued
-	loop.queued = nil
-	return taken
+	events, messages = loop.queued, loop.messages
+	loop.queued, loop.messages = nil, nil
+	return events, messages
 }
 
 func (loop *turnLoop) hasQueued() bool {
@@ -105,36 +165,82 @@ func (loop *turnLoop) hasQueued() bool {
 	return len(loop.queued) > 0
 }
 
+func (loop *turnLoop) hasMessages() bool {
+	loop.mutex.Lock()
+	defer loop.mutex.Unlock()
+	return len(loop.messages) > 0
+}
+
+func (loop *turnLoop) isPaused() bool {
+	paused, _ := loop.pauseState()
+	return paused
+}
+
 func (loop *turnLoop) run() {
-	for loop.awaitEvents() && loop.sleep(loop.settle) && loop.awaitWindow() {
-		loop.runTurn(loop.take())
+	for loop.awaitWork() {
+		if loop.readyToStart() {
+			loop.runTurn(loop.take())
+		}
 	}
 }
 
-// awaitEvents waits until something is queued. It reports false when the loop is stopped.
-func (loop *turnLoop) awaitEvents() bool {
-	for !loop.hasQueued() {
+// awaitWork waits until something is queued and waking is not paused. It reports false when the
+// loop is stopped.
+func (loop *turnLoop) awaitWork() bool {
+	for {
+		select {
+		case <-loop.stop:
+			return false
+		default:
+		}
+		loop.mutex.Lock()
+		ready := !loop.paused && (len(loop.queued) > 0 || len(loop.messages) > 0)
+		loop.mutex.Unlock()
+		if ready {
+			return true
+		}
 		select {
 		case <-loop.wake:
 		case <-loop.stop:
 			return false
 		}
 	}
-	return true
 }
 
-// sleep waits for the duration, and reports false when the loop is stopped first.
-func (loop *turnLoop) sleep(duration time.Duration) bool {
-	select {
-	case <-loop.wait(duration):
-		return true
-	case <-loop.stop:
+// readyToStart waits out the settle time and the cap, except for a message from the person, and
+// reports whether a turn may start now. It is false when waking was paused meanwhile or the loop
+// was stopped.
+func (loop *turnLoop) readyToStart() bool {
+	if !loop.hasMessages() && !loop.sleep(loop.settle) {
 		return false
+	}
+	if loop.isPaused() {
+		return false
+	}
+	return loop.hasMessages() || loop.awaitWindow()
+}
+
+// sleep waits for the duration, or until a message from the person arrives, and reports false
+// when the loop is stopped first.
+func (loop *turnLoop) sleep(duration time.Duration) bool {
+	elapsed := loop.wait(duration)
+	for {
+		select {
+		case <-elapsed:
+			return true
+		case <-loop.stop:
+			return false
+		case <-loop.urgent:
+			if loop.hasMessages() {
+				return true
+			}
+		}
 	}
 }
 
 // awaitWindow waits until the cap allows a turn, and says once that it is waiting. Events keep
-// queueing meanwhile, so the turn that follows has all of them.
+// queueing meanwhile, so the turn that follows has all of them. It reports false when the loop is
+// stopped or paused, and true early for a message from the person.
 func (loop *turnLoop) awaitWindow() bool {
 	for {
 		remaining := loop.untilTurnAllowed()
@@ -149,8 +255,11 @@ func (loop *turnLoop) awaitWindow() bool {
 				Summary: fmt.Sprintf("paused after %d turns in an hour; the next turn may run at %s", loop.maxTurnsPerHour, resumes),
 			})
 		}
-		if !loop.sleep(remaining) {
+		if !loop.sleep(remaining) || loop.isPaused() {
 			return false
+		}
+		if loop.hasMessages() {
+			return true
 		}
 	}
 }
@@ -167,24 +276,36 @@ func (loop *turnLoop) untilTurnAllowed() time.Duration {
 	return loop.turnStarts[len(loop.turnStarts)-loop.maxTurnsPerHour].Add(capWindow).Sub(now)
 }
 
-// runTurn wakes the provider with the events and reports what came of it. Events of a failed
-// turn are not tried again, because a turn that fails for every batch would never stop.
-func (loop *turnLoop) runTurn(events []plugin.Event) {
+// runTurn wakes the provider with the events and messages and reports what came of it. Events of a
+// failed turn are not tried again, because a turn that fails for every batch would never stop.
+func (loop *turnLoop) runTurn(events []plugin.Event, messages []string) {
 	now := loop.now()
 	loop.turnStarts = append(loop.turnStarts, now)
 	loop.pauseAnnounced = false
-	reply, err := loop.provider.Wake(promptFor(now, events))
+	prompt := promptFor(now, events, messages)
+	finished := turn{started: now, wokenBy: wokenBy(events, messages), prompt: prompt}
+	reply, err := loop.provider.Wake(prompt)
 	if err != nil {
 		message := strings.TrimSpace(err.Error())
+		finished.failure = message
+		loop.record(finished)
 		loop.publish(plugin.Event{Board: pluginName, Kind: eventFailed, Summary: "turn failed: " + firstLine(message), Detail: message})
 		return
 	}
 	reply = strings.TrimSpace(reply)
-	summary := firstLine(reply)
-	if summary == "" {
-		summary = "no reply"
-	}
-	loop.publish(plugin.Event{Board: pluginName, Kind: eventTurn, Summary: summary, Detail: reply})
+	finished.reply = reply
+	loop.record(finished)
+	loop.publish(plugin.Event{Board: pluginName, Kind: eventTurn, Summary: finished.summary(), Detail: reply})
+}
+
+// record keeps a finished turn ahead of the earlier ones, dropping the oldest past keptTurns.
+func (loop *turnLoop) record(finished turn) {
+	loop.mutex.Lock()
+	defer loop.mutex.Unlock()
+	loop.turnSequence++
+	finished.sequence = loop.turnSequence
+	kept := append([]turn{finished}, loop.finished...)
+	loop.finished = kept[:min(len(kept), keptTurns)]
 }
 
 func firstLine(text string) string {

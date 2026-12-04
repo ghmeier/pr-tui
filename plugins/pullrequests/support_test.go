@@ -411,6 +411,8 @@ type setup struct {
 	others        []plugin.Plugin
 	// order is the text of the order setting's list, or empty to leave the setting out.
 	order string
+	// agentTiers is the text of the agent_tiers list, or empty to leave the setting out.
+	agentTiers string
 	// toolAddress is where the tools are served, or empty to leave them unserved.
 	toolAddress string
 }
@@ -430,12 +432,25 @@ func (s setup) withEditorCommand(command ...string) setup {
 }
 
 func (s setup) withOrder(tiers ...string) setup {
-	quoted := make([]string, len(tiers))
-	for index, name := range tiers {
+	s.order = quotedList(tiers)
+	return s
+}
+
+// withAgentTiers sets the list, which is written as an empty list when no tier is given.
+func (s setup) withAgentTiers(tiers ...string) setup {
+	s.agentTiers = quotedList(tiers)
+	if s.agentTiers == "" {
+		s.agentTiers = " "
+	}
+	return s
+}
+
+func quotedList(names []string) string {
+	quoted := make([]string, len(names))
+	for index, name := range names {
 		quoted[index] = fmt.Sprintf("%q", name)
 	}
-	s.order = strings.Join(quoted, ", ")
-	return s
+	return strings.Join(quoted, ", ")
 }
 
 func (s setup) alongside(others ...plugin.Plugin) setup {
@@ -455,6 +470,9 @@ func (s setup) configurationText() string {
 	order := ""
 	if s.order != "" {
 		order = "order = [" + s.order + "]\n"
+	}
+	if s.agentTiers != "" {
+		order += "agent_tiers = [" + strings.TrimSpace(s.agentTiers) + "]\n"
 	}
 	tools := ""
 	if s.toolAddress != "" {

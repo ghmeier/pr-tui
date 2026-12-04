@@ -166,3 +166,38 @@ func TestSettingsNamesTheDefaultProviderTableForTheOldKeysWhenNoneIsChosen(t *te
 		t.Fatalf("error = %v, expected it to name [%s]", err, defaultProviderName)
 	}
 }
+
+func TestSettingsAgentTiersDefaultToTheViewersOwnPullRequests(t *testing.T) {
+	settings, err := settingsFrom(t, "")
+
+	expected := []tier{tierMyDrafts, tierMyAwaitingReview, tierMyReviewed}
+	if err != nil || !slices.Equal(settings.AgentTiers, expected) {
+		t.Fatalf("agent tiers = %v, err = %v", settings.AgentTiers, err)
+	}
+}
+
+func TestSettingsAgentTiersReadAListWithOverlappingTiers(t *testing.T) {
+	settings, err := settingsFrom(t, "[pull_requests]\nagent_tiers = [\"my_drafts\", \"others\", \"others_drafts\"]\n")
+
+	if err != nil || !slices.Equal(settings.AgentTiers, []tier{tierMyDrafts, tierOthers, tierOthersDrafts}) {
+		t.Fatalf("agent tiers = %v, err = %v", settings.AgentTiers, err)
+	}
+}
+
+func TestSettingsAgentTiersAllowAnEmptyListMeaningNothingMayBeChanged(t *testing.T) {
+	settings, err := settingsFrom(t, "[pull_requests]\nagent_tiers = []\n")
+
+	if err != nil || len(settings.AgentTiers) != 0 {
+		t.Fatalf("agent tiers = %v, err = %v", settings.AgentTiers, err)
+	}
+}
+
+func TestSettingsAgentTiersRejectAnUnknownOrRepeatedNameListingTheValidOnes(t *testing.T) {
+	for _, list := range []string{"[\"my_drafts\", \"nonsense\"]", "[\"others\", \"others\"]"} {
+		_, err := settingsFrom(t, "[pull_requests]\nagent_tiers = "+list+"\n")
+
+		if err == nil || !strings.Contains(err.Error(), "[pull_requests] agent_tiers") || !strings.Contains(err.Error(), strings.Join(TierNames(), ", ")) {
+			t.Fatalf("list %s: error = %v", list, err)
+		}
+	}
+}

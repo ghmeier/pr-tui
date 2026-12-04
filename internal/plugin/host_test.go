@@ -8,6 +8,7 @@ import (
 
 	"github.com/ghmeier/pr-tui/internal/config"
 	"github.com/ghmeier/pr-tui/internal/config/configtest"
+	"github.com/ghmeier/pr-tui/internal/plugin/plugintest"
 )
 
 // assertRejectedNamingTheFileOnce checks that building failed, that the message names the
@@ -420,4 +421,25 @@ func TestTwoBoardsCannotShareAName(t *testing.T) {
 	_, err := buildHost(t, `plugins = ["one", "two"]`, first, second)
 
 	assertRejectedNamingTheFileOnce(t, err, `"groceries"`, first.name, second.name)
+}
+
+func TestHostRowFindsALoadedRowByKeyAndReportsAMissingKeyOrBoard(t *testing.T) {
+	source := newRowSource(groceries()...)
+	host, err := buildHost(t, "plugins = [\"fake\"]\n", boardPlugin("fake", groceryBoard(source)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	plugintest.Start(t, host.Model())
+	expected := groceries()[1]
+
+	found, hasFound := host.Row("groceries", expected.Key())
+	_, hasMissingKey := host.Row("groceries", "no-such-key")
+	_, hasMissingBoard := host.Row("no-such-board", expected.Key())
+
+	if !hasFound || found != expected {
+		t.Fatalf("found = %v, %v, expected %v", found, hasFound, expected)
+	}
+	if hasMissingKey || hasMissingBoard {
+		t.Fatalf("a missing key was found: %v, a missing board was found: %v", hasMissingKey, hasMissingBoard)
+	}
 }

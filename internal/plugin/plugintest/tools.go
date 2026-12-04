@@ -22,10 +22,11 @@ func FreeAddress(t *testing.T) string {
 	return listener.Addr().String()
 }
 
-// runProgram runs the model in a real program that has no terminal, as the update loop that calls
+// RunProgram runs the model in a real program that has no terminal, as the update loop that calls
 // to the tools reach, and stops it when the test ends. The program starts the model's boards
-// itself, so a test waits for what it needs to have loaded instead of settling commands.
-func runProgram(t *testing.T, model tea.Model) {
+// itself, so a test waits for what it needs to have loaded instead of settling commands. The
+// returned program takes messages with Send.
+func RunProgram(t *testing.T, model tea.Model) *tea.Program {
 	t.Helper()
 	program := tea.NewProgram(model, tea.WithInput(nil), tea.WithOutput(io.Discard), tea.WithoutRenderer(), tea.WithoutSignalHandler())
 	finished := make(chan struct{})
@@ -37,6 +38,7 @@ func runProgram(t *testing.T, model tea.Model) {
 		program.Quit()
 		<-finished
 	})
+	return program
 }
 
 // ToolClient calls a model's tools through its MCP server.
@@ -52,7 +54,14 @@ func ServeTools(t *testing.T, url string, model interface {
 }) *ToolClient {
 	t.Helper()
 	t.Cleanup(model.ServeTools())
-	runProgram(t, model)
+	RunProgram(t, model)
+	return ConnectTools(t, url)
+}
+
+// ConnectTools connects a client to the tool server at the URL the host reports, for a test that
+// runs the program and serves the tools itself.
+func ConnectTools(t *testing.T, url string) *ToolClient {
+	t.Helper()
 	client := mcp.NewClient(&mcp.Implementation{Name: "test"}, nil)
 	session, err := client.Connect(context.Background(), &mcp.StreamableClientTransport{Endpoint: url}, nil)
 	if err != nil {

@@ -81,10 +81,15 @@ func workingDirectory() (string, error) {
 // because the lists that --tools and --allowed-tools take would swallow a prompt given as an
 // argument, and those flags use the = form for the same reason. Only project settings are read,
 // which with the directory above leaves out the person's hooks and plugins, and the prs server
-// comes from --mcp-config. The reply tool is denied because it is how a session answers the
+// comes from --mcp-config. The instructions are asked for on every turn, because the person may
+// have edited the file they come from. The reply tool is denied because it is how a session answers the
 // watcher, and a reply from the watcher itself would wake it again.
 func (provider *provider) run(prompt, sessionFlag string) (string, error) {
 	directory, err := workingDirectory()
+	if err != nil {
+		return "", err
+	}
+	instructions, err := provider.settings.Instructions()
 	if err != nil {
 		return "", err
 	}
@@ -94,10 +99,14 @@ func (provider *provider) run(prompt, sessionFlag string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	output, err := shell.RunInWithInput(directory, prompt,
-		"claude", "-p", sessionFlag, provider.sessionID, "--model", provider.settings.Model,
+	arguments := []string{"claude", "-p", sessionFlag, provider.sessionID, "--model", provider.settings.Model}
+	if provider.settings.Effort != "" {
+		arguments = append(arguments, "--effort", provider.settings.Effort)
+	}
+	arguments = append(arguments,
 		"--setting-sources=project", "--strict-mcp-config", "--mcp-config="+string(servers), "--allowed-tools=mcp__prs", "--disallowed-tools=mcp__prs__reply", "--tools=",
-		"--output-format", "json", "--append-system-prompt", provider.settings.Instructions, "--name", "prs-watcher")
+		"--output-format", "json", "--append-system-prompt", instructions, "--name", "prs-watcher")
+	output, err := shell.RunInWithInput(directory, prompt, arguments...)
 	if err != nil {
 		return "", err
 	}

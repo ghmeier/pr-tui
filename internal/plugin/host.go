@@ -55,6 +55,9 @@ type Host struct {
 	actions     []pendingAction
 	events      *eventHub
 	tools       []pendingTool
+	// model is the model most recently built from the host, which is the one that holds the
+	// loaded rows.
+	model *Model
 }
 
 // NewHost sets up the plugins that the configuration file enables, in the order it lists them.
@@ -219,6 +222,23 @@ func (host *Host) Enabled(pluginName string) bool {
 }
 
 func (host *Host) Editor() config.Editor { return host.file.Editor }
+
+// ConfigDirectory is the directory of the configuration file.
+func (host *Host) ConfigDirectory() string { return host.file.Directory }
+
+// Row is the loaded row of the board with the key, and false when the board has no such row or
+// the model has not been built. The rows are the update loop's, so call it only there, such as
+// from a subscriber.
+func (host *Host) Row(boardName, key string) (Row, bool) {
+	if host.model == nil {
+		return nil, false
+	}
+	index, found := host.model.boardIndexOf(boardName)
+	if !found {
+		return nil, false
+	}
+	return host.model.boards[index].rowWithKey(key)
+}
 
 // AddBoard registers a board, shown as a tab after the boards registered before it, or as a
 // pane of the tab named by the board's Tab.
