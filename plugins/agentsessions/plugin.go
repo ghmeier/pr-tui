@@ -39,6 +39,7 @@ func (*agentSessionsPlugin) Setup(host *plugin.Host) error {
 		host.AddTool(tool)
 	}
 	if host.Enabled(pullrequests.BoardName) {
+		host.AddTool(newSessionStarter(provider, settings.windowCommand).tool())
 		host.AddColumn(pullrequests.BoardName, pullRequestColumn(provider))
 		host.AddAction(pullrequests.BoardName, pullRequestMessageAction(provider))
 		host.AddAction(pullrequests.BoardName, commentAction(provider))

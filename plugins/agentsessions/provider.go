@@ -8,6 +8,9 @@ type Provider interface {
 	Sessions() ([]Session, error)
 	// Send delivers the message to the session, and fails when it cannot say it was delivered.
 	Send(session Session, message string) error
+	// StartCommand is the command line that starts an interactive session with the name and the
+	// first prompt, to run in a new terminal window.
+	StartCommand(name, prompt string) []string
 }
 
 // ProviderSettings are the plugin settings that a provider needs.

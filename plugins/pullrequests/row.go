@@ -11,6 +11,10 @@ type Row struct {
 	// TeamMembers are the review team's members in the organization that owns the repository,
 	// sorted. They are empty when no team is configured or the members could not be listed.
 	TeamMembers []string
+	// Checkout is the absolute path of the local clone, at <clone_root>/<repository name>.
+	Checkout string
+	// AgentsMayChange is whether [pull_requests] agent_tiers includes the pull request.
+	AgentsMayChange bool
 }
 
 // Key is the pull request's URL, which stays the same across refreshes.

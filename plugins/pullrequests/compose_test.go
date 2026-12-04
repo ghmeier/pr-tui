@@ -2,6 +2,7 @@ package pullrequests
 
 import (
 	"flag"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -18,6 +19,8 @@ type ticketPlugin struct {
 	ticketsByURL map[string]string
 	// linked is the pull requests that the action was run on.
 	linked []PullRequest
+	// rowSeenOnAction is the row the action was run on.
+	rowSeenOnAction Row
 	// seenOnAction is what the action read from the Ticket column of its selection.
 	seenOnAction any
 }
@@ -60,6 +63,7 @@ func (tickets *ticketPlugin) Setup(host *plugin.Host) error {
 		},
 	})
 	host.AddAction(BoardName, plugin.Action{Key: "i", Label: "link ticket", Run: func(selection plugin.Selection) plugin.Effect {
+		tickets.rowSeenOnAction = selection.Row.(Row)
 		tickets.linked = append(tickets.linked, selection.Row.(Row).PullRequest)
 		tickets.seenOnAction = selection.Data(ticketColumnHeader)
 		return plugin.Effect{}
@@ -117,6 +121,22 @@ func TestAnotherPluginsColumnShowsItsPlaceholderForAPullRequestItsFetchDidNotCov
 
 	if line := lineWith(t, model, provider.pullRequest(3).Title); !strings.Contains(line, "no ticket") {
 		t.Fatalf("line = %q", line)
+	}
+}
+
+func TestRowsCarryTheCheckoutAndWhetherAgentsMayChangeThePullRequest(t *testing.T) {
+	provider := newFakeProvider()
+	tickets := ticketsFor(provider)
+	model := newSetup(provider).withAgentTiers("others").alongside(tickets).started(t)
+
+	press(t, model, "down", "i")
+
+	pr := provider.pullRequest(3)
+	if expected := filepath.Join(testCloneRoot, pr.Repository.Name); tickets.rowSeenOnAction.Checkout != expected {
+		t.Fatalf("checkout = %q, expected %q", tickets.rowSeenOnAction.Checkout, expected)
+	}
+	if !tickets.rowSeenOnAction.AgentsMayChange {
+		t.Fatalf("the row = %+v", tickets.rowSeenOnAction)
 	}
 }
 

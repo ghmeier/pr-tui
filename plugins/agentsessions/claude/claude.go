@@ -120,6 +120,12 @@ func repositoryName(directory string) string {
 	return filepath.Base(filepath.Dir(strings.TrimSpace(string(output))))
 }
 
+// StartCommand starts an interactive session, which shows in the list of sessions once it is
+// running.
+func (provider) StartCommand(name, prompt string) []string {
+	return []string{"claude", "--name", name, prompt}
+}
+
 // relayInstructions replace Claude Code's own system prompt, so a send costs few tokens.
 const relayInstructions = "You relay one message. Call SendMessage once, with to set to the Recipient and message set to " +
 	"everything after Message:, unchanged. Then reply with only the word sent, or the error SendMessage returned."

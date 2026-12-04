@@ -45,6 +45,10 @@ func (provider *fakeProvider) Send(session Session, message string) error {
 	return provider.sendErr
 }
 
+func (provider *fakeProvider) StartCommand(name, prompt string) []string {
+	return []string{"fake-agent", "--name", name, prompt}
+}
+
 // registerTestProvider makes a provider selectable under the name for the length of the test.
 func registerTestProvider(t *testing.T, name string, factory ProviderFactory) {
 	t.Helper()
@@ -67,6 +71,10 @@ type boardFixture struct {
 	// toolAddress is the [mcp] address, or empty to leave it out of the configuration.
 	toolAddress string
 	source      pullrequests.Repository
+	// cloneRoot is [pull_requests] clone_root, or empty to leave it out.
+	cloneRoot string
+	// windowCommand is [agent_sessions] window_command, or empty to leave it out.
+	windowCommand []string
 	// signIn is on the branch feature/sign-in.
 	signIn pullrequests.PullRequest
 	// tidy is on a branch that no session is on.
@@ -136,6 +144,16 @@ func (fixture boardFixture) host(t *testing.T, provider *fakeProvider, others ..
 	}
 	text := fmt.Sprintf("plugins = [%s]\n[pull_requests]\nprovider = %q\n[agent_sessions]\nprovider = \"fake\"\n",
 		strings.Join(enabled, ", "), pullrequeststest.Register(t, pullRequestProvider))
+	if fixture.cloneRoot != "" {
+		text = strings.Replace(text, "[agent_sessions]", fmt.Sprintf("clone_root = %q\n[agent_sessions]", fixture.cloneRoot), 1)
+	}
+	if len(fixture.windowCommand) > 0 {
+		quoted := make([]string, len(fixture.windowCommand))
+		for index, argument := range fixture.windowCommand {
+			quoted[index] = fmt.Sprintf("%q", argument)
+		}
+		text = strings.Replace(text, "provider = \"fake\"\n", "provider = \"fake\"\nwindow_command = ["+strings.Join(quoted, ", ")+"]\n", 1)
+	}
 	if fixture.toolAddress != "" {
 		text += fmt.Sprintf("[mcp]\naddress = %q\n", fixture.toolAddress)
 	}
