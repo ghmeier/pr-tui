@@ -1,32 +1,55 @@
 package registry
 
-import (
-	"strings"
-	"testing"
-)
+import "testing"
 
-func TestRegistryRegistersLooksUpAndRejectsDuplicatesAndUnknownNames(t *testing.T) {
+func newThings() *Registry[func() string] {
 	registry := New[func() string]("things", "thing provider")
 	registry.Register("second", func() string { return "two" })
 	registry.Register("first", func() string { return "one" })
+	return registry
+}
 
-	factory, lookupError := registry.Lookup("first")
-	_, unknownError := registry.Lookup("third")
-	duplicate := recovered(func() { registry.Register("first", func() string { return "again" }) })
+func TestLookupReturnsTheFactoryRegisteredUnderTheName(t *testing.T) {
+	registry := newThings()
+
+	factory, err := registry.Lookup("first")
+
+	if err != nil || factory() != "one" {
+		t.Fatalf("error = %v, factory built %q, expected %q", err, factory(), "one")
+	}
+}
+
+func TestLookupOfAnUnknownNameNamesTheTableAndListsTheRegisteredNamesSorted(t *testing.T) {
+	registry := newThings()
+
+	_, err := registry.Lookup("third")
+
+	expected := `[things] provider "third" is not supported; supported providers: first, second`
+	if err == nil || err.Error() != expected {
+		t.Fatalf("error = %v, expected %q", err, expected)
+	}
+}
+
+func TestRegisteringANameTwicePanicsNamingTheKindAndTheName(t *testing.T) {
+	registry := newThings()
+
+	message := recovered(func() { registry.Register("first", func() string { return "again" }) })
+
+	expected := `thing provider "first" is registered twice`
+	if message != expected {
+		t.Fatalf("panic = %q, expected %q", message, expected)
+	}
+}
+
+func TestUnregisterFreesTheNameForAnotherFactory(t *testing.T) {
+	registry := newThings()
+
 	registry.Unregister("first")
-	_, afterUnregister := registry.Lookup("first")
+	registry.Register("first", func() string { return "again" })
 
-	if lookupError != nil || factory() != "one" {
-		t.Errorf("lookup error = %v", lookupError)
-	}
-	if expected := `[things] provider "third" is not supported; supported providers: first, second`; unknownError == nil || unknownError.Error() != expected {
-		t.Errorf("unknown error = %v, expected %q", unknownError, expected)
-	}
-	if expected := `thing provider "first" is registered twice`; duplicate != expected {
-		t.Errorf("duplicate panic = %q, expected %q", duplicate, expected)
-	}
-	if afterUnregister == nil || !strings.Contains(afterUnregister.Error(), "supported providers: second") {
-		t.Errorf("error after unregister = %v", afterUnregister)
+	factory, err := registry.Lookup("first")
+	if err != nil || factory() != "again" {
+		t.Fatalf("error = %v, factory built %q, expected %q", err, factory(), "again")
 	}
 }
 
