@@ -51,6 +51,7 @@ func (*watcherPlugin) Setup(host *plugin.Host) error {
 	host.AddBoard((&watcherBoard{loop: loop, suggestions: suggestions, readOnly: host.ToolIsReadOnly}).spec())
 	if host.Enabled(pullrequests.BoardName) {
 		host.AddColumn(pullrequests.BoardName, suggestionColumn(suggestions))
+		host.AddAction(pullrequests.BoardName, suggestionAction(suggestions))
 	}
 	host.Subscribe(func(events []plugin.Event) tea.Cmd {
 		loop.receive(events)

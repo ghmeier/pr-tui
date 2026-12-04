@@ -15,10 +15,18 @@ type detail struct {
 	body   string
 }
 
-func suggestionDetail(advice suggestion) detail {
+// suggestionDetail describes the suggestions for one pull request, newest first: a section for
+// each, then the pull request's address once.
+func suggestionDetail(suggestions []suggestion) detail {
+	headlines := make([]string, len(suggestions))
+	var body strings.Builder
+	for index, advice := range suggestions {
+		headlines[index] = advice.headline()
+		body.WriteString("## " + advice.headline() + "\n\n" + advice.reason + "\n\nMade at " + advice.madeAt.Format("15:04:05") + "\n\n")
+	}
 	return detail{
-		header: advice.label + " · " + advice.headline(),
-		body:   "## Reason\n\n" + advice.reason + "\n\n" + advice.url + "\n",
+		header: suggestions[0].label + " · " + strings.Join(headlines, " · "),
+		body:   body.String() + suggestions[0].url + "\n",
 	}
 }
 

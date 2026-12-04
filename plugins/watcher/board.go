@@ -116,7 +116,7 @@ func timeOf(row plugin.Row) time.Time {
 func (board *watcherBoard) view(selection plugin.Selection) plugin.Effect {
 	switch row := selection.Row.(type) {
 	case suggestionRow:
-		return plugin.Effect{Screen: newDetailScreen(selection, suggestionDetail(row.suggestion))}
+		return plugin.Effect{Screen: newDetailScreen(selection, suggestionDetail([]suggestion{row.suggestion}))}
 	}
 	return plugin.Effect{}
 }
