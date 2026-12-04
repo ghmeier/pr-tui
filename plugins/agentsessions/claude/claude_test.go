@@ -97,6 +97,41 @@ func TestSessionsCollectPullRequestsAndDocumentsNewestFirstWithoutDuplicates(t *
 	}
 }
 
+func TestSessionsCountOnlyWhatTheConversationSaysAsMentions(t *testing.T) {
+	fake := installFakeClaude(t)
+	fake.agents = []map[string]any{listed("id-1", "storefront-1", "/launch", "idle")}
+	toolResult := conversationFields("user", map[string]any{"type": "tool_result", "content": "https://github.com/acme/listed/pull/1 in .apl/plan/listed.md"})
+	toolUse := conversationFields("assistant", map[string]any{"type": "tool_use", "input": map[string]any{"url": "https://github.com/acme/fetched/pull/2"}})
+	said := conversationFields("user", map[string]any{"type": "text", "text": "please look at https://github.com/acme/storefront/pull/3"})
+	fake.writeTranscript(t, "id-1",
+		rawEntry("/launch", "main", startedAt, toolResult),
+		rawEntry("/launch", "main", startedAt, toolUse),
+		rawEntry("/launch", "main", startedAt, said),
+	)
+
+	sessions := sessionsOf(t)
+
+	expected := []agentsessions.PullRequestReference{{Repository: "acme/storefront", Number: 3}}
+	if !slices.Equal(sessions[0].PullRequests, expected) || len(sessions[0].Documents) != 0 {
+		t.Fatalf("pull requests = %v, documents = %v, expected only %v", sessions[0].PullRequests, sessions[0].Documents, expected)
+	}
+}
+
+func TestSessionsCountAPullRequestLinkEntryAsAMention(t *testing.T) {
+	fake := installFakeClaude(t)
+	fake.agents = []map[string]any{listed("id-1", "storefront-1", "/launch", "idle")}
+	fake.writeTranscript(t, "id-1", rawEntry("/launch", "main", startedAt, map[string]any{
+		"type": "pr-link", "prNumber": 21, "prUrl": "https://github.com/acme/storefront/pull/21", "prRepository": "acme/storefront",
+	}))
+
+	sessions := sessionsOf(t)
+
+	expected := []agentsessions.PullRequestReference{{Repository: "acme/storefront", Number: 21}}
+	if !slices.Equal(sessions[0].PullRequests, expected) {
+		t.Fatalf("pull requests = %v, expected %v", sessions[0].PullRequests, expected)
+	}
+}
+
 func TestSessionsIgnoreABarePullRequestNumber(t *testing.T) {
 	fake := installFakeClaude(t)
 	fake.agents = []map[string]any{listed("id-1", "storefront-1", "/launch", "idle")}
@@ -159,7 +194,7 @@ func TestSendRunsTheRelayWithTheExactArgumentsAndPromptOnStandardInput(t *testin
 	err := provider{relayModel: "haiku"}.Send(recipient, "Please rename the helper.\nThanks.")
 
 	expectedArguments := []string{
-		"claude", "-p", "--safe-mode", "--model", "haiku", "--effort", "low", "--no-session-persistence", "--name", "prs",
+		"claude", "-p", "--safe-mode", "--model", "haiku", "--effort", "low", "--no-session-persistence", "--name", relayName,
 		"--strict-mcp-config", "--tools=SendMessage", "--allowed-tools=SendMessage", "--output-format", "json", "--system-prompt", relayInstructions,
 	}
 	if err != nil || len(fake.relayRuns) != 1 || strings.Join(fake.relayRuns[0], "\x00") != strings.Join(expectedArguments, "\x00") {

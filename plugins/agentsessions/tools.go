@@ -25,7 +25,9 @@ func (provider replyLineProvider) Send(session Session, message string) error {
 
 // answerLine tells a session how to answer prs.
 func answerLine(sessionName string) string {
-	return fmt.Sprintf("To answer, call the prs tool reply with session %q.", sessionName)
+	return fmt.Sprintf("To answer, call the prs tool reply with session %q. "+
+		"Do not answer with SendMessage: this message came through a relay that has already exited, and sessions with names like prs-… are unrelated. "+
+		"If you do not have the prs reply tool, tell the user your answer instead.", sessionName)
 }
 
 func tools(host *plugin.Host, provider Provider) []plugin.Tool {
