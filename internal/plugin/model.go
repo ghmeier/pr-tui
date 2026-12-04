@@ -128,11 +128,17 @@ type Model struct {
 	// textCommand is the command that writes text beside prs. Empty means RunEditor.
 	textCommand []string
 	events      *eventHub
+	tools       *toolHub
+	// serving is true once ServeTools has a server running, which is when calls can arrive.
+	serving bool
+	// toolNotice says why the tools are not served when they were meant to be, and stays on the
+	// status line because it is a mistake in the configuration or the machine.
+	toolNotice string
 }
 
 // Model builds the interactive program for the boards the plugins registered.
 func (host *Host) Model() *Model {
-	model := &Model{refreshInterval: host.file.RefreshInterval, now: time.Now, width: 120, height: 30, textCommand: host.file.Editor.TextCommand, events: host.events}
+	model := &Model{refreshInterval: host.file.RefreshInterval, now: time.Now, width: 120, height: 30, textCommand: host.file.Editor.TextCommand, events: host.events, tools: newToolHub(host)}
 	for index, spec := range host.boards {
 		next := &boardState{
 			spec:            spec,
@@ -213,10 +219,14 @@ func (m *Model) Init() tea.Cmd {
 	}
 	// Without subscribers nothing would handle what the listener returns, and a model that is driven
 	// only by its commands, as in a test, would wait on it forever.
-	if len(m.events.handlers) == 0 {
-		return m.RefreshAll()
+	commands := []tea.Cmd{m.RefreshAll()}
+	if len(m.events.handlers) > 0 {
+		commands = append(commands, m.listenForEvents())
 	}
-	return tea.Batch(m.RefreshAll(), m.listenForEvents())
+	if m.serving {
+		commands = append(commands, m.listenForToolCalls())
+	}
+	return tea.Batch(commands...)
 }
 
 // RefreshAll reloads every board.
@@ -461,6 +471,10 @@ func (m *Model) update(message tea.Msg) tea.Cmd {
 		return m.refreshDue(message)
 	case publishedMessage:
 		return m.deliverPublished(message)
+	case toolCallsMessage:
+		return m.runToolCalls(message)
+	case toolFinishedMessage:
+		return m.finishToolCall(message)
 	case refreshBoardMessage:
 		return m.load(message.board)
 	case tea.MouseMsg:

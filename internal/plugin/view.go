@@ -40,13 +40,17 @@ func (m *Model) statusLine(board *boardState) string {
 	if line, found := m.urgentStatus(board); found {
 		return line
 	}
-	if board.loadedAt.IsZero() {
-		return ui.DimStyle.Render("Loading…")
+	status := ui.DimStyle.Render("Loading…")
+	if !board.loadedAt.IsZero() {
+		status = ui.DimStyle.Render(fmt.Sprintf(
+			"%d of %d %s · updated %s · refreshes every %s",
+			len(board.visible), len(board.rows), board.spec.RowNoun, board.loadedAt.Format("15:04"), intervalText(m.delayOf(board)),
+		))
 	}
-	return ui.DimStyle.Render(fmt.Sprintf(
-		"%d of %d %s · updated %s · refreshes every %s",
-		len(board.visible), len(board.rows), board.spec.RowNoun, board.loadedAt.Format("15:04"), intervalText(m.delayOf(board)),
-	))
+	if m.toolNotice != "" {
+		return m.toolNotice + ui.DimStyle.Render(" · ") + status
+	}
+	return status
 }
 
 // intervalText says a refresh interval in whole minutes where it can, as in "3 minutes". A

@@ -411,6 +411,8 @@ type setup struct {
 	others        []plugin.Plugin
 	// order is the text of the order setting's list, or empty to leave the setting out.
 	order string
+	// toolAddress is where the tools are served, or empty to leave them unserved.
+	toolAddress string
 }
 
 func newSetup(provider *fakeProvider) setup {
@@ -454,6 +456,10 @@ func (s setup) configurationText() string {
 	if s.order != "" {
 		order = "order = [" + s.order + "]\n"
 	}
+	tools := ""
+	if s.toolAddress != "" {
+		tools = fmt.Sprintf("\n[mcp]\naddress = %q\n", s.toolAddress)
+	}
 	return fmt.Sprintf(`
 plugins = [%s]
 refresh_interval = "5m"
@@ -465,7 +471,7 @@ command = [%s]
 [pull_requests]
 provider = %q
 clone_root = %q
-%s`, strings.Join(enabled, ", "), testEditorName, strings.Join(command, ", "), s.providerName(), testCloneRoot, order)
+%s%s`, strings.Join(enabled, ", "), testEditorName, strings.Join(command, ", "), s.providerName(), testCloneRoot, order, tools)
 }
 
 // providerName is unique to the fake provider, so that one test can build two boards.

@@ -70,6 +70,9 @@ func (pullRequests *pullRequestsPlugin) Setup(host *plugin.Host) error {
 		diffs:      newDiffCache(),
 		reviews:    newPendingReviews(),
 	}
+	for _, tool := range board.tools() {
+		host.AddTool(tool)
+	}
 	host.AddBoard(plugin.Board{
 		Name:    BoardName,
 		Title:   "Pull requests",

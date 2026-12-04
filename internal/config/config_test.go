@@ -443,3 +443,31 @@ func TestExpandHomeLeavesAnotherUsersTildeAlone(t *testing.T) {
 		t.Fatalf("path = %q, err = %v", expanded, err)
 	}
 }
+
+func TestLoadReadsLoopbackAddressesForTheTools(t *testing.T) {
+	for _, address := range []string{"127.0.0.1:7341", "localhost:7341", "[::1]:7341"} {
+		file := mustLoadText(t, fmt.Sprintf("[mcp]\naddress = %q\n", address))
+
+		if file.MCP.Address != address {
+			t.Fatalf("address = %q, expected %q", file.MCP.Address, address)
+		}
+	}
+}
+
+func TestLoadServesNoToolsWhenThereIsNoMCPAddress(t *testing.T) {
+	file := mustLoadText(t, "")
+
+	if file.MCP.Address != "" {
+		t.Fatalf("address = %q, expected none", file.MCP.Address)
+	}
+}
+
+func TestLoadRejectsAnMCPAddressThatIsNotLoopbackOrHasNoPortAndNamesTheKey(t *testing.T) {
+	for _, address := range []string{"0.0.0.0:7341", "192.168.1.5:7341", "example.com:7341", "127.0.0.1", "127.0.0.1:", "127.0.0.1:http", "127.0.0.1:70000", ":7341"} {
+		assertRejected(t, fmt.Sprintf("[mcp]\naddress = %q\n", address), "[mcp] address")
+	}
+}
+
+func TestLoadRejectsAnUnknownKeyInTheMCPTableAndNamesIt(t *testing.T) {
+	assertRejected(t, "[mcp]\nport = 7341\n", "mcp.port")
+}

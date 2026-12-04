@@ -64,7 +64,9 @@ func registerFake(t *testing.T, provider *fakeProvider) {
 // boardFixture is a repository named storefront with two open pull requests, and the sessions
 // that tests say work on them.
 type boardFixture struct {
-	source pullrequests.Repository
+	// toolAddress is the [mcp] address, or empty to leave it out of the configuration.
+	toolAddress string
+	source      pullrequests.Repository
 	// signIn is on the branch feature/sign-in.
 	signIn pullrequests.PullRequest
 	// tidy is on a branch that no session is on.
@@ -108,6 +110,24 @@ func (fixture boardFixture) start(t *testing.T, provider *fakeProvider) *plugin.
 // startWith is start with more plugins enabled after the others.
 func (fixture boardFixture) startWith(t *testing.T, provider *fakeProvider, others ...plugin.Plugin) *plugin.Model {
 	t.Helper()
+	model := fixture.host(t, provider, others...).Model()
+	plugintest.Start(t, model)
+	plugintest.Resize(t, model, 200, 30)
+	return model
+}
+
+// serve runs the board with its tools served on a free address, and returns a client for them.
+// The board starts itself, so a test waits for what it needs to have loaded.
+func (fixture boardFixture) serve(t *testing.T, provider *fakeProvider, others ...plugin.Plugin) *plugintest.ToolClient {
+	t.Helper()
+	fixture.toolAddress = plugintest.FreeAddress(t)
+	host := fixture.host(t, provider, others...)
+	return plugintest.ServeTools(t, host.ToolServerURL(), host.Model())
+}
+
+// host sets up the plugins over the sessions, without starting the board.
+func (fixture boardFixture) host(t *testing.T, provider *fakeProvider, others ...plugin.Plugin) *plugin.Host {
+	t.Helper()
 	registerFake(t, provider)
 	pullRequestProvider := &pullrequeststest.Provider{Source: fixture.source, Open: []pullrequests.PullRequest{fixture.signIn, fixture.tidy}}
 	enabled := []string{fmt.Sprintf("%q", pullrequests.BoardName), fmt.Sprintf("%q", pluginName)}
@@ -116,14 +136,14 @@ func (fixture boardFixture) startWith(t *testing.T, provider *fakeProvider, othe
 	}
 	text := fmt.Sprintf("plugins = [%s]\n[pull_requests]\nprovider = %q\n[agent_sessions]\nprovider = \"fake\"\n",
 		strings.Join(enabled, ", "), pullrequeststest.Register(t, pullRequestProvider))
+	if fixture.toolAddress != "" {
+		text += fmt.Sprintf("[mcp]\naddress = %q\n", fixture.toolAddress)
+	}
 	host, err := plugin.NewHost("config.toml", configtest.Load(t, text), append(plugin.Registered(), others...))
 	if err != nil {
 		t.Fatal(err)
 	}
-	model := host.Model()
-	plugintest.Start(t, model)
-	plugintest.Resize(t, model, 200, 30)
-	return model
+	return host
 }
 
 func screenLines(model *plugin.Model) []string {

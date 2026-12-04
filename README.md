@@ -57,6 +57,9 @@ relay_model = "haiku"              # the model that relays a message to a sessio
 
 [workflows]                        # read only when "workflows" is in plugins
 repositories = ["acme/storefront", "acme/billing"]   # required; owner/name
+
+[mcp]                              # optional; see "Tools for agents"
+address = "127.0.0.1:7341"         # a loopback host and a port; default "", which serves nothing
 ```
 
 The repositories and the review team belong to the provider, so they live in the table named
@@ -321,6 +324,44 @@ only shows a notice.
 On the jobs screen, `j`/`k` or the arrow keys move between jobs and show the steps of the
 selected one, `o` opens the selected job in the browser, `r` reloads the jobs, and `esc` or
 `q` goes back.
+
+## Tools for agents
+
+`prs` can serve its data and actions to Claude Code, and to any other client of the Model Context
+Protocol, so that an agent reads the board as you see it and acts on it. It is off until
+`[mcp] address` is set. The address must be on this machine: `127.0.0.1`, `::1`, or `localhost`,
+with a port. The server runs while the board does, and `--once` never starts it. When the address is
+already in use, `prs` starts without the server and says so in the status line.
+
+```toml
+[mcp]
+address = "127.0.0.1:7341"
+```
+
+Add it to Claude Code with:
+
+```sh
+claude mcp add --transport http prs http://127.0.0.1:7341/mcp
+```
+
+Adding it with `--scope user` lets every session use the tools, and lets a session that `prs` sent a
+message to answer back. The server accepts only requests addressed to that host and port, and
+refuses a request from a web page on another site.
+
+The tools:
+
+| Tool | What it does |
+| --- | --- |
+| `list_pull_requests` | The open pull requests on the board: repository, number, title, address, author, draft, branches, review decision, conflict, auto-merge, requested reviewers, the tier the `order` setting places it in, and the text of every column's cell. |
+| `pull_request_conversation` | A pull request's description, its conversation, and its review comments. |
+| `enable_auto_merge` | Turns on auto-merge with a squash commit. It refuses a draft. |
+| `list_sessions` | The live agent sessions, with the pull requests each has mentioned. Needs `agent_sessions`. |
+| `message_session` | Sends a message to a session by its id. Needs `agent_sessions`. |
+| `reply` | A session's answer to a message from `prs`: it appears as a `session_reply` event. Needs `agent_sessions`. |
+
+There is no tool to mark a pull request ready or to merge it. Those stay keys on the board. When
+`[mcp] address` is set, every message that `prs` sends to a session ends with the line `To answer,
+call the prs tool reply with session "<name>".`, so a session that has the server added can answer.
 
 ## Events
 

@@ -1,0 +1,83 @@
+package plugintest
+
+import (
+	"context"
+	"io"
+	"net"
+	"testing"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+)
+
+// FreeAddress is a loopback address with a port that nothing listens on, for a test's [mcp]
+// address.
+func FreeAddress(t *testing.T) string {
+	t.Helper()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	return listener.Addr().String()
+}
+
+// runProgram runs the model in a real program that has no terminal, as the update loop that calls
+// to the tools reach, and stops it when the test ends. The program starts the model's boards
+// itself, so a test waits for what it needs to have loaded instead of settling commands.
+func runProgram(t *testing.T, model tea.Model) {
+	t.Helper()
+	program := tea.NewProgram(model, tea.WithInput(nil), tea.WithOutput(io.Discard), tea.WithoutRenderer(), tea.WithoutSignalHandler())
+	finished := make(chan struct{})
+	go func() {
+		defer close(finished)
+		program.Run()
+	}()
+	t.Cleanup(func() {
+		program.Quit()
+		<-finished
+	})
+}
+
+// ToolClient calls a model's tools through its MCP server.
+type ToolClient struct {
+	session *mcp.ClientSession
+}
+
+// ServeTools serves the model's tools, runs the model, and connects a client to the URL the host
+// reports. The host's configuration must set [mcp] address, such as to FreeAddress.
+func ServeTools(t *testing.T, url string, model interface {
+	tea.Model
+	ServeTools() func()
+}) *ToolClient {
+	t.Helper()
+	t.Cleanup(model.ServeTools())
+	runProgram(t, model)
+	client := mcp.NewClient(&mcp.Implementation{Name: "test"}, nil)
+	session, err := client.Connect(context.Background(), &mcp.StreamableClientTransport{Endpoint: url}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { session.Close() })
+	return &ToolClient{session: session}
+}
+
+// Tools lists the tools the server offers.
+func (client *ToolClient) Tools(t *testing.T) []*mcp.Tool {
+	t.Helper()
+	listed, err := client.session.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return listed.Tools
+}
+
+// Call calls the tool and returns the text it answered with, and whether the call failed.
+func (client *ToolClient) Call(t *testing.T, name string, arguments any) (text string, failed bool) {
+	t.Helper()
+	result, err := client.session.CallTool(context.Background(), &mcp.CallToolParams{Name: name, Arguments: arguments})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return result.Content[0].(*mcp.TextContent).Text, result.IsError
+}
