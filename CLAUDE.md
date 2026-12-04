@@ -38,6 +38,8 @@ plugins/pullrequests/pullrequeststest  a small fake provider for tests of plugin
 plugins/workflows              the workflow runs plugin: one board per configured section, its run screen, and the Provider interface
 plugins/workflows/github       the GitHub Actions provider; the only other package that runs gh
 plugins/events                 the events plugin: a board of the latest events that boards and plugins report
+plugins/watcher                the watcher plugin: wakes an agent on board events, its loop, and the Provider interface
+plugins/watcher/claude         the Claude provider; the only watcher package that runs claude
 plugins/tickets                the example plugin from the guide; ships disabled, built from main.go
 docs                           the guide to writing a plugin; its code blocks are plugins/tickets
 ```

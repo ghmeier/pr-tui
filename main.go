@@ -21,6 +21,8 @@ import (
 	_ "github.com/ghmeier/pr-tui/plugins/pullrequests"
 	_ "github.com/ghmeier/pr-tui/plugins/pullrequests/github"
 	_ "github.com/ghmeier/pr-tui/plugins/tickets"
+	_ "github.com/ghmeier/pr-tui/plugins/watcher"
+	_ "github.com/ghmeier/pr-tui/plugins/watcher/claude"
 	_ "github.com/ghmeier/pr-tui/plugins/workflows"
 	_ "github.com/ghmeier/pr-tui/plugins/workflows/github"
 )

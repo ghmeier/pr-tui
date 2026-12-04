@@ -1,0 +1,161 @@
+package watcher
+
+import (
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/ghmeier/pr-tui/internal/plugin"
+	"github.com/ghmeier/pr-tui/plugins/pullrequests"
+)
+
+func TestEventsOfInterestWakeOneTurnAfterSettlingWithTheWholeBatchInOnePrompt(t *testing.T) {
+	fixture := newHarness(t, 30)
+	failed := pullRequestEvent(pullrequests.EventCIFailed, "acme/storefront#1: CI failed")
+	failed.Detail = "first line of detail\nsecond line of detail"
+	conflict := pullRequestEvent(pullrequests.EventConflict, "acme/storefront#2: has merge conflicts")
+	reply := replyEvent("storefront-1: Fixed the test.")
+
+	fixture.loop.receive([]plugin.Event{failed, conflict})
+	fixture.loop.receive([]plugin.Event{reply})
+	select {
+	case prompt := <-fixture.provider.prompts:
+		t.Fatalf("a turn started before the settle time: %q", prompt)
+	default:
+	}
+	fixture.tick()
+	prompt := fixture.nextPrompt()
+	fixture.nextPublished()
+
+	timeOf := reportedAt.Local().Format("15:04:05")
+	for _, expected := range []string{
+		timeOf + " ci_failed acme/storefront#1: CI failed", "    first line of detail\n    second line of detail",
+		timeOf + " conflict acme/storefront#2: has merge conflicts", timeOf + " session_reply storefront-1: Fixed the test.",
+		"Use the prs tools to look closer before acting.",
+	} {
+		if !strings.Contains(prompt, expected) {
+			t.Fatalf("prompt lacks %q:\n%s", expected, prompt)
+		}
+	}
+	if waits := fixture.requestedWaits(); len(waits) != 1 || waits[0] != fixture.loop.settle {
+		t.Fatalf("waits = %v, settle = %v", waits, fixture.loop.settle)
+	}
+	select {
+	case second := <-fixture.provider.prompts:
+		t.Fatalf("a second turn started: %q", second)
+	default:
+	}
+}
+
+func TestEventsThatAreNotOfInterestNeverWakeTheWatcher(t *testing.T) {
+	fixture := newHarness(t, 30)
+
+	fixture.loop.receive([]plugin.Event{
+		pullRequestEvent(pullrequests.EventOpened, "acme/storefront#3: opened"),
+		{Board: pluginName, Kind: eventTurn, Summary: "Nothing to do"},
+		{Board: "workflows", Kind: "run_failed", Summary: "Deploy failed"},
+	})
+
+	if fixture.loop.hasQueued() || len(fixture.requestedWaits()) != 0 {
+		t.Fatalf("queued = %v, waits = %v", fixture.loop.queued, fixture.requestedWaits())
+	}
+}
+
+func TestEventsDuringATurnWaitForTheNextTurn(t *testing.T) {
+	fixture := newHarness(t, 30)
+	fixture.provider.release = make(chan struct{})
+	first := pullRequestEvent(pullrequests.EventCIFailed, "acme/storefront#1: CI failed")
+	second := pullRequestEvent(pullrequests.EventChangesRequested, "acme/storefront#2: changes requested")
+
+	fixture.loop.receive([]plugin.Event{first})
+	fixture.tick()
+	firstPrompt := fixture.nextPrompt()
+	fixture.loop.receive([]plugin.Event{second})
+	fixture.provider.release <- struct{}{}
+	fixture.nextPublished()
+	fixture.tick()
+	secondPrompt := fixture.nextPrompt()
+	fixture.provider.release <- struct{}{}
+
+	if !strings.Contains(firstPrompt, first.Summary) || strings.Contains(firstPrompt, second.Summary) {
+		t.Fatalf("first prompt = %q", firstPrompt)
+	}
+	if !strings.Contains(secondPrompt, second.Summary) || strings.Contains(secondPrompt, first.Summary) {
+		t.Fatalf("second prompt = %q", secondPrompt)
+	}
+}
+
+func TestHourlyCapPausesTurnsOnceAndTheyResumeWhenTheWindowAllows(t *testing.T) {
+	fixture := newHarness(t, 2)
+	for _, summary := range []string{"acme/storefront#1: CI failed", "acme/storefront#2: CI failed"} {
+		_, result := fixture.completeTurn(pullRequestEvent(pullrequests.EventCIFailed, summary))
+		if result.Kind != eventTurn {
+			t.Fatalf("result = %+v", result)
+		}
+	}
+	third := pullRequestEvent(pullrequests.EventCIFailed, "acme/storefront#3: CI failed")
+	fourth := pullRequestEvent(pullrequests.EventConflict, "acme/storefront#4: has merge conflicts")
+
+	fixture.loop.receive([]plugin.Event{third})
+	fixture.tick()
+	paused := fixture.nextPublished()
+	fixture.loop.receive([]plugin.Event{fourth})
+	select {
+	case prompt := <-fixture.provider.prompts:
+		t.Fatalf("a turn started over the cap: %q", prompt)
+	default:
+	}
+	fixture.tick()
+	prompt := fixture.nextPrompt()
+	fixture.nextPublished()
+
+	if paused.Kind != eventPaused || paused.Board != pluginName {
+		t.Fatalf("paused = %+v", paused)
+	}
+	expectedResume := fixture.start.Add(fixture.loop.settle + time.Hour).Local().Format("15:04:05")
+	if !strings.Contains(paused.Summary, expectedResume) {
+		t.Fatalf("summary %q does not say when turns resume (%s)", paused.Summary, expectedResume)
+	}
+	if !strings.Contains(prompt, third.Summary) || !strings.Contains(prompt, fourth.Summary) {
+		t.Fatalf("prompt after the pause = %q", prompt)
+	}
+	if pauses := strings.Count(strings.Join(fixture.events.kinds(), " "), eventPaused); pauses != 1 {
+		t.Fatalf("published kinds = %v", fixture.events.kinds())
+	}
+}
+
+func TestTurnsUnderTheCapPublishNoPause(t *testing.T) {
+	fixture := newHarness(t, 2)
+
+	fixture.completeTurn(pullRequestEvent(pullrequests.EventCIFailed, "acme/storefront#1: CI failed"))
+	fixture.completeTurn(pullRequestEvent(pullrequests.EventCIFailed, "acme/storefront#2: CI failed"))
+
+	if kinds := fixture.events.kinds(); len(kinds) != 2 || kinds[0] != eventTurn || kinds[1] != eventTurn {
+		t.Fatalf("published kinds = %v", kinds)
+	}
+}
+
+func TestSuccessfulTurnPublishesTheFirstLineOfTheReplyAndKeepsAllOfIt(t *testing.T) {
+	fixture := newHarness(t, 30)
+	fixture.provider.setOutcome("Messaged storefront-1 about the failure.\nIt should look at the sign-in test.\n", nil)
+
+	_, result := fixture.completeTurn(pullRequestEvent(pullrequests.EventCIFailed, "acme/storefront#1: CI failed"))
+
+	if result.Board != pluginName || result.Kind != eventTurn || result.Summary != "Messaged storefront-1 about the failure." ||
+		result.Detail != "Messaged storefront-1 about the failure.\nIt should look at the sign-in test." {
+		t.Fatalf("result = %+v", result)
+	}
+}
+
+func TestFailedTurnPublishesTheError(t *testing.T) {
+	fixture := newHarness(t, 30)
+	fixture.provider.setOutcome("", errors.New("claude is not logged in"))
+
+	_, result := fixture.completeTurn(pullRequestEvent(pullrequests.EventCIFailed, "acme/storefront#1: CI failed"))
+
+	if result.Board != pluginName || result.Kind != eventFailed || !strings.Contains(result.Summary, "claude is not logged in") ||
+		result.Detail != "claude is not logged in" {
+		t.Fatalf("result = %+v", result)
+	}
+}

@@ -55,6 +55,12 @@ repositories = ["~/git/storefront", "~/git/billing"]   # required; checkouts tha
 provider = "claude"                # only "claude" is supported; default "claude"
 relay_model = "haiku"              # the model that relays a message to a session; default "haiku"
 
+[watcher]                          # read only when "watcher" is in plugins; needs [mcp] address
+provider = "claude"                # only "claude" is supported; default "claude"
+model = "sonnet"                   # the model that runs each turn; default "sonnet"
+max_turns_per_hour = 30            # default 30, at least 1
+instructions = ""                  # added to the watcher's own instructions; default ""
+
 [workflows]                        # read only when "workflows" is in plugins
 repositories = ["acme/storefront", "acme/billing"]   # required; owner/name
 
@@ -352,7 +358,7 @@ The tools:
 
 | Tool | What it does |
 | --- | --- |
-| `list_pull_requests` | The open pull requests on the board: repository, number, title, address, author, draft, branches, review decision, conflict, auto-merge, requested reviewers, the tier the `order` setting places it in, and the text of every column's cell. |
+| `list_pull_requests` | The open pull requests on the board: repository, number, title, address, author, whether you are the author, draft, branches, review decision, conflict, auto-merge, requested reviewers, the tier the `order` setting places it in, and the text of every column's cell. |
 | `pull_request_conversation` | A pull request's description, its conversation, and its review comments. |
 | `enable_auto_merge` | Turns on auto-merge with a squash commit. It refuses a draft. |
 | `list_sessions` | The live agent sessions, with the pull requests each has mentioned. Needs `agent_sessions`. |
@@ -362,6 +368,39 @@ The tools:
 There is no tool to mark a pull request ready or to merge it. Those stay keys on the board. When
 `[mcp] address` is set, every message that `prs` sends to a session ends with the line `To answer,
 call the prs tool reply with session "<name>".`, so a session that has the server added can answer.
+
+## Watcher
+
+The `watcher` plugin runs an agent that wakes when boards report events and moves your pull requests
+toward merging. It is off until you add `"watcher"` to `plugins`, and it needs `[mcp] address`, because
+the agent reads and acts only through the tools that `prs` serves (see "Tools for agents"). It runs
+`claude -p` with your `claude` login, on the model `model`, with those tools as the only ones it may
+use. The first turn of a run of `prs` starts a conversation and later turns continue it, so the agent
+remembers what it already told a session.
+
+What it does on its own:
+
+- When CI fails, a merge conflict appears, or changes are requested on a pull request, it messages the
+  live session working on it, with what happened and what to look at, and asks it to answer with the
+  `reply` tool.
+- When a pull request of yours is not a draft, is approved, has CI passing and no conflict, and every
+  review comment has been answered, it turns on auto-merge. When a reviewer approved but left comments, it
+  messages the session to address them first.
+- When a session answers with `reply`, it reads the answer and decides whether anything else needs doing.
+- It only acts on pull requests you authored. On others it only reads.
+
+What it never does: mark a pull request ready for review, or merge one. `prs` has no tool for either, and
+the agent is told to leave them to you and to say when a pull request looks ready for one.
+
+The events it reacts to are every pull request event except one opening, and a session's reply. It
+collects what arrives over 15 seconds into one turn, runs one turn at a time, and holds events that
+arrive during a turn for the next. `max_turns_per_hour` limits how many turns start in an hour; at the
+limit it says on the Events board when the next turn may run. Each turn's result appears there too, as a
+`watcher_turn` event with the agent's summary, or a `watcher_failed` event with the error. Add the
+`events` plugin to see them.
+
+A session can only answer when the `prs` server is added to it, as described in "Tools for agents".
+Without it the agent still messages the session, but the session cannot reply.
 
 ## Events
 

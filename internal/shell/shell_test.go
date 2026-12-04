@@ -59,6 +59,19 @@ func TestRunWithInputWritesTheTextToStandardInput(t *testing.T) {
 	}
 }
 
+func TestRunInWithInputStartsTheCommandInTheDirectoryAndWritesTheTextToStandardInput(t *testing.T) {
+	directory := t.TempDir()
+
+	output, err := RunInWithInput(directory, "typed text", "sh", "-c", "pwd; cat")
+
+	printed, typed, _ := strings.Cut(string(output), "\n")
+	resolved, resolveErr := filepath.EvalSymlinks(printed)
+	expected, _ := filepath.EvalSymlinks(directory)
+	if err != nil || resolveErr != nil || resolved != expected || typed != "typed text" {
+		t.Fatalf("output = %q, expected %q then the text, error = %v", output, expected, err)
+	}
+}
+
 func TestRunWithInputReportsFailuresLikeRun(t *testing.T) {
 	_, notInstalled := RunWithInput("text", "prs-test-program-that-does-not-exist")
 	_, failing := RunWithInput("text", "sh", "-c", "echo went wrong >&2; exit 1")
