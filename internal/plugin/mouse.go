@@ -74,12 +74,14 @@ func (m *Model) handleClick(x, y int) tea.Cmd {
 	if rowOnScreen < 0 || rowOnScreen >= clicked.tableRows() {
 		return nil
 	}
-	rowIndex := board.offset + rowOnScreen
-	if rowIndex >= len(board.visible) {
+	columns := board.drawnColumns()
+	cells := board.cells()
+	widths := columnWidths(columns, cells, clicked.width)
+	rowIndex, found := rowAtLine(rowHeights(columns, cells, widths), board.offset, rowOnScreen)
+	if !found {
 		return nil
 	}
-	cells := board.cells()
-	column, found := columnAt(columnWidths(board.drawnColumns(), cells, clicked.width), x-clicked.x)
+	column, found := columnAt(widths, x-clicked.x)
 	if !found {
 		return nil
 	}

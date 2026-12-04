@@ -303,6 +303,15 @@ func TestWatcherTabShowsTheChatInputBesideTheSuggestions(t *testing.T) {
 	}
 }
 
+func TestSuggestionLongerThanThePaneWrapsInsteadOfBeingCut(t *testing.T) {
+	live := startWatcher(t, "")
+	live.suggest("merge", strings.Repeat("The checks passed and the reviewers approved. ", 8)+"Ship it now.")
+
+	live.showWatcher()
+
+	live.waitFor("now.")
+}
+
 // lineContaining is the first line of the screen with the text.
 func lineContaining(t *testing.T, screen, text string) string {
 	t.Helper()
