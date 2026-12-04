@@ -77,16 +77,21 @@ func (field *formField) value() string {
 
 // validate sets the problem of a field that cannot be submitted as it is.
 func (field *formField) validate() {
-	field.problem = ""
-	value := field.value()
+	field.problem = inputProblem(field.kind, field.required, field.value())
+}
+
+// inputProblem says why a value cannot be submitted for an input of the kind, or is empty when it
+// can.
+func inputProblem(kind InputKind, required bool, value string) string {
 	switch {
-	case value == "" && field.required:
-		field.problem = "required"
-	case value != "" && field.kind == InputKindNumber:
+	case value == "" && required:
+		return "required"
+	case value != "" && kind == InputKindNumber:
 		if _, err := strconv.ParseFloat(value, 64); err != nil {
-			field.problem = "must be a number"
+			return "must be a number"
 		}
 	}
+	return ""
 }
 
 func newTextField(label string, value string) formField {

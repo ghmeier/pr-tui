@@ -34,6 +34,8 @@ func (*workflowsPlugin) Setup(host *plugin.Host) error {
 	if err != nil {
 		return err
 	}
+	host.AddTool(listWorkflowsTool(provider, settings))
+	host.AddTool(startWorkflowTool(provider, settings))
 	for _, configured := range settings.sections {
 		var board plugin.Board
 		switch configured.kind {

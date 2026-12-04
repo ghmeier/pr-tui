@@ -43,6 +43,11 @@ type boardSettings struct {
 	// in progress, or zero for the configured refresh_interval of the whole program.
 	refreshInterval time.Duration
 	sections        []section
+	// repositories are the plugin-level repositories, which the agent tools work in.
+	repositories []Repository
+	// agentWorkflows are the names or file base names of the workflows an agent may start; empty
+	// allows none.
+	agentWorkflows []string
 }
 
 // sectionKinds are the values of the kind key, in the order error messages list them. A kind that
@@ -116,6 +121,7 @@ func loadSettings(decodeSection func(name string, target any) error) (boardSetti
 		Provider        string       `toml:"provider"`
 		Repositories    []string     `toml:"repositories"`
 		RefreshInterval string       `toml:"refresh_interval"`
+		AgentWorkflows  []string     `toml:"agent_workflows"`
 		Sections        []rawSection `toml:"sections"`
 	}
 	if err := decodeSection(pluginName, &raw); err != nil {
@@ -132,7 +138,13 @@ func loadSettings(decodeSection func(name string, target any) error) (boardSetti
 	if err != nil {
 		return boardSettings{}, err
 	}
-	loaded := boardSettings{providerName: cmp.Or(raw.Provider, defaultProviderName), refreshInterval: refreshInterval}
+	if err := checkAgentWorkflows(raw.AgentWorkflows); err != nil {
+		return boardSettings{}, err
+	}
+	loaded := boardSettings{
+		providerName: cmp.Or(raw.Provider, defaultProviderName), refreshInterval: refreshInterval,
+		repositories: pluginRepositories, agentWorkflows: raw.AgentWorkflows,
+	}
 	if len(raw.Sections) == 0 {
 		loaded.sections = []section{{title: defaultSectionTitle, repositories: pluginRepositories, limit: defaultLimit}}
 		return loaded, nil
@@ -150,6 +162,19 @@ func loadSettings(decodeSection func(name string, target any) error) (boardSetti
 		loaded.sections = append(loaded.sections, parsed)
 	}
 	return loaded, nil
+}
+
+// checkAgentWorkflows rejects an entry that is empty or listed twice.
+func checkAgentWorkflows(entries []string) error {
+	for index, entry := range entries {
+		switch {
+		case entry == "":
+			return fmt.Errorf("[%s] agent_workflows has an empty entry; write a workflow's name or its file name", pluginName)
+		case slices.Contains(entries[:index], entry):
+			return fmt.Errorf("[%s] agent_workflows lists %q more than once", pluginName, entry)
+		}
+	}
+	return nil
 }
 
 // parseRefreshInterval reads the interval at which the boards reload. Text that is left out

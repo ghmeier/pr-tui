@@ -47,6 +47,12 @@ func matchesWorkflow(wanted []string, name, file string) bool {
 	return len(wanted) == 0 || slices.Contains(wanted, name) || slices.Contains(wanted, file)
 }
 
+// agentsMayStart says whether [workflows] agent_workflows names the workflow. Unlike a section,
+// an empty list allows none.
+func (settings boardSettings) agentsMayStart(workflow Workflow) bool {
+	return len(settings.agentWorkflows) > 0 && matchesWorkflow(settings.agentWorkflows, workflow.Name, workflow.File)
+}
+
 func (configured section) matchesRun(run Run) bool {
 	return matchesWorkflow(configured.workflows, run.Workflow, run.WorkflowFile) &&
 		(len(configured.statuses) == 0 || slices.Contains(configured.statuses, run.Status)) &&
