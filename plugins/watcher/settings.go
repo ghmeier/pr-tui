@@ -77,7 +77,7 @@ func loadSettings(decodeSection func(name string, target any) error, configDirec
 	if section.Tiers != nil {
 		loaded.tiers = *section.Tiers
 	}
-	if err := checkTiers(loaded.tiers); err != nil {
+	if err := pullrequests.CheckTierNames(pluginName, "tiers", loaded.tiers); err != nil {
 		return settings{}, err
 	}
 	if section.InstructionsFile != "" {
@@ -88,20 +88,6 @@ func loadSettings(decodeSection func(name string, target any) error, configDirec
 		loaded.instructionsFile = path
 	}
 	return loaded, nil
-}
-
-// checkTiers refuses a name that is not a pull request tier, or one listed twice.
-func checkTiers(tiers []string) error {
-	valid := pullrequests.TierNames()
-	for position, name := range tiers {
-		if !slices.Contains(valid, name) {
-			return fmt.Errorf("[%s] tiers: %q is not a tier; the tiers are %s", pluginName, name, strings.Join(valid, ", "))
-		}
-		if slices.Contains(tiers[:position], name) {
-			return fmt.Errorf("[%s] tiers: %q is listed more than once; the tiers are %s", pluginName, name, strings.Join(valid, ", "))
-		}
-	}
-	return nil
 }
 
 // instructionsPath expands a leading ~, resolves a relative path against the directory of the

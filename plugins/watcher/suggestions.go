@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"sync/atomic"
+	"sync"
 	"time"
 
 	"github.com/ghmeier/pr-tui/internal/plugin"
@@ -34,8 +34,10 @@ type suggestion struct {
 
 // summary is the one line the board shows for the suggestion.
 func (advice suggestion) summary() string {
-	return fmt.Sprintf("Suggests: %s — %s", advice.actionText(), advice.reason)
+	return advice.headline() + " — " + advice.reason
 }
+
+func (advice suggestion) headline() string { return "Suggests: " + advice.actionText() }
 
 func (advice suggestion) actionText() string {
 	if advice.action == actionReady {
@@ -44,49 +46,54 @@ func (advice suggestion) actionText() string {
 	return "merge"
 }
 
-// suggestionBook holds the current suggestions, newest first. Only the update loop changes it,
-// so it needs no lock; the board's load runs on another goroutine and reads a snapshot, which is
-// never changed after it is stored.
+// suggestionBook holds the current suggestions, newest first. The board loads on a background
+// goroutine while the update loop changes the book, so every method takes the lock, and all hands
+// out a copy.
 type suggestionBook struct {
-	snapshot atomic.Pointer[[]suggestion]
+	mutex       sync.Mutex
+	suggestions []suggestion
 }
 
 func (book *suggestionBook) all() []suggestion {
-	if current := book.snapshot.Load(); current != nil {
-		return *current
-	}
-	return nil
-}
-
-func (book *suggestionBook) store(suggestions []suggestion) {
-	book.snapshot.Store(&suggestions)
+	book.mutex.Lock()
+	defer book.mutex.Unlock()
+	return slices.Clone(book.suggestions)
 }
 
 // has says whether there is a suggestion for the pull request.
 func (book *suggestionBook) has(url string) bool {
-	return slices.ContainsFunc(book.all(), func(advice suggestion) bool { return advice.url == url })
+	book.mutex.Lock()
+	defer book.mutex.Unlock()
+	return slices.ContainsFunc(book.suggestions, func(advice suggestion) bool { return advice.url == url })
 }
 
 // put records the suggestion, replacing the one for the same pull request and action.
 func (book *suggestionBook) put(advice suggestion) {
-	book.remove(advice.url, advice.action)
-	book.store(append([]suggestion{advice}, book.all()...))
+	book.mutex.Lock()
+	defer book.mutex.Unlock()
+	book.suggestions = append([]suggestion{advice}, slices.DeleteFunc(book.suggestions, func(earlier suggestion) bool {
+		return earlier.url == advice.url && earlier.action == advice.action
+	})...)
 }
 
 func (book *suggestionBook) remove(url, action string) {
-	book.store(slices.DeleteFunc(slices.Clone(book.all()), func(advice suggestion) bool {
+	book.mutex.Lock()
+	defer book.mutex.Unlock()
+	book.suggestions = slices.DeleteFunc(book.suggestions, func(advice suggestion) bool {
 		return advice.url == url && advice.action == action
-	}))
+	})
 }
 
 // clearMadeBefore drops the pull request's suggestions that were made before the time, because
 // something happened to the pull request since. It reports whether any was dropped.
 func (book *suggestionBook) clearMadeBefore(url string, changedAt time.Time) bool {
-	before := len(book.all())
-	book.store(slices.DeleteFunc(slices.Clone(book.all()), func(advice suggestion) bool {
+	book.mutex.Lock()
+	defer book.mutex.Unlock()
+	before := len(book.suggestions)
+	book.suggestions = slices.DeleteFunc(book.suggestions, func(advice suggestion) bool {
 		return advice.url == url && !advice.madeAt.After(changedAt)
-	}))
-	return len(book.all()) != before
+	})
+	return len(book.suggestions) != before
 }
 
 type suggestInput struct {

@@ -70,18 +70,28 @@ func loadSettings(decodeSection SectionDecoder) (boardSettings, error) {
 	return boardSettings{ProviderName: providerName, CloneRoot: cloneRoot, Order: order, AgentTiers: agentTiers}, nil
 }
 
-// parseTiers reads the list of tier names that the key holds, refusing an unknown or repeated one.
+// CheckTierNames refuses a name that is not a tier, or one listed twice, with an error that names
+// the key of the table that holds the list.
+func CheckTierNames(table, key string, names []string) error {
+	for position, name := range names {
+		if !slices.Contains(allTiers, tier(name)) {
+			return fmt.Errorf("[%s] %s: %q is not a tier; the tiers are %s", table, key, name, strings.Join(TierNames(), ", "))
+		}
+		if slices.Contains(names[:position], name) {
+			return fmt.Errorf("[%s] %s: %q is listed more than once; the tiers are %s", table, key, name, strings.Join(TierNames(), ", "))
+		}
+	}
+	return nil
+}
+
+// parseTiers reads the list of tier names that the key holds.
 func parseTiers(key string, names []string) ([]tier, error) {
+	if err := CheckTierNames(pluginName, key, names); err != nil {
+		return nil, err
+	}
 	var tiers []tier
 	for _, name := range names {
-		candidate := tier(name)
-		if !slices.Contains(allTiers, candidate) {
-			return nil, fmt.Errorf("[%s] %s: %q is not a tier; the tiers are %s", pluginName, key, name, strings.Join(TierNames(), ", "))
-		}
-		if slices.Contains(tiers, candidate) {
-			return nil, fmt.Errorf("[%s] %s: %q is listed more than once; the tiers are %s", pluginName, key, name, strings.Join(TierNames(), ", "))
-		}
-		tiers = append(tiers, candidate)
+		tiers = append(tiers, tier(name))
 	}
 	return tiers, nil
 }

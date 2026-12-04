@@ -42,8 +42,8 @@ type watcherBoard struct {
 	suggestions *suggestionBook
 }
 
-// load lists the rows. It runs on a background goroutine, which is why the loop's own history is
-// locked and the suggestions are read from a snapshot.
+// load lists the rows. It runs on a background goroutine, which is why the loop's history and the
+// suggestions are locked.
 func (board *watcherBoard) load() ([]plugin.Row, error) {
 	var rows []plugin.Row
 	if paused, since := board.loop.pauseState(); paused {
@@ -99,12 +99,8 @@ func (board *watcherBoard) spec() plugin.Board {
 			}},
 		},
 		Actions: []plugin.Action{
-			{Key: "enter", Label: "view", Run: func(selection plugin.Selection) plugin.Effect {
-				return board.view(selection)
-			}},
-			{Key: "c", WithoutRow: true, Label: "message watcher", Run: func(selection plugin.Selection) plugin.Effect {
-				return board.writeMessage(selection)
-			}},
+			{Key: "enter", Label: "view", Run: board.view},
+			{Key: "c", WithoutRow: true, Label: "message watcher", Run: board.writeMessage},
 			{Key: "p", WithoutRow: true, Label: "pause / resume", Run: func(plugin.Selection) plugin.Effect {
 				if board.loop.togglePause() {
 					return plugin.Effect{Notice: "Watcher paused", Refresh: true}

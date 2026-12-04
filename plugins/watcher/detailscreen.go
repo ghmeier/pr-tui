@@ -29,12 +29,10 @@ func turnDetail(finished turn) detail {
 
 func suggestionDetail(advice suggestion) detail {
 	return detail{
-		header: advice.label + " · " + advice.summaryHead(),
+		header: advice.label + " · " + advice.headline(),
 		body:   "## Reason\n\n" + advice.reason + "\n\n" + advice.url + "\n",
 	}
 }
-
-func (advice suggestion) summaryHead() string { return "Suggests: " + advice.actionText() }
 
 // fenced puts text in a code block that the text cannot end early, so the prompt keeps its lines.
 func fenced(text string) string {

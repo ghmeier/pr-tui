@@ -295,11 +295,7 @@ func (loop *turnLoop) runTurn(events []plugin.Event, messages []string) {
 	reply = strings.TrimSpace(reply)
 	finished.reply = reply
 	loop.record(finished)
-	summary := firstLine(reply)
-	if summary == "" {
-		summary = "no reply"
-	}
-	loop.publish(plugin.Event{Board: pluginName, Kind: eventTurn, Summary: summary, Detail: reply})
+	loop.publish(plugin.Event{Board: pluginName, Kind: eventTurn, Summary: finished.summary(), Detail: reply})
 }
 
 // record keeps a finished turn ahead of the earlier ones, dropping the oldest past keptTurns.
