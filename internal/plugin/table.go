@@ -60,13 +60,15 @@ func columnAt(widths []int, x int) (int, bool) {
 	return 0, false
 }
 
-// wrappedLines is the lines of a column's cell: the cell cut to the width on as many lines as it
-// needs when the column wraps, and the cell as one line when it does not.
-func wrappedLines(column Column, cell []ui.Segment, width int) [][]ui.Segment {
+// wrappedLines is the styled lines of a column's cell: the cell broken between words to the width
+// on as many lines as it needs when the column wraps, and the cell as one line when it does not.
+// A word wider than the column is broken inside the word.
+func wrappedLines(column Column, cell []ui.Segment, width int) []string {
+	styled := ui.StyledText(cell)
 	if !column.Wrap {
-		return [][]ui.Segment{cell}
+		return []string{styled}
 	}
-	return ui.WrapSegments(cell, width)
+	return strings.Split(ansi.Wrap(styled, width, ""), "\n")
 }
 
 // rowHeights is how many lines each row takes: as many as its tallest wrapped cell, or one when
@@ -141,7 +143,7 @@ func renderTable(columns []Column, rows [][][]ui.Segment, width, selected, offse
 
 // renderRow draws a row as height lines. The cells that do not wrap sit on the first line.
 func renderRow(columns []Column, row [][]ui.Segment, widths []int, height, width int, selected bool) []string {
-	wrapped := make([][][]ui.Segment, len(columns))
+	wrapped := make([][]string, len(columns))
 	for index, column := range columns {
 		wrapped[index] = wrappedLines(column, row[index], widths[index])
 	}
@@ -149,15 +151,14 @@ func renderRow(columns []Column, row [][]ui.Segment, widths []int, height, width
 	for lineIndex := range rowLines {
 		cells := make([]string, len(columns))
 		for index := range columns {
-			var cell []ui.Segment
+			var cell string
 			if lineIndex < len(wrapped[index]) {
 				cell = wrapped[index][lineIndex]
 			}
 			if selected {
-				cells[index] = ui.Fit(ui.PlainText(cell), widths[index])
-			} else {
-				cells[index] = ui.Fit(ui.StyledText(cell), widths[index])
+				cell = ansi.Strip(cell)
 			}
+			cells[index] = ui.Fit(cell, widths[index])
 		}
 		rowLines[lineIndex] = ansi.Truncate(strings.Join(cells, columnGap), width, "…")
 		if selected {

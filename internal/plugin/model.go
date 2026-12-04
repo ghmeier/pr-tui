@@ -420,13 +420,12 @@ func (m *Model) finishRowReload(message rowReloadedMessage) []tea.Cmd {
 func (m *Model) keepCursorVisible() {
 	for index, board := range m.boards {
 		board.cursor = max(0, min(board.cursor, len(board.visible)-1))
-		shown := m.paneOf(index)
-		if board.hasWrappingColumn() && len(board.visible) > 0 {
-			board.offset = offsetShowingRow(board.rowHeights(shown.width), board.cursor, board.offset, shown.tableRows())
+		if len(board.visible) == 0 {
+			board.offset = 0
 			continue
 		}
-		board.offset = min(board.offset, board.cursor)
-		board.offset = max(board.offset, board.cursor-shown.tableRows()+1)
+		shown := m.paneOf(index)
+		board.offset = offsetShowingRow(board.rowHeights(shown.width), board.cursor, board.offset, shown.tableRows())
 	}
 }
 

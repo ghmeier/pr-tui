@@ -2,6 +2,7 @@ package plugin
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -9,6 +10,7 @@ import (
 	"github.com/muesli/termenv"
 
 	"github.com/ghmeier/pr-tui/internal/plugin/plugintest"
+	"github.com/ghmeier/pr-tui/internal/ui"
 )
 
 // wrappedMarker is a letter that no header, hint, or ordinary row of these tests draws, so that
@@ -118,5 +120,33 @@ func TestClickOnASecondLineOfAWrappedRowSelectsThatRow(t *testing.T) {
 
 	if selectedName(t, model) != tall.name {
 		t.Fatalf("selected = %q, expected %q", selectedName(t, model), tall.name)
+	}
+}
+
+func TestWrappedCellBreaksBetweenWordsAndOnlyBreaksAWordWiderThanTheColumn(t *testing.T) {
+	words := []string{"alpha", "bravo", "charlie", "delta", "echo", "foxtrot"}
+	longWord := strings.Repeat("Q", minimumFlexibleWidth+5)
+	columns := []Column{{Header: "Summary", Wrap: true}}
+	rows := [][][]ui.Segment{
+		{ui.PlainSegments(strings.Join(words, " "))},
+		{ui.PlainSegments(longWord)},
+	}
+
+	drawn := renderTable(columns, rows, minimumFlexibleWidth, -1, 0, 10)
+
+	var wordsDrawn []string
+	var longWordLines []string
+	for _, line := range strings.Split(drawn, "\n")[1:] {
+		if strings.Contains(line, "Q") {
+			longWordLines = append(longWordLines, strings.TrimSpace(line))
+			continue
+		}
+		wordsDrawn = append(wordsDrawn, strings.Fields(line)...)
+	}
+	if !slices.Equal(wordsDrawn, words) {
+		t.Errorf("words drawn = %q, expected the whole words %q", wordsDrawn, words)
+	}
+	if strings.Join(longWordLines, "") != longWord || len(longWordLines) < 2 {
+		t.Errorf("a word wider than the column is drawn as %q, expected it broken over several lines", longWordLines)
 	}
 }

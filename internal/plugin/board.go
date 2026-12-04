@@ -225,10 +225,6 @@ func (board *boardState) cells() [][][]ui.Segment {
 	return cells
 }
 
-func (board *boardState) hasWrappingColumn() bool {
-	return slices.ContainsFunc(board.spec.Columns, func(column Column) bool { return column.Wrap })
-}
-
 // rowHeights is how many lines each visible row takes when the table is drawn width cells wide.
 func (board *boardState) rowHeights(width int) []int {
 	columns := board.drawnColumns()
