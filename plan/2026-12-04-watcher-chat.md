@@ -1,6 +1,7 @@
 ---
 title: Watcher chat, suggestion key, merge events, and workflow tools
-status: draft
+status: completed
+next_step: Done; see the handoff 2026-12-04-watcher-chat
 tags: [watcher, workflows, host]
 created: 2026-12-04
 updated: 2026-12-04
@@ -69,13 +70,30 @@ agent_workflows = ["migrate.yml"]
 - `start_workflow` with input `{repository, workflow, branch?, inputs?}`: finds the workflow, refuses one not in `agent_workflows`, one not startable by hand, a missing required input, an unknown input, or a choice outside its options, each with a plain error that says nothing was started. Branch defaults to the workflow's default branch. Calls `provider.StartWorkflow`.
 - The watcher's fixed instructions add: start a workflow only when the person's instructions or message say to, for example after a pull request merges.
 
+### Starting sessions (agent sessions plugin, added 2026-12-04)
+
+```toml
+[agent_sessions]
+# The command that opens a new terminal window or tab. prs adds the agent's command line at the
+# end and replaces {directory} with the pull request's checkout. Empty, the default, turns
+# start_session off.
+window_command = ["kitty", "@", "launch", "--type=tab", "--cwd={directory}"]
+```
+
+- `pullrequests.Row` gains `Checkout string` (`<clone_root>/<repository name>`, absolute) and `AgentsMayChange bool`, set when rows are built, so other plugins can use them; `list_pull_requests` reads `AgentsMayChange` from the row.
+- `agentsessions.Provider` gains `StartCommand(name, prompt string) []string`, the command line that starts an interactive session; the Claude provider returns `claude --name <name> <prompt>`.
+- Tool `start_session` `{pull_request, prompt}`: refuses when `window_command` is empty, the pull request is not on the board or not in `agent_tiers`, its Session cell already shows a live session, or prs started one for it under 10 minutes ago that has not appeared yet. Otherwise runs the window command with the provider's command line appended, in the background. The prompt it sends ends with the pull request URL and how to answer with the `reply` tool, so the session matches the pull request at once.
+- Watcher instruction: when a pull request in your tiers needs code work (CI failed, changes requested, a merge conflict, review comments to address) and no live session works on it, start one with start_session; once one exists, message it instead.
+
 ## Steps
 
-1. **watcher-tool-uses**: `Tool.ReadOnly`, the MCP annotation, `Host.ToolIsReadOnly`, `Reply`/`ToolUse`, the stream-json Claude provider, `turn` keeping messages and tool uses, the new summary instruction. Verify: tests; a live turn in tmux whose tool uses are right.
-2. **watcher-chat**: the chat screen, the board without turn rows or Woken by, `c` opens the chat. Verify: tests through the real host with a fake provider; looking at the screen in tmux.
-3. **watcher-suggestion-key**: `w` on the pull request board. Verify: plugin test.
-4. **pull-request-merged-events**: `Event.Row`, `Merged`, `merged`/`closed` events, the watcher's scope. Verify: host, plugin, and provider tests.
-5. **workflow-agent-tools**: `agent_workflows`, `list_workflows`, `start_workflow`, the instruction line, README and starter file. Verify: settings and tool tests; `--once`.
+1. ✅ [#35](https://github.com/ghmeier/pr-tui/pull/35) **watcher-tool-uses**: `Tool.ReadOnly`, the MCP annotation, `Host.ToolIsReadOnly`, `Reply`/`ToolUse`, the stream-json Claude provider, `turn` keeping messages and tool uses, the new summary instruction. Verify: tests; a live turn in tmux whose tool uses are right.
+2. ✅ [#36](https://github.com/ghmeier/pr-tui/pull/36) **watcher-chat**: the chat screen, the board without turn rows or Woken by, `c` opens the chat. Verify: tests through the real host with a fake provider; looking at the screen in tmux.
+3. ✅ [#38](https://github.com/ghmeier/pr-tui/pull/38) **watcher-suggestion-key**: `w` on the pull request board. Verify: plugin test.
+4. ✅ [#39](https://github.com/ghmeier/pr-tui/pull/39) **pull-request-merged-events**: `Event.Row`, `Merged`, `merged`/`closed` events, the watcher's scope. Verify: host, plugin, and provider tests.
+5. ✅ [#37](https://github.com/ghmeier/pr-tui/pull/37) **workflow-agent-tools**: `agent_workflows`, `list_workflows`, `start_workflow`, the instruction line, README and starter file. Verify: settings and tool tests; `--once`.
+
+6. ✅ [#40](https://github.com/ghmeier/pr-tui/pull/40) **start-agent-sessions**: the setting, `Row.Checkout` and `Row.AgentsMayChange`, `StartCommand`, `start_session`, the instruction line, README and starter file. Verify: tests with shell.Run replaced; one live start in a kitty tab on a pull request of the person's choosing.
 
 Steps run in this order; each touches the watcher package.
 
@@ -86,5 +104,15 @@ Steps run in this order; each touches the watcher package.
 - Starting workflows is a real action. Nothing is startable unless `agent_workflows` names it.
 
 ## Notes and decisions
+
+- 2026-12-04: All six steps landed (#35 to #40). start_session passes the prompt after `--`, because a prompt can start with a dash. A failed lookup after a pull request leaves publishes nothing, so a transient gh failure loses that merge for the watcher.
+
+- 2026-12-04: The person asked for the watcher to start sessions in new windows. They chose a kitty tab, any pull request that needs code work (no plan required), and no guard beyond an existing session; prs still refuses a second start while the first has not appeared, so one failure cannot open two tabs.
+
+- 2026-12-04: Step 2 also fixed a flaky hourly cap test that predates it: the message could reach the loop before the published event. The chat's tool lines are dim and indented under the reply.
+
+- 2026-12-04: Step 5 runs alongside step 2's review because it stays out of the watcher package; its watcher instruction line moves to step 3.
+
+- 2026-12-04: Plan approved as written.
 
 - 2026-12-04: The person chose a key over a section in the description screen, a chat screen over turning the tab into the chat, and workflows over arbitrary commands.
