@@ -2,6 +2,7 @@ package pullrequests
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/ghmeier/pr-tui/internal/plugin"
@@ -13,7 +14,7 @@ func (board *pullRequestBoard) tools() []plugin.Tool {
 	return []plugin.Tool{
 		{
 			Name:        "list_pull_requests",
-			Description: "Lists the open pull requests on the board as the person sees them: repository, number, title, URL, author, draft, branches, review decision, conflict, auto-merge, requested reviewers, the tier the board order places it in (empty when no order is set), and the text of every column's cell, such as CI and agent sessions.",
+			Description: "Lists the open pull requests on the board as the person sees them: repository, number, title, URL, author, whether the viewer is the author, draft, branches, review decision, conflict, auto-merge, requested reviewers, the tier the board order places it in (empty when no order is set), and the text of every column's cell, such as CI and agent sessions.",
 			Run:         board.listPullRequests,
 		},
 		{
@@ -42,6 +43,7 @@ type pullRequestSummary struct {
 	Title              string            `json:"title"`
 	URL                string            `json:"url"`
 	Author             string            `json:"author"`
+	ViewerIsAuthor     bool              `json:"viewer_is_author"`
 	Draft              bool              `json:"draft"`
 	HeadBranch         string            `json:"head_branch"`
 	BaseBranch         string            `json:"base_branch"`
@@ -72,7 +74,7 @@ func (board *pullRequestBoard) listPullRequests(call plugin.ToolCall) plugin.Too
 		row := toolRow.Row.(Row)
 		pullRequest := row.PullRequest
 		summaries[index] = pullRequestSummary{
-			Repository: pullRequest.Repository.FullName(), Number: pullRequest.Number, Title: pullRequest.Title, URL: pullRequest.URL, Author: pullRequest.Author,
+			Repository: pullRequest.Repository.FullName(), Number: pullRequest.Number, Title: pullRequest.Title, URL: pullRequest.URL, Author: pullRequest.Author, ViewerIsAuthor: strings.EqualFold(pullRequest.Author, row.Viewer),
 			Draft: pullRequest.IsDraft, HeadBranch: pullRequest.HeadBranch, BaseBranch: pullRequest.BaseBranch, ReviewDecision: pullRequest.ReviewDecision.String(),
 			Conflict: pullRequest.HasConflicts, AutoMerge: pullRequest.AutoMerge, InMergeQueue: pullRequest.InMergeQueue,
 			RequestedReviewers: nonNil(pullRequest.RequestedUsers), RequestedTeams: nonNil(pullRequest.RequestedTeams),

@@ -282,7 +282,7 @@ func validate(raw rawFile) (*File, error) {
 const starterConfiguration = `# Configuration for prs, a board of open pull requests.
 
 # Which parts of the board to show: "pull_requests", and optionally "agent_plans",
-# "agent_sessions", "workflows", and "events".
+# "agent_sessions", "workflows", "events", and "watcher".
 plugins = ["pull_requests"]
 # plugins = ["pull_requests", "agent_plans", "agent_sessions", "workflows", "events"]
 
@@ -345,6 +345,20 @@ repositories = ["your-organization/your-repository"]
 # provider = "claude"
 # Model that relays each message to a session. A small model keeps a send to a few seconds.
 # relay_model = "haiku"
+
+# Only read when "watcher" is in the plugins list above. Needs [mcp] address above, because the
+# watcher reads the board through prs's tools. It wakes an agent when a pull request's CI fails, a
+# conflict appears, or changes are requested, to message the session working on it, and to turn on
+# auto-merge for your approved pull requests. It never marks a pull request ready or merges it.
+# [watcher]
+# Where the agent comes from. Only "claude" is supported today; it uses the login of claude.
+# provider = "claude"
+# The model that runs each turn.
+# model = "sonnet"
+# At most this many turns start in an hour, at least 1. Events wait for the next turn after that.
+# max_turns_per_hour = 30
+# Added to the watcher's own instructions.
+# instructions = ""
 
 # Only read when "workflows" is in the plugins list above. Every section is drawn side by side
 # in one tab titled "Workflows".

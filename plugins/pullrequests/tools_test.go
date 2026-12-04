@@ -70,6 +70,21 @@ func TestListPullRequestsReportsEachPullRequestsFieldsAndCells(t *testing.T) {
 	}
 }
 
+func TestListPullRequestsSaysWhichPullRequestsTheViewerAuthored(t *testing.T) {
+	provider := newFakeProvider()
+	provider.pullRequests[1].Author = testViewer
+	client := newSetup(provider).servedBoard(t)
+
+	summaries := listPullRequests(t, client)
+
+	if !summaryOf(t, summaries, provider.pullRequest(2)).ViewerIsAuthor {
+		t.Fatal("the viewer's own pull request is not marked")
+	}
+	if summaryOf(t, summaries, provider.pullRequest(3)).ViewerIsAuthor {
+		t.Fatal("another person's pull request is marked as the viewer's")
+	}
+}
+
 func TestListPullRequestsNamesTheTierTheOrderPlacesEachIn(t *testing.T) {
 	provider := newFakeProvider()
 	client := newSetup(provider).withOrder("review_requested", "others").servedBoard(t)

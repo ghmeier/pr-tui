@@ -1,0 +1,148 @@
+package claude
+
+import (
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/ghmeier/pr-tui/internal/shell"
+	"github.com/ghmeier/pr-tui/plugins/watcher"
+)
+
+// fakeShell stands in for claude. Each run answers with the next outcome, or with a plain success
+// when none is left, and the command lines and prompts are kept.
+type fakeShell struct {
+	commands [][]string
+	prompts  []string
+	outcomes []outcome
+}
+
+type outcome struct {
+	output string
+	err    error
+}
+
+func installFakeShell(t *testing.T, outcomes ...outcome) *fakeShell {
+	t.Helper()
+	fake := &fakeShell{outcomes: outcomes}
+	originalRun, originalSessionID := shell.RunWithInput, newSessionID
+	t.Cleanup(func() { shell.RunWithInput, newSessionID = originalRun, originalSessionID })
+	issued := 0
+	newSessionID = func() string {
+		issued++
+		return "session-" + string(rune('0'+issued))
+	}
+	shell.RunWithInput = func(input string, arguments ...string) ([]byte, error) {
+		fake.prompts = append(fake.prompts, input)
+		fake.commands = append(fake.commands, arguments)
+		if len(fake.outcomes) == 0 {
+			return []byte(`{"is_error":false,"result":"ok"}`), nil
+		}
+		next := fake.outcomes[0]
+		fake.outcomes = fake.outcomes[1:]
+		return []byte(next.output), next.err
+	}
+	return fake
+}
+
+func newProvider() *provider {
+	return &provider{settings: watcher.ProviderSettings{
+		Model: "sonnet", Instructions: "Watch the pull requests.", ToolServerURL: "http://127.0.0.1:7341/mcp",
+	}}
+}
+
+const success = `{"is_error":false,"result":"Messaged the session."}`
+
+func TestFirstWakeStartsAConversationAndLaterOnesResumeIt(t *testing.T) {
+	fake := installFakeShell(t)
+	provider := newProvider()
+
+	_, firstErr := provider.Wake("first prompt")
+	_, secondErr := provider.Wake("second prompt")
+
+	if firstErr != nil || secondErr != nil {
+		t.Fatalf("errors = %v and %v", firstErr, secondErr)
+	}
+	line := func(sessionFlag string) string {
+		return "claude -p " + sessionFlag + " session-1 --model sonnet --strict-mcp-config " +
+			`--mcp-config={"mcpServers":{"prs":{"type":"http","url":"http://127.0.0.1:7341/mcp"}}} ` +
+			"--allowed-tools=mcp__prs --tools= --output-format json --append-system-prompt Watch the pull requests. --name prs-watcher"
+	}
+	if len(fake.commands) != 2 || strings.Join(fake.commands[0], " ") != line("--session-id") || strings.Join(fake.commands[1], " ") != line("--resume") {
+		t.Fatalf("commands = %q", fake.commands)
+	}
+	if fake.prompts[0] != "first prompt" || fake.prompts[1] != "second prompt" {
+		t.Fatalf("prompts = %q", fake.prompts)
+	}
+}
+
+func TestWakeReturnsTheResultOfASuccessfulTurn(t *testing.T) {
+	installFakeShell(t, outcome{output: success})
+
+	reply, err := newProvider().Wake("prompt")
+
+	if err != nil || reply != "Messaged the session." {
+		t.Fatalf("reply = %q, error = %v", reply, err)
+	}
+}
+
+func TestWakeFailsWithTheResultOfATurnThatReportsAnError(t *testing.T) {
+	installFakeShell(t, outcome{output: `{"is_error":true,"result":"Credit balance is too low"}`})
+
+	_, err := newProvider().Wake("prompt")
+
+	if err == nil || err.Error() != "Credit balance is too low" {
+		t.Fatalf("error = %v", err)
+	}
+}
+
+func TestWakeFailsWhenClaudePrintsSomethingThatIsNotAResult(t *testing.T) {
+	installFakeShell(t, outcome{output: "not json\nsecond line"})
+
+	_, err := newProvider().Wake("prompt")
+
+	if err == nil || !strings.Contains(err.Error(), "not json") || strings.Contains(err.Error(), "second line") {
+		t.Fatalf("error = %v", err)
+	}
+}
+
+func TestWakeFailsWithWhatClaudeSaidWhenItExitsWithAnError(t *testing.T) {
+	installFakeShell(t, outcome{err: errors.New("Not logged in")})
+
+	_, err := newProvider().Wake("prompt")
+
+	if err == nil || err.Error() != "Not logged in" {
+		t.Fatalf("error = %v", err)
+	}
+}
+
+func TestFailedTurnKeepsTheConversationForTheNextWake(t *testing.T) {
+	fake := installFakeShell(t, outcome{output: success}, outcome{err: errors.New("network unreachable")})
+	provider := newProvider()
+
+	provider.Wake("first")
+	provider.Wake("second, which fails")
+	provider.Wake("third")
+
+	for index, expectedFlag := range []string{"--session-id", "--resume", "--resume"} {
+		if fake.commands[index][2] != expectedFlag || fake.commands[index][3] != "session-1" {
+			t.Fatalf("command %d = %q", index, fake.commands[index])
+		}
+	}
+}
+
+func TestWakeStartsANewConversationWhenResumingFindsNone(t *testing.T) {
+	fake := installFakeShell(t, outcome{err: errors.New("fetch failed")},
+		outcome{err: errors.New("No conversation found with session ID: session-1")}, outcome{output: success})
+	provider := newProvider()
+
+	provider.Wake("first, which fails before anything is saved")
+	reply, err := provider.Wake("second")
+
+	if err != nil || reply != "Messaged the session." {
+		t.Fatalf("reply = %q, error = %v", reply, err)
+	}
+	if len(fake.commands) != 3 || fake.commands[2][2] != "--session-id" || fake.commands[2][3] != "session-2" || fake.prompts[2] != "second" {
+		t.Fatalf("commands = %q, prompts = %q", fake.commands, fake.prompts)
+	}
+}
