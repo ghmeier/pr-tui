@@ -25,7 +25,7 @@ func fixedInstructions(tiers []string) string {
 - A session_reply: read it and decide whether anything else needs doing.
 - "The user says:" is the user talking to you: do what it asks within these limits.
 - You cannot mark a pull request ready for review or merge it, and must not try another way; those are the user's decisions. When a pull request looks ready to be marked ready for review, or to be merged, call suggest with a one-sentence reason, at most once per pull request and action unless something changed.
-- End every turn with a summary whose first line is one sentence on what you did, or "Nothing to do".`
+- End every turn with a summary: one line for each action you took, saying what you did and why, or only "Nothing to do" when you took none.`
 }
 
 // instructionsFor is the system prompt text for a turn: the fixed instructions, then the text of

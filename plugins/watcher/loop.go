@@ -283,7 +283,7 @@ func (loop *turnLoop) runTurn(events []plugin.Event, messages []string) {
 	loop.turnStarts = append(loop.turnStarts, now)
 	loop.pauseAnnounced = false
 	prompt := promptFor(now, events, messages)
-	finished := turn{started: now, wokenBy: wokenBy(events, messages), prompt: prompt}
+	finished := turn{started: now, wokenBy: wokenBy(events, messages), messages: messages, prompt: prompt}
 	reply, err := loop.provider.Wake(prompt)
 	if err != nil {
 		message := strings.TrimSpace(err.Error())
@@ -292,10 +292,10 @@ func (loop *turnLoop) runTurn(events []plugin.Event, messages []string) {
 		loop.publish(plugin.Event{Board: pluginName, Kind: eventFailed, Summary: "turn failed: " + firstLine(message), Detail: message})
 		return
 	}
-	reply = strings.TrimSpace(reply)
-	finished.reply = reply
+	text := strings.TrimSpace(reply.Text)
+	finished.reply, finished.toolUses = text, reply.ToolUses
 	loop.record(finished)
-	loop.publish(plugin.Event{Board: pluginName, Kind: eventTurn, Summary: finished.summary(), Detail: reply})
+	loop.publish(plugin.Event{Board: pluginName, Kind: eventTurn, Summary: finished.summary(), Detail: text})
 }
 
 // record keeps a finished turn ahead of the earlier ones, dropping the oldest past keptTurns.

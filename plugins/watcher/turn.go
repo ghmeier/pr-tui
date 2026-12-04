@@ -20,8 +20,12 @@ type turn struct {
 	sequence int
 	started  time.Time
 	wokenBy  string
+	// messages are what the person said to start the turn, in order.
+	messages []string
 	prompt   string
 	reply    string
+	// toolUses are the tools the agent called, in order.
+	toolUses []ToolUse
 	// failure is the error of a turn that failed, and empty for one that did not.
 	failure string
 }

@@ -62,7 +62,11 @@ func (m *Model) toolHandler(allowedHost string) (http.Handler, error) {
 		if err != nil {
 			return nil, fmt.Errorf("tool %q: %w", tool.Name, err)
 		}
-		server.AddTool(&mcp.Tool{Name: tool.Name, Description: tool.Description, InputSchema: schema}, m.tools.handlerFor(tool))
+		listed := &mcp.Tool{Name: tool.Name, Description: tool.Description, InputSchema: schema}
+		if tool.ReadOnly {
+			listed.Annotations = &mcp.ToolAnnotations{ReadOnlyHint: true}
+		}
+		server.AddTool(listed, m.tools.handlerFor(tool))
 	}
 	streamable := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, nil)
 	mux := http.NewServeMux()

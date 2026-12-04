@@ -19,6 +19,8 @@ type Tool struct {
 	// Input is a zero value of the struct the arguments decode into; its fields and their
 	// jsonschema tags describe the input. A tool without arguments leaves it nil.
 	Input any
+	// ReadOnly says the tool only reads, and changes nothing.
+	ReadOnly bool
 	// Run reads the boards on the update loop and returns quickly. Slow work, such as a gh call,
 	// goes in the result's Command, which runs on a background goroutine.
 	Run func(call ToolCall) ToolResult
@@ -63,6 +65,17 @@ func ToolError(err error) ToolResult {
 // AddTool offers a tool to agents, through the MCP server that [mcp] address switches on.
 func (host *Host) AddTool(tool Tool) {
 	host.tools = append(host.tools, pendingTool{plugin: host.current, tool: tool})
+}
+
+// ToolIsReadOnly says whether a tool registered under the name only reads. An unknown name is not
+// read-only. It reads only what setup registered, so it is safe anywhere after setup.
+func (host *Host) ToolIsReadOnly(name string) bool {
+	for _, added := range host.tools {
+		if added.tool.Name == name {
+			return added.tool.ReadOnly
+		}
+	}
+	return false
 }
 
 type pendingTool struct {
