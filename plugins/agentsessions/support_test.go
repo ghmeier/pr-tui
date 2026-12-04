@@ -71,6 +71,8 @@ type boardFixture struct {
 	// toolAddress is the [mcp] address, or empty to leave it out of the configuration.
 	toolAddress string
 	source      pullrequests.Repository
+	// now replaces the plugin's clock, or is nil to keep the real one.
+	now func() time.Time
 	// cloneRoot is [pull_requests] clone_root, or empty to leave it out.
 	cloneRoot string
 	// windowCommand is [agent_sessions] window_command, or empty to leave it out.
@@ -157,7 +159,16 @@ func (fixture boardFixture) host(t *testing.T, provider *fakeProvider, others ..
 	if fixture.toolAddress != "" {
 		text += fmt.Sprintf("[mcp]\naddress = %q\n", fixture.toolAddress)
 	}
-	host, err := plugin.NewHost("config.toml", configtest.Load(t, text), append(plugin.Registered(), others...))
+	var plugins []plugin.Plugin
+	for _, registered := range plugin.Registered() {
+		if fixture.now == nil || registered.Name() != pluginName {
+			plugins = append(plugins, registered)
+		}
+	}
+	if fixture.now != nil {
+		plugins = append(plugins, &agentSessionsPlugin{now: fixture.now})
+	}
+	host, err := plugin.NewHost("config.toml", configtest.Load(t, text), append(plugins, others...))
 	if err != nil {
 		t.Fatal(err)
 	}

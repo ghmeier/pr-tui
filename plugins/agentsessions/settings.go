@@ -38,7 +38,7 @@ func loadSettings(decodeSection func(name string, target any) error) (settings, 
 	if section.WindowCommand != nil {
 		windowCommand := *section.WindowCommand
 		if len(windowCommand) == 0 || windowCommand[0] == "" {
-			return settings{}, fmt.Errorf("[%s] window_command must start with the program that opens the window, such as \"kitty\"; leave it out to turn start_session off", pluginName)
+			return settings{}, fmt.Errorf("[%s] window_command must start with the program that opens the window; leave it out to turn start_session off", pluginName)
 		}
 		loaded.windowCommand = windowCommand
 	}

@@ -5,6 +5,7 @@ package agentsessions
 
 import (
 	"flag"
+	"time"
 
 	"github.com/ghmeier/pr-tui/internal/plugin"
 	"github.com/ghmeier/pr-tui/plugins/pullrequests"
@@ -13,17 +14,20 @@ import (
 const pluginName = "agent_sessions"
 
 func init() {
-	plugin.Register(&agentSessionsPlugin{})
+	plugin.Register(&agentSessionsPlugin{now: time.Now})
 }
 
-type agentSessionsPlugin struct{}
+type agentSessionsPlugin struct {
+	// now tells the time for the rule that spaces out session starts.
+	now func() time.Time
+}
 
 func (*agentSessionsPlugin) Name() string { return pluginName }
 
 // Flags has nothing to register, because this plugin takes no command-line flags.
 func (*agentSessionsPlugin) Flags(*flag.FlagSet) {}
 
-func (*agentSessionsPlugin) Setup(host *plugin.Host) error {
+func (sessions *agentSessionsPlugin) Setup(host *plugin.Host) error {
 	settings, err := loadSettings(host.Section)
 	if err != nil {
 		return err
@@ -39,7 +43,7 @@ func (*agentSessionsPlugin) Setup(host *plugin.Host) error {
 		host.AddTool(tool)
 	}
 	if host.Enabled(pullrequests.BoardName) {
-		host.AddTool(newSessionStarter(provider, settings.windowCommand).tool())
+		host.AddTool(newSessionStarter(provider, settings.windowCommand, sessions.now).tool())
 		host.AddColumn(pullrequests.BoardName, pullRequestColumn(provider))
 		host.AddAction(pullrequests.BoardName, pullRequestMessageAction(provider))
 		host.AddAction(pullrequests.BoardName, commentAction(provider))

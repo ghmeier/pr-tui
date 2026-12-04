@@ -1,6 +1,7 @@
 package agentsessions
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -17,12 +18,22 @@ import (
 type windowCommands struct {
 	mutex sync.Mutex
 	ran   [][]string
+	// failure is what the window command fails with, or nil to succeed.
+	failure error
+	// gate holds every window command until it is closed, or is nil to let them finish at once.
+	gate chan struct{}
 }
 
 func (commands *windowCommands) all() [][]string {
 	commands.mutex.Lock()
 	defer commands.mutex.Unlock()
 	return append([][]string(nil), commands.ran...)
+}
+
+func (commands *windowCommands) failWith(failure error) {
+	commands.mutex.Lock()
+	defer commands.mutex.Unlock()
+	commands.failure = failure
 }
 
 func recordWindowCommands(t *testing.T) *windowCommands {
@@ -32,21 +43,37 @@ func recordWindowCommands(t *testing.T) *windowCommands {
 	t.Cleanup(func() { shell.Run = original })
 	shell.Run = func(arguments ...string) ([]byte, error) {
 		commands.mutex.Lock()
-		defer commands.mutex.Unlock()
 		commands.ran = append(commands.ran, arguments)
-		return nil, nil
+		failure := commands.failure
+		commands.mutex.Unlock()
+		if commands.gate != nil {
+			<-commands.gate
+		}
+		return nil, failure
 	}
 	return commands
 }
 
-// freezeStartClock stops the clock of the ten minute rule. The returned time can be moved.
-func freezeStartClock(t *testing.T) *time.Time {
-	t.Helper()
-	frozen := time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)
-	original := clock
-	clock = func() time.Time { return frozen }
-	t.Cleanup(func() { clock = original })
-	return &frozen
+// movableClock is the time of the ten minute rule, which a test moves forward.
+type movableClock struct {
+	mutex   sync.Mutex
+	current time.Time
+}
+
+func (clock *movableClock) now() time.Time {
+	clock.mutex.Lock()
+	defer clock.mutex.Unlock()
+	return clock.current
+}
+
+func (clock *movableClock) advance(duration time.Duration) {
+	clock.mutex.Lock()
+	defer clock.mutex.Unlock()
+	clock.current = clock.current.Add(duration)
+}
+
+func newMovableClock() *movableClock {
+	return &movableClock{current: time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)}
 }
 
 // startFixture is a board where the viewer's own pull request has a checkout on disk and the
@@ -89,7 +116,7 @@ func TestStartSessionRunsTheWindowCommandInTheCheckoutWithTheProvidersCommandLin
 
 	name := fixture.source.Name + "-1"
 	prompt := "CI failed on the lint step. Fix it.\n\nThis session was started by prs for " + fixture.signIn.URL +
-		". To answer prs, call the prs tool reply with session \"" + name + "\"."
+		". To answer, call the prs tool reply with session \"" + name + "\"."
 	expected := []string{"open-window", "--cwd=" + checkout, "fake-agent", "--name", name, prompt}
 	if ran := commands.all(); failed || len(ran) != 1 || !slices.Equal(ran[0], expected) {
 		t.Fatalf("failed = %v, ran = %q, expected %q", failed, ran, expected)
@@ -137,11 +164,12 @@ func TestStartSessionRefusesWhenALiveSessionWorksOnThePullRequestAndNamesIt(t *t
 func TestStartSessionRefusesASecondStartWithinTenMinutes(t *testing.T) {
 	fixture, _ := startFixture(t)
 	commands := recordWindowCommands(t)
-	now := freezeStartClock(t)
+	clock := newMovableClock()
+	fixture.now = clock.now
 	client := fixture.servedAfterLoad(t, &fakeProvider{})
 	startSession(t, client, fixture.signIn.URL)
 
-	*now = now.Add(9 * time.Minute)
+	clock.advance(9 * time.Minute)
 	text, failed := startSession(t, client, fixture.signIn.URL)
 
 	if !failed || !strings.Contains(text, "10:00") || len(commands.all()) != 1 {
@@ -152,14 +180,70 @@ func TestStartSessionRefusesASecondStartWithinTenMinutes(t *testing.T) {
 func TestStartSessionStartsAgainAfterTenMinutes(t *testing.T) {
 	fixture, _ := startFixture(t)
 	commands := recordWindowCommands(t)
-	now := freezeStartClock(t)
+	clock := newMovableClock()
+	fixture.now = clock.now
 	client := fixture.servedAfterLoad(t, &fakeProvider{})
 	startSession(t, client, fixture.signIn.URL)
 
-	*now = now.Add(10 * time.Minute)
+	clock.advance(10 * time.Minute)
 	_, failed := startSession(t, client, fixture.signIn.URL)
 
 	if failed || len(commands.all()) != 2 {
 		t.Fatalf("failed = %v, ran = %q", failed, commands.all())
+	}
+}
+
+func TestStartSessionRefusesASecondCallWhileTheFirstWindowIsStillOpening(t *testing.T) {
+	fixture, _ := startFixture(t)
+	commands := recordWindowCommands(t)
+	commands.gate = make(chan struct{})
+	client := fixture.servedAfterLoad(t, &fakeProvider{})
+	firstFinished := make(chan bool)
+	go func() {
+		_, failed := startSession(t, client, fixture.signIn.URL)
+		firstFinished <- failed
+	}()
+	eventually(t, "the first window command to start", func() bool { return len(commands.all()) == 1 })
+
+	text, failed := startSession(t, client, fixture.signIn.URL)
+
+	close(commands.gate)
+	if firstFailed := <-firstFinished; firstFailed || !failed || !strings.Contains(text, "may still be starting") || len(commands.all()) != 1 {
+		t.Fatalf("first failed = %v, text = %q, failed = %v, ran = %q", firstFailed, text, failed, commands.all())
+	}
+}
+
+func TestStartSessionAllowsAnotherTryWhenTheWindowCommandFailed(t *testing.T) {
+	fixture, _ := startFixture(t)
+	commands := recordWindowCommands(t)
+	commands.failWith(errors.New("no kitty to talk to"))
+	client := fixture.servedAfterLoad(t, &fakeProvider{})
+	text, failed := startSession(t, client, fixture.signIn.URL)
+	commands.failWith(nil)
+
+	_, retryFailed := startSession(t, client, fixture.signIn.URL)
+
+	if !failed || !strings.Contains(text, "no kitty to talk to") || retryFailed || len(commands.all()) != 2 {
+		t.Fatalf("text = %q, failed = %v, retry failed = %v, ran = %q", text, failed, retryFailed, commands.all())
+	}
+}
+
+func TestStartSessionRefusesWhenTheCheckoutIsMissingAndAllowsATryOnceItExists(t *testing.T) {
+	fixture, checkout := startFixture(t)
+	if err := os.Remove(checkout); err != nil {
+		t.Fatal(err)
+	}
+	commands := recordWindowCommands(t)
+	client := fixture.servedAfterLoad(t, &fakeProvider{})
+	text, failed := startSession(t, client, fixture.signIn.URL)
+	refused := len(commands.all()) == 0
+	if err := os.Mkdir(checkout, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	_, retryFailed := startSession(t, client, fixture.signIn.URL)
+
+	if !failed || !strings.Contains(text, checkout) || !refused || retryFailed || len(commands.all()) != 1 {
+		t.Fatalf("text = %q, failed = %v, retry failed = %v, ran = %q", text, failed, retryFailed, commands.all())
 	}
 }

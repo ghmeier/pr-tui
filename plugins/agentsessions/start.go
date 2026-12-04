@@ -16,21 +16,20 @@ import (
 // Until then a second start would open a duplicate.
 const startCooldown = 10 * time.Minute
 
-// clock tells the time for the cooldown. Tests replace it.
-var clock = time.Now
-
-// sessionStarter opens terminal windows with new sessions. The record of starts is read on the
-// update loop and written by commands, so it has a lock.
+// sessionStarter opens terminal windows with new sessions. The record of starts is written on the
+// update loop when a call passes its checks, and a command removes its record when it fails, so
+// it has a lock.
 type sessionStarter struct {
 	provider      Provider
 	windowCommand []string
+	now           func() time.Time
 
 	mutex     sync.Mutex
 	startedAt map[string]time.Time
 }
 
-func newSessionStarter(provider Provider, windowCommand []string) *sessionStarter {
-	return &sessionStarter{provider: provider, windowCommand: windowCommand, startedAt: map[string]time.Time{}}
+func newSessionStarter(provider Provider, windowCommand []string, now func() time.Time) *sessionStarter {
+	return &sessionStarter{provider: provider, windowCommand: windowCommand, now: now, startedAt: map[string]time.Time{}}
 }
 
 type startSessionInput struct {
@@ -74,17 +73,36 @@ func (starter *sessionStarter) run(call plugin.ToolCall) plugin.ToolResult {
 	if !row.AgentsMayChange {
 		return refuseStart("%s is outside the tiers agents may change: [pull_requests] agent_tiers does not include it", input.PullRequest)
 	}
-	if startedAt, started := starter.lastStart(input.PullRequest); started && clock().Sub(startedAt) < startCooldown {
+	if startedAt, recent := starter.claim(input.PullRequest); recent {
 		return refuseStart("prs started a session for %s at %s, and it may still be starting", input.PullRequest, startedAt.Format("15:04"))
 	}
-	return plugin.ToolResult{Command: func() (any, error) { return starter.start(row, prompt) }}
+	return plugin.ToolResult{Command: func() (any, error) {
+		result, err := starter.start(row, prompt)
+		if err != nil {
+			starter.release(input.PullRequest)
+		}
+		return result, err
+	}}
 }
 
-func (starter *sessionStarter) lastStart(url string) (time.Time, bool) {
+// claim records a start for the pull request now, unless one is recent. It records before the
+// command runs, so a second call that comes in while the window opens is refused.
+func (starter *sessionStarter) claim(url string) (recentStart time.Time, recent bool) {
 	starter.mutex.Lock()
 	defer starter.mutex.Unlock()
-	startedAt, started := starter.startedAt[url]
-	return startedAt, started
+	now := starter.now()
+	if startedAt, started := starter.startedAt[url]; started && now.Sub(startedAt) < startCooldown {
+		return startedAt, true
+	}
+	starter.startedAt[url] = now
+	return time.Time{}, false
+}
+
+// release forgets a start that did not happen, so that the next call may try again.
+func (starter *sessionStarter) release(url string) {
+	starter.mutex.Lock()
+	defer starter.mutex.Unlock()
+	delete(starter.startedAt, url)
 }
 
 func (starter *sessionStarter) start(row pullrequests.Row, prompt string) (any, error) {
@@ -102,7 +120,7 @@ func (starter *sessionStarter) start(row pullrequests.Row, prompt string) (any, 
 		return nil, fmt.Errorf("the checkout %s does not exist; no session was started", row.Checkout)
 	}
 	name := fmt.Sprintf("%s-%d", pullRequest.Repository.Name, pullRequest.Number)
-	fullPrompt := prompt + "\n\n" + fmt.Sprintf("This session was started by prs for %s. To answer prs, call the prs tool reply with session %q.", pullRequest.URL, name)
+	fullPrompt := fmt.Sprintf("%s\n\nThis session was started by prs for %s. %s", prompt, pullRequest.URL, answerLine(name))
 	commandLine := make([]string, 0, len(starter.windowCommand)+4)
 	for _, argument := range starter.windowCommand {
 		commandLine = append(commandLine, strings.ReplaceAll(argument, "{directory}", row.Checkout))
@@ -111,8 +129,5 @@ func (starter *sessionStarter) start(row pullrequests.Row, prompt string) (any, 
 	if _, err := shell.Run(commandLine...); err != nil {
 		return nil, fmt.Errorf("opening the window: %w", err)
 	}
-	starter.mutex.Lock()
-	starter.startedAt[pullRequest.URL] = clock()
-	starter.mutex.Unlock()
 	return map[string]any{"pull_request": pullRequest.URL, "session_name": name, "started": true}, nil
 }
