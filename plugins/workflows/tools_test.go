@@ -3,6 +3,7 @@ package workflows
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -53,12 +54,21 @@ func TestListWorkflowsReportsAManualWorkflowWithItsInputsAndWhetherAgentsMayStar
 		t.Fatalf("summary = %+v, found = %v, workflow = %+v", deployed, found, deploy)
 	}
 	environment := deployed.Inputs[0]
-	if len(deployed.Inputs) != len(deploy.Inputs) || environment.Kind != "choice" || strings.Join(environment.Options, ",") != strings.Join(deploy.Inputs[0].Options, ",") || environment.Default != deploy.Inputs[0].Default {
+	if len(deployed.Inputs) != len(deploy.Inputs) || environment.Kind != "choice" || !slices.Equal(environment.Options, deploy.Inputs[0].Options) || environment.Default != deploy.Inputs[0].Default {
 		t.Fatalf("inputs = %+v, expected the inputs of %+v", deployed.Inputs, deploy.Inputs)
 	}
-	release, _ := summaryNamed(t, summaries, billingRepository, "release.yaml")
-	if release.AgentsMayStart || release.Inputs == nil {
-		t.Fatalf("release = %+v, expected a workflow that agents may not start, with an empty list of inputs", release)
+}
+
+func TestListWorkflowsMarksAWorkflowOutsideAgentWorkflowsAsNotStartableByAgents(t *testing.T) {
+	provider := newFakeProvider()
+	release := provider.workflows[billingRepository][1]
+	client := servedTools(t, provider, deployAllowed)
+
+	summaries := listedWorkflows(t, client)
+
+	listed, found := summaryNamed(t, summaries, billingRepository, release.File)
+	if !found || listed.AgentsMayStart || listed.Inputs == nil {
+		t.Fatalf("summary = %+v, found = %v, expected %s listed with an empty list of inputs and no permission for agents", listed, found, release.Name)
 	}
 }
 

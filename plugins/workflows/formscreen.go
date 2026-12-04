@@ -77,7 +77,6 @@ func (field *formField) value() string {
 
 // validate sets the problem of a field that cannot be submitted as it is.
 func (field *formField) validate() {
-	field.problem = ""
 	field.problem = inputProblem(field.kind, field.required, field.value())
 }
 
