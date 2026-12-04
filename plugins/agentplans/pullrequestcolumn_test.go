@@ -201,7 +201,7 @@ func TestPlanColumnDoesNotRunAplOutsideTheConfiguredCheckouts(t *testing.T) {
 	if lineWith(model, example.linked.Title) == "" {
 		t.Fatalf("the board should list %q", example.linked.Title)
 	}
-	for _, received := range example.apl.calls {
+	for _, received := range example.apl.aplCalls() {
 		if received.directory != example.checkout {
 			t.Fatalf("apl ran in %q, which is not a configured checkout", received.directory)
 		}

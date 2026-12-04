@@ -2,6 +2,7 @@ package agentplans
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -37,6 +38,10 @@ type fakeApl struct {
 	types []byte
 	// setError is what "apl set" fails with, or nil when it succeeds.
 	setError error
+	// gitLog is what git prints for the docs branch in every checkout, and gitError is what it
+	// fails with, or nil when it succeeds.
+	gitLog   string
+	gitError error
 	calls    []call
 }
 
@@ -101,6 +106,8 @@ func installFakeApl(t *testing.T, missing bool) *fakeApl {
 			return nil, fmt.Errorf("start apl: %w", exec.ErrNotFound)
 		}
 		switch {
+		case arguments[0] == "git":
+			return []byte(apl.gitLog), apl.gitError
 		case len(arguments) > 1 && arguments[1] == "types":
 			return apl.types, nil
 		case len(arguments) > 1 && arguments[1] == "set":
@@ -328,6 +335,8 @@ func TestLoadNamesTheCheckoutWhoseListingFails(t *testing.T) {
 	}
 }
 
+var gitLogArguments = []string{"git", "log", "--diff-filter=A", "--name-only", "--format=@%an"}
+
 func TestLoadRunsAplListInEachCheckoutsDirectory(t *testing.T) {
 	apl := installFakeApl(t, false)
 	first := apl.newCheckout(t, "storefront")
@@ -338,10 +347,50 @@ func TestLoadRunsAplListInEachCheckoutsDirectory(t *testing.T) {
 	expected := []call{
 		{directory: first, arguments: []string{"apl", "ls", "--json"}},
 		{directory: first, arguments: []string{"apl", "types", "--json"}},
+		{directory: filepath.Join(first, ".apl"), arguments: gitLogArguments},
 		{directory: second, arguments: []string{"apl", "ls", "--json"}},
 		{directory: second, arguments: []string{"apl", "types", "--json"}},
+		{directory: filepath.Join(second, ".apl"), arguments: gitLogArguments},
 	}
 	if !reflect.DeepEqual(apl.calls, expected) {
 		t.Fatalf("calls = %v, expected %v", apl.calls, expected)
+	}
+}
+
+func TestParseAuthorsCreditsTheOldestCommitThatAddedAFile(t *testing.T) {
+	log := "@Newer Author\nplan/new.md\nplan/again.md\n\n@Older Author\nplan/old.md\nplan/again.md\n"
+
+	authors := parseAuthors(log)
+
+	expected := map[string]string{"plan/new.md": "Newer Author", "plan/old.md": "Older Author", "plan/again.md": "Older Author"}
+	if !reflect.DeepEqual(authors, expected) {
+		t.Fatalf("authors = %v, expected %v", authors, expected)
+	}
+}
+
+func TestAuthorColumnShowsWhoAddedTheDocument(t *testing.T) {
+	apl := installFakeApl(t, false)
+	authored := doc{file: "plan/authored.md", kind: "plan", title: "Authored plan", updated: "2026-11-12"}
+	checkout := apl.newCheckout(t, "storefront", authored)
+	apl.gitLog = "@Ada Lovelace\n" + authored.file + "\n"
+
+	model := startedModel(t, checkout)
+
+	if line := lineWith(model, authored.title); !strings.Contains(line, "Ada Lovelace") {
+		t.Fatalf("line = %q", line)
+	}
+}
+
+func TestBoardStillLoadsDocumentsWithoutAuthorsWhenGitFails(t *testing.T) {
+	apl := installFakeApl(t, false)
+	authored := doc{file: "plan/authored.md", kind: "plan", title: "Authored plan", updated: "2026-11-12"}
+	checkout := apl.newCheckout(t, "storefront", authored)
+	apl.gitLog = "@Ada Lovelace\n" + authored.file + "\n"
+	apl.gitError = errors.New("not a git repository")
+
+	model := startedModel(t, checkout)
+
+	if line := lineWith(model, authored.title); line == "" || strings.Contains(line, "Ada Lovelace") {
+		t.Fatalf("line = %q", line)
 	}
 }
