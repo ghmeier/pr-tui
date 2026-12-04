@@ -1,10 +1,7 @@
 package watcher
 
 import (
-	"strconv"
 	"time"
-
-	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/ghmeier/pr-tui/internal/plugin"
 	"github.com/ghmeier/pr-tui/internal/ui"
@@ -17,13 +14,7 @@ const BoardName = pluginName
 const (
 	sectionPause = iota
 	sectionSuggestions
-	sectionTurns
 )
-
-// turnRow is a finished turn as a row of the board.
-type turnRow struct{ turn }
-
-func (row turnRow) Key() string { return "turn-" + strconv.Itoa(row.sequence) }
 
 // suggestionRow is a suggestion as a row of the board.
 type suggestionRow struct{ suggestion }
@@ -36,14 +27,16 @@ type pausedRow struct{ since time.Time }
 
 func (pausedRow) Key() string { return "paused" }
 
-// watcherBoard is what the Watcher board shows: the turns of the loop and the suggestions.
+// watcherBoard is what the Watcher board shows: whether waking is paused, and the suggestions. The
+// conversation with the watcher is the chat screen, which the board opens.
 type watcherBoard struct {
 	loop        *turnLoop
 	suggestions *suggestionBook
+	// readOnly says whether the named tool only reads, so the chat can leave out its calls.
+	readOnly func(name string) bool
 }
 
-// load lists the rows. It runs on a background goroutine, which is why the loop's history and the
-// suggestions are locked.
+// load lists the rows. It runs on a background goroutine, which is why the suggestions are locked.
 func (board *watcherBoard) load() ([]plugin.Row, error) {
 	var rows []plugin.Row
 	if paused, since := board.loop.pauseState(); paused {
@@ -52,9 +45,6 @@ func (board *watcherBoard) load() ([]plugin.Row, error) {
 	for _, advice := range board.suggestions.all() {
 		rows = append(rows, suggestionRow{advice})
 	}
-	for _, finished := range board.loop.turns() {
-		rows = append(rows, turnRow{finished})
-	}
 	return rows, nil
 }
 
@@ -62,39 +52,29 @@ func section(row plugin.Row) int {
 	switch row.(type) {
 	case pausedRow:
 		return sectionPause
-	case suggestionRow:
-		return sectionSuggestions
 	}
-	return sectionTurns
+	return sectionSuggestions
 }
 
 func (board *watcherBoard) spec() plugin.Board {
 	return plugin.Board{
 		Name:    BoardName,
 		Title:   "Watcher",
-		RowNoun: "turns and suggestions",
+		RowNoun: "suggestions",
 		Load:    board.load,
 		Section: section,
 		Columns: []plugin.Column{
 			{Header: "Time", Cell: func(row plugin.Row, _ any) []ui.Segment {
 				return ui.PlainSegments(timeOf(row).Local().Format("15:04:05"))
 			}},
-			{Header: "Woken by", MaxWidth: 40, Cell: func(row plugin.Row, _ any) []ui.Segment {
-				switch row := row.(type) {
-				case turnRow:
-					return ui.PlainSegments(row.wokenBy)
-				case suggestionRow:
+			{Header: "Pull request", MaxWidth: 40, Cell: func(row plugin.Row, _ any) []ui.Segment {
+				if row, isSuggestion := row.(suggestionRow); isSuggestion {
 					return ui.PlainSegments(row.label)
-				case pausedRow:
-					return nil
 				}
-				return ui.PlainSegments(userKind)
+				return nil
 			}},
 			{Header: "Summary", Flexible: true, Cell: func(row plugin.Row, _ any) []ui.Segment {
-				switch row := row.(type) {
-				case turnRow:
-					return ui.PlainSegments(row.summary())
-				case suggestionRow:
+				if row, isSuggestion := row.(suggestionRow); isSuggestion {
 					return ui.PlainSegments(row.summary())
 				}
 				return ui.PlainSegments("Paused: events keep queueing and no turn starts. Press p to resume.")
@@ -102,7 +82,7 @@ func (board *watcherBoard) spec() plugin.Board {
 		},
 		Actions: []plugin.Action{
 			{Key: "enter", Label: "view", Run: board.view},
-			{Key: "c", WithoutRow: true, Label: "message watcher", Run: board.writeMessage},
+			{Key: "c", WithoutRow: true, Label: "chat", Run: board.openChat},
 			{Key: "p", WithoutRow: true, Label: "pause / resume", Run: func(plugin.Selection) plugin.Effect {
 				if board.loop.togglePause() {
 					return plugin.Effect{Notice: "Watcher paused", Refresh: true}
@@ -123,8 +103,6 @@ func (board *watcherBoard) spec() plugin.Board {
 
 func timeOf(row plugin.Row) time.Time {
 	switch row := row.(type) {
-	case turnRow:
-		return row.started
 	case suggestionRow:
 		return row.madeAt
 	case pausedRow:
@@ -133,30 +111,17 @@ func timeOf(row plugin.Row) time.Time {
 	return time.Time{}
 }
 
-// view opens the screen for a turn or a suggestion. The paused row has nothing more to show, and
+// view opens the screen for a suggestion. The paused row has nothing more to show, and
 // an empty board has no row.
 func (board *watcherBoard) view(selection plugin.Selection) plugin.Effect {
 	switch row := selection.Row.(type) {
-	case turnRow:
-		return plugin.Effect{Screen: newDetailScreen(selection, turnDetail(row.turn))}
 	case suggestionRow:
 		return plugin.Effect{Screen: newDetailScreen(selection, suggestionDetail(row.suggestion))}
 	}
 	return plugin.Effect{}
 }
 
-// writeMessage opens the editor for something to tell the watcher. Saving nothing sends nothing.
-func (board *watcherBoard) writeMessage(selection plugin.Selection) plugin.Effect {
-	return plugin.Effect{Edit: &plugin.Edit{
-		Done: func(text string) tea.Cmd {
-			if text == "" {
-				return selection.Run(plugin.Effect{Notice: "Nothing sent"})
-			}
-			board.loop.sendMessage(text)
-			if board.loop.isPaused() {
-				return selection.Run(plugin.Effect{Notice: "Message queued; the watcher is paused"})
-			}
-			return selection.Run(plugin.Effect{Notice: "Message sent to the watcher"})
-		},
-	}}
+// openChat opens the conversation with the watcher, where the person types in place.
+func (board *watcherBoard) openChat(selection plugin.Selection) plugin.Effect {
+	return plugin.Effect{Screen: newChatScreen(selection, board.loop, board.readOnly)}
 }

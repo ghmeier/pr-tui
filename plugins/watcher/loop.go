@@ -2,6 +2,7 @@ package watcher
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -62,6 +63,8 @@ type turnLoop struct {
 	queued   []plugin.Event
 	messages []string
 	paused   bool
+	// working is set while a turn is with the provider.
+	working bool
 	// pausedSince is when waking was last paused.
 	pausedSince time.Time
 	// finished are the finished turns, newest first. The slice is replaced rather than changed, so
@@ -136,11 +139,24 @@ func (loop *turnLoop) pauseState() (paused bool, since time.Time) {
 	return loop.paused, loop.pausedSince
 }
 
-// turns are the finished turns, newest first.
-func (loop *turnLoop) turns() []turn {
+// conversation is what the chat shows of the loop at one moment.
+type conversation struct {
+	// turns are the finished turns, newest first.
+	turns []turn
+	// queued are the messages that no turn has taken yet, oldest first.
+	queued  []string
+	working bool
+	paused  bool
+}
+
+// conversation copies the loop's state for the chat, under one lock so that it is consistent.
+func (loop *turnLoop) conversation() conversation {
 	loop.mutex.Lock()
 	defer loop.mutex.Unlock()
-	return loop.finished
+	return conversation{
+		turns: slices.Clone(loop.finished), queued: slices.Clone(loop.messages),
+		working: loop.working, paused: loop.paused,
+	}
 }
 
 func (loop *turnLoop) signal(channel chan struct{}) {
@@ -151,11 +167,14 @@ func (loop *turnLoop) signal(channel chan struct{}) {
 	}
 }
 
+// take hands over everything queued and marks a turn as running in the same lock, so that the chat
+// never sees messages that left the queue while no turn is working on them.
 func (loop *turnLoop) take() (events []plugin.Event, messages []string) {
 	loop.mutex.Lock()
 	defer loop.mutex.Unlock()
 	events, messages = loop.queued, loop.messages
 	loop.queued, loop.messages = nil, nil
+	loop.working = true
 	return events, messages
 }
 
@@ -282,9 +301,8 @@ func (loop *turnLoop) runTurn(events []plugin.Event, messages []string) {
 	now := loop.now()
 	loop.turnStarts = append(loop.turnStarts, now)
 	loop.pauseAnnounced = false
-	prompt := promptFor(now, events, messages)
-	finished := turn{started: now, wokenBy: wokenBy(events, messages), messages: messages, prompt: prompt}
-	reply, err := loop.provider.Wake(prompt)
+	finished := turn{started: now, messages: messages}
+	reply, err := loop.provider.Wake(promptFor(now, events, messages))
 	if err != nil {
 		message := strings.TrimSpace(err.Error())
 		finished.failure = message
@@ -298,10 +316,12 @@ func (loop *turnLoop) runTurn(events []plugin.Event, messages []string) {
 	loop.publish(plugin.Event{Board: pluginName, Kind: eventTurn, Summary: finished.summary(), Detail: text})
 }
 
-// record keeps a finished turn ahead of the earlier ones, dropping the oldest past keptTurns.
+// record keeps a finished turn ahead of the earlier ones, dropping the oldest past keptTurns. It
+// also ends the turn's working state, in the same lock, so the chat never shows neither.
 func (loop *turnLoop) record(finished turn) {
 	loop.mutex.Lock()
 	defer loop.mutex.Unlock()
+	loop.working = false
 	loop.turnSequence++
 	finished.sequence = loop.turnSequence
 	kept := append([]turn{finished}, loop.finished...)

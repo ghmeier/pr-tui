@@ -48,7 +48,7 @@ func (*watcherPlugin) Setup(host *plugin.Host) error {
 	loop.inScope = func(event plugin.Event) bool { return inScope(host, loaded.tiers, event) }
 	suggestions := &suggestionBook{}
 	host.AddTool(suggestTool(suggestions, loaded.tiers, host.Publish, time.Now))
-	host.AddBoard((&watcherBoard{loop: loop, suggestions: suggestions}).spec())
+	host.AddBoard((&watcherBoard{loop: loop, suggestions: suggestions, readOnly: host.ToolIsReadOnly}).spec())
 	if host.Enabled(pullrequests.BoardName) {
 		host.AddColumn(pullrequests.BoardName, suggestionColumn(suggestions))
 	}

@@ -158,7 +158,7 @@ func TestTurnStartedByAMessageKeepsTheMessageAndTheToolsTheAgentCalled(t *testin
 	fixture.nextPrompt()
 	fixture.nextPublished()
 
-	recorded := fixture.loop.turns()
+	recorded := fixture.loop.conversation().turns
 	if len(recorded) != 1 || !slices.Equal(recorded[0].messages, []string{"check on storefront-1"}) || !slices.Equal(recorded[0].toolUses, calls) {
 		t.Fatalf("recorded turns = %+v", recorded)
 	}
@@ -173,5 +173,17 @@ func TestFailedTurnPublishesTheError(t *testing.T) {
 	if result.Board != pluginName || result.Kind != eventFailed || !strings.Contains(result.Summary, "claude is not logged in") ||
 		result.Detail != "claude is not logged in" {
 		t.Fatalf("result = %+v", result)
+	}
+}
+
+func TestTakingQueuedMessagesMarksTheTurnWorkingInTheSameStep(t *testing.T) {
+	fixture := newHarness(t, 30)
+	fixture.loop.messages = []string{"Look at the build."}
+
+	_, messages := fixture.loop.take()
+
+	state := fixture.loop.conversation()
+	if !state.working || len(state.queued) != 0 || len(messages) != 1 {
+		t.Fatalf("working = %v, queued = %q, taken = %q", state.working, state.queued, messages)
 	}
 }
