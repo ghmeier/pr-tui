@@ -9,7 +9,7 @@ updated: 2026-12-04
 
 # Watcher chat, suggestion key, merge events, workflow and session tools
 
-Continues [the plan](../plan/2026-12-04-watcher-chat.md). All six steps landed on main: #35 tool uses, #36 chat, #37 workflow tools, #38 suggestion key, #39 merge events, #40 start_session. No release is tagged yet.
+Continues [the plan](../plan/2026-12-04-watcher-chat.md). All six steps landed on main: #35 tool uses, #36 chat, #37 workflow tools, #38 suggestion key, #39 merge events, #40 start_session. Released as v0.7.2.
 
 ## What was built
 
@@ -31,5 +31,5 @@ Continues [the plan](../plan/2026-12-04-watcher-chat.md). All six steps landed o
 
 - Turn the new pieces on in your config: `[agent_sessions] window_command = ["kitty", "@", "launch", "--type=tab", "--cwd={directory}"]`, and `[workflows] agent_workflows` with the workflows the watcher may start, plus watcher instructions saying when (for example "after a gazebo pull request merges, run Run Command with ...").
 - `start_session` has not opened a real kitty tab yet; it is covered only by tests with `shell.Run` replaced. Watch the first one.
-- Tag a release once these have been tried (`brew upgrade --cask prs` after).
+- v0.7.2 is tagged and released with all of this; upgrade with `brew upgrade --cask prs`.
 - A failed lookup after a pull request leaves publishes nothing; consider a retry if merges go unnoticed.
