@@ -51,6 +51,7 @@ type liveWatcher struct {
 	program  *tea.Program
 	client   *plugintest.ToolClient
 	publish  func(events ...plugin.Event)
+	seen     <-chan string
 	signIn   pullrequests.PullRequest
 	tidy     pullrequests.PullRequest
 }
@@ -76,7 +77,7 @@ func startWatcher(t *testing.T, watcherSettings string) *liveWatcher {
 		t.Fatal(err)
 	}
 	observed := &observedModel{model: host.Model()}
-	live := &liveWatcher{t: t, provider: provider, observed: observed, publish: publisher.host.Publish, signIn: signIn, tidy: tidy}
+	live := &liveWatcher{t: t, provider: provider, observed: observed, publish: publisher.host.Publish, seen: publisher.seen, signIn: signIn, tidy: tidy}
 	t.Cleanup(observed.model.ServeTools())
 	live.program = plugintest.RunProgram(t, observed)
 	live.program.Send(tea.WindowSizeMsg{Width: 200, Height: 30})
@@ -135,6 +136,22 @@ func (live *liveWatcher) wakeWith(kind string) plugin.Event {
 	return event
 }
 
+// waitForEvent waits until an event of the kind is published.
+func (live *liveWatcher) waitForEvent(kind string) {
+	live.t.Helper()
+	deadline := time.After(5 * time.Second)
+	for {
+		select {
+		case seen := <-live.seen:
+			if seen == kind {
+				return
+			}
+		case <-deadline:
+			live.t.Fatalf("no %s event", kind)
+		}
+	}
+}
+
 func (live *liveWatcher) nextPrompt() string {
 	live.t.Helper()
 	select {
@@ -184,6 +201,7 @@ func TestMessageTypedInTheChatStartsATurnAtOnceEvenWhenTheHourlyCapIsReached(t *
 	live.wakeWith(pullrequests.EventCIFailed)
 	live.nextPrompt()
 	live.wakeWith(pullrequests.EventApproved)
+	live.waitForEvent(eventPaused)
 	live.openChat()
 
 	live.say("Check the sign-in form again.")

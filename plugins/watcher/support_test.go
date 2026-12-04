@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	tea "github.com/charmbracelet/bubbletea"
+
 	"github.com/ghmeier/pr-tui/internal/config/configtest"
 	"github.com/ghmeier/pr-tui/internal/plugin"
 	"github.com/ghmeier/pr-tui/internal/ui"
@@ -205,8 +207,12 @@ func (fixture *harness) completeTurn(event plugin.Event) (prompt string, result 
 	return prompt, fixture.nextPublished()
 }
 
-// publisherPlugin is a plugin that keeps its host, so that a test can publish events as a board would.
-type publisherPlugin struct{ host *plugin.Host }
+// publisherPlugin is a plugin that keeps its host, so that a test can publish events as a board would,
+// and passes on the kinds of the events it sees, so that a test can wait for one.
+type publisherPlugin struct {
+	host *plugin.Host
+	seen chan string
+}
 
 func (*publisherPlugin) Name() string { return "publisher" }
 
@@ -214,6 +220,16 @@ func (*publisherPlugin) Flags(*flag.FlagSet) {}
 
 func (publisher *publisherPlugin) Setup(host *plugin.Host) error {
 	publisher.host = host
+	publisher.seen = make(chan string, 100)
+	host.Subscribe(func(events []plugin.Event) tea.Cmd {
+		for _, event := range events {
+			select {
+			case publisher.seen <- event.Kind:
+			default:
+			}
+		}
+		return nil
+	})
 	host.AddTool(plugin.Tool{Name: "ping", Description: "Does nothing.", Run: func(plugin.ToolCall) plugin.ToolResult {
 		return plugin.ToolResult{Value: "pong"}
 	}})
