@@ -436,6 +436,41 @@ func TestEnterOnASuggestionShowsItsReason(t *testing.T) {
 	live.waitFor(live.signIn.URL)
 }
 
+func TestWOnAPullRequestWithASuggestionShowsItsReason(t *testing.T) {
+	live := startWatcher(t, "")
+	live.suggest("merge", "Approved, and every comment is answered.")
+	live.waitFor(suggestionMark)
+	live.waitFor("watcher suggestion")
+
+	live.press("w")
+
+	live.waitFor("every comment is answered")
+	live.waitFor(live.signIn.URL)
+}
+
+func TestWIsNotOfferedOnAPullRequestWithoutASuggestion(t *testing.T) {
+	live := startWatcher(t, "")
+
+	live.press("w")
+
+	live.waitFor(live.signIn.Title)
+	if screen := live.observed.text(); strings.Contains(screen, "watcher suggestion") || strings.Contains(screen, live.signIn.URL) {
+		t.Fatalf("screen = %s", screen)
+	}
+}
+
+func TestWShowsBothTheReadyAndTheMergeSuggestionOfAPullRequest(t *testing.T) {
+	live := startWatcher(t, "")
+	live.suggest("ready", "The draft is complete.")
+	live.suggest("merge", "Approved and CI passed.")
+	live.waitFor(suggestionMark)
+
+	live.press("w")
+
+	live.waitFor("The draft is complete.")
+	live.waitFor("Approved and CI passed.")
+}
+
 func TestSuggestForAPullRequestNotOnTheBoardIsAToolError(t *testing.T) {
 	live := startWatcher(t, "")
 

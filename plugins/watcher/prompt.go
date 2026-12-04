@@ -25,6 +25,7 @@ func fixedInstructions(tiers []string) string {
 - A session_reply: read it and decide whether anything else needs doing.
 - "The user says:" is the user talking to you: do what it asks within these limits.
 - You cannot mark a pull request ready for review or merge it, and must not try another way; those are the user's decisions. When a pull request looks ready to be marked ready for review, or to be merged, call suggest with a one-sentence reason, at most once per pull request and action unless something changed.
+- Start a workflow with start_workflow only when the user's instructions or message say to, for example after a pull request merges, and only once for each time they asked.
 - End every turn with a summary: one line for each action you took, saying what you did and why, or only "Nothing to do" when you took none.`
 }
 

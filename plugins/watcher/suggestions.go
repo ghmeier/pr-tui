@@ -60,6 +60,13 @@ func (book *suggestionBook) all() []suggestion {
 	return slices.Clone(book.suggestions)
 }
 
+// forPullRequest returns the suggestions for the pull request, newest first.
+func (book *suggestionBook) forPullRequest(url string) []suggestion {
+	book.mutex.Lock()
+	defer book.mutex.Unlock()
+	return slices.DeleteFunc(slices.Clone(book.suggestions), func(advice suggestion) bool { return advice.url != url })
+}
+
 // has says whether there is a suggestion for the pull request.
 func (book *suggestionBook) has(url string) bool {
 	book.mutex.Lock()
@@ -147,6 +154,25 @@ func suggestionColumn(book *suggestionBook) plugin.Column {
 				return ui.PlainSegments(suggestionMark)
 			}
 			return nil
+		},
+	}
+}
+
+// suggestionAction opens what the watcher suggests for the selected pull request, so that the
+// reason can be read without leaving the pull request board.
+func suggestionAction(book *suggestionBook) plugin.Action {
+	return plugin.Action{
+		Key:   "w",
+		Label: "watcher suggestion",
+		Applies: func(selection plugin.Selection) bool {
+			return book.has(selection.Row.Key())
+		},
+		Run: func(selection plugin.Selection) plugin.Effect {
+			suggestions := book.forPullRequest(selection.Row.Key())
+			if len(suggestions) == 0 {
+				return plugin.Effect{Notice: "The suggestion has cleared"}
+			}
+			return plugin.Effect{Screen: newDetailScreen(selection, suggestionDetail(suggestions))}
 		},
 	}
 }

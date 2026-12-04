@@ -409,7 +409,8 @@ What it never does: mark a pull request ready for review, or merge one. `prs` ha
 the agent is told to leave them to you. When a pull request looks ready for either, it calls the `suggest`
 tool with a one-sentence reason. A suggestion shows as a 💡 in the pull request's State column and as a row
 on the Watcher board, and you act on it with the pull request board's own keys, `d` to mark it ready and `m`
-to merge. It clears itself when anything happens to that pull request, including it leaving the board, and
+to merge. On the pull request board, `w` opens the suggestions for the selected pull request, with each
+reason and when it was made; the key is only offered while there is one. It clears itself when anything happens to that pull request, including it leaving the board, and
 a new suggestion for the same pull request and action replaces the old one.
 
 Its scope is `[watcher] tiers`, by default your own pull requests. `[pull_requests] agent_tiers` is the hard
