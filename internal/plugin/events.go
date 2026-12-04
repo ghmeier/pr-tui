@@ -18,6 +18,8 @@ type Event struct {
 	Kind string
 	// Summary is one line for a person or an agent, such as "storefront #12: CI failed".
 	Summary string
+	// Detail is the full text when Summary shortens it, such as a whole reply.
+	Detail string
 	// Time is when the event was noticed. The host fills it in when the reporter leaves it zero.
 	Time time.Time
 }

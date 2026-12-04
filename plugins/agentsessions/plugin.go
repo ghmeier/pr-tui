@@ -32,6 +32,12 @@ func (*agentSessionsPlugin) Setup(host *plugin.Host) error {
 	if err != nil {
 		return err
 	}
+	if host.ToolServerURL() != "" {
+		provider = replyLineProvider{Provider: provider}
+	}
+	for _, tool := range tools(host, provider) {
+		host.AddTool(tool)
+	}
 	if host.Enabled(pullrequests.BoardName) {
 		host.AddColumn(pullrequests.BoardName, pullRequestColumn(provider))
 		host.AddAction(pullrequests.BoardName, pullRequestMessageAction(provider))

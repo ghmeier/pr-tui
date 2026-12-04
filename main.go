@@ -85,7 +85,10 @@ func main() {
 	if *once {
 		err = host.PrintOnce(os.Stdout, terminalWidth())
 	} else {
-		_, err = tea.NewProgram(host.Model(), tea.WithAltScreen(), tea.WithMouseCellMotion()).Run()
+		model := host.Model()
+		stopServingTools := model.ServeTools()
+		_, err = tea.NewProgram(model, tea.WithAltScreen(), tea.WithMouseCellMotion()).Run()
+		stopServingTools()
 	}
 	if err != nil {
 		fail(err)

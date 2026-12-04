@@ -43,6 +43,17 @@ func (candidate tier) matches(row Row) bool {
 	return false
 }
 
+// tierName is the name of the first listed tier that matches the row, or empty when no order is
+// set or none of its tiers fits.
+func (settings boardSettings) tierName(row Row) string {
+	for _, candidate := range settings.Order {
+		if candidate.matches(row) {
+			return string(candidate)
+		}
+	}
+	return ""
+}
+
 // section is the index of the first listed tier that matches the row, and one past the last when
 // none does, so that pull requests in no listed tier come last.
 func (settings boardSettings) section(row plugin.Row) int {

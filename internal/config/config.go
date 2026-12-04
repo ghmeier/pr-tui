@@ -9,9 +9,11 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
+	"net"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -37,11 +39,27 @@ type Editor struct {
 	TextCommand []string
 }
 
+// MCP is where prs serves its tools to agents on this machine.
+type MCP struct {
+	// Address is a loopback host and a port, or empty when the tools are not served.
+	Address string
+}
+
+// loopbackHosts are the only hosts the tools may be served on, because they are served to this
+// machine only.
+var loopbackHosts = []string{"127.0.0.1", "::1", "localhost"}
+
+// IsLoopbackHost says whether the host name is one the tools may be served on.
+func IsLoopbackHost(host string) bool {
+	return slices.Contains(loopbackHosts, strings.ToLower(host))
+}
+
 // File is the validated form of the configuration file, with defaults applied.
 type File struct {
 	Plugins         []string
 	RefreshInterval time.Duration
 	Editor          Editor
+	MCP             MCP
 
 	sections map[string]map[string]any
 }
@@ -57,6 +75,9 @@ type rawFile struct {
 		// TextCommand has the same two forms as Command.
 		TextCommand any `toml:"text_command"`
 	} `toml:"editor"`
+	MCP struct {
+		Address string `toml:"address"`
+	} `toml:"mcp"`
 }
 
 // ResolvePath picks the configuration file: the --config flag, then $PRS_CONFIG, then the
@@ -110,10 +131,10 @@ func Load(path string) (*File, error) {
 	if _, err := toml.Decode(string(text), &everything); err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
-	// Every table except [editor] belongs to some other package.
+	// Every table except [editor] and [mcp] belongs to some other package.
 	sections := map[string]map[string]any{}
 	for name, value := range everything {
-		if table, isTable := value.(map[string]any); isTable && name != "editor" {
+		if table, isTable := value.(map[string]any); isTable && name != "editor" && name != "mcp" {
 			sections[name] = table
 		}
 	}
@@ -137,13 +158,13 @@ func Load(path string) (*File, error) {
 	return file, nil
 }
 
-// RejectUnknownSections fails on any table that is neither [editor] nor one of the known
+// RejectUnknownSections fails on any table that is neither [editor], [mcp], nor one of the known
 // sections, which are the tables that the caller's packages read. The error does not name
 // the file; the caller does, once, for every error it reports.
 func (file *File) RejectUnknownSections(known ...string) error {
 	for _, name := range slices.Sorted(maps.Keys(file.sections)) {
 		if !slices.Contains(known, name) {
-			return fmt.Errorf("unknown section [%s]; known sections: editor, %s", name, strings.Join(known, ", "))
+			return fmt.Errorf("unknown section [%s]; known sections: editor, mcp, %s", name, strings.Join(known, ", "))
 		}
 	}
 	return nil
@@ -199,6 +220,25 @@ func editorCommandFrom(key string, value any, fallback []string) ([]string, erro
 	return command, nil
 }
 
+// validateMCPAddress accepts an empty address, which leaves the tools unserved, and otherwise a
+// loopback host with a port.
+func validateMCPAddress(address string) error {
+	if address == "" {
+		return nil
+	}
+	host, port, err := net.SplitHostPort(address)
+	if err != nil {
+		return fmt.Errorf("[mcp] address %q must be a host and a port, such as \"127.0.0.1:7341\"", address)
+	}
+	if !IsLoopbackHost(host) {
+		return fmt.Errorf("[mcp] address %q must use 127.0.0.1, ::1, or localhost, because the tools are served on this machine only", address)
+	}
+	if number, err := strconv.Atoi(port); err != nil || number < 1 || number > 65535 {
+		return fmt.Errorf("[mcp] address %q needs a port from 1 to 65535, such as \"127.0.0.1:7341\"", address)
+	}
+	return nil
+}
+
 func validate(raw rawFile) (*File, error) {
 	editorCommand, err := editorCommandFrom("command", raw.Editor.Command, defaultEditorCommand)
 	if err != nil {
@@ -208,7 +248,11 @@ func validate(raw rawFile) (*File, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := validateMCPAddress(raw.MCP.Address); err != nil {
+		return nil, err
+	}
 	result := &File{
+		MCP:             MCP{Address: raw.MCP.Address},
 		Plugins:         raw.Plugins,
 		RefreshInterval: defaultRefreshInterval,
 		Editor: Editor{
@@ -244,6 +288,12 @@ plugins = ["pull_requests"]
 
 # How often the board refreshes itself, as a Go duration such as "90s" or "5m", at least "1s".
 refresh_interval = "3m"
+
+# Where prs serves its tools to Claude Code and other agents, on this machine only. Default "", off.
+# The host must be 127.0.0.1, ::1, or localhost, with a port. Add it to Claude Code with:
+#   claude mcp add --transport http prs http://127.0.0.1:7341/mcp
+# [mcp]
+# address = "127.0.0.1:7341"
 
 # The editor the "v" key opens a pull request's worktree in.
 [editor]

@@ -54,6 +54,7 @@ type Host struct {
 	columns     []pendingColumn
 	actions     []pendingAction
 	events      *eventHub
+	tools       []pendingTool
 }
 
 // NewHost sets up the plugins that the configuration file enables, in the order it lists them.
@@ -128,7 +129,7 @@ func (host *Host) resolveContributions() error {
 			return err
 		}
 	}
-	return nil
+	return host.validateTools()
 }
 
 func (host *Host) boardIndex(name string) (int, bool) {
