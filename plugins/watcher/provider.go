@@ -1,11 +1,6 @@
 package watcher
 
-import (
-	"fmt"
-	"maps"
-	"slices"
-	"strings"
-)
+import "github.com/ghmeier/pr-tui/internal/registry"
 
 // Provider is the agent that does the watching. It may block.
 type Provider interface {
@@ -33,27 +28,18 @@ type ProviderSettings struct {
 // the login of the tool it calls is its credential.
 type ProviderFactory func(settings ProviderSettings) (Provider, error)
 
-var providerFactories = map[string]ProviderFactory{}
+var providers = registry.New[ProviderFactory](pluginName, "watcher provider")
 
 // RegisterProvider makes a provider selectable by the name used in the configuration file.
 // Providers call it from init, so a program gets the providers it imports.
 func RegisterProvider(name string, factory ProviderFactory) {
-	if _, taken := providerFactories[name]; taken {
-		panic(fmt.Sprintf("watcher provider %q is registered twice", name))
-	}
-	providerFactories[name] = factory
-}
-
-func providerNames() []string {
-	return slices.Sorted(maps.Keys(providerFactories))
+	providers.Register(name, factory)
 }
 
 func newProvider(name string, settings ProviderSettings) (Provider, error) {
-	factory, known := providerFactories[name]
-	if !known {
-		return nil, fmt.Errorf(
-			"[%s] provider %q is not supported; supported providers: %s", pluginName, name, strings.Join(providerNames(), ", "),
-		)
+	factory, err := providers.Lookup(name)
+	if err != nil {
+		return nil, err
 	}
 	return factory(settings)
 }

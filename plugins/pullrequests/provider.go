@@ -1,10 +1,6 @@
 package pullrequests
 
-import (
-	"fmt"
-	"slices"
-	"strings"
-)
+import "github.com/ghmeier/pr-tui/internal/registry"
 
 // Provider is where pull requests come from. Every method that takes a pull request or a
 // repository is given the values the provider itself returned, and may block on the network.
@@ -49,32 +45,18 @@ type SectionDecoder func(name string, target any) error
 
 type ProviderFactory func(decodeSection SectionDecoder) (Provider, error)
 
-var providerFactories = map[string]ProviderFactory{}
+var providers = registry.New[ProviderFactory](pluginName, "pull request provider")
 
 // RegisterProvider makes a provider selectable by the name used in the configuration file.
 // Providers call it from init, so a program gets the providers it imports.
 func RegisterProvider(name string, factory ProviderFactory) {
-	if _, taken := providerFactories[name]; taken {
-		panic(fmt.Sprintf("pull request provider %q is registered twice", name))
-	}
-	providerFactories[name] = factory
-}
-
-func providerNames() []string {
-	names := make([]string, 0, len(providerFactories))
-	for name := range providerFactories {
-		names = append(names, name)
-	}
-	slices.Sort(names)
-	return names
+	providers.Register(name, factory)
 }
 
 func NewProvider(name string, decodeSection SectionDecoder) (Provider, error) {
-	factory, known := providerFactories[name]
-	if !known {
-		return nil, fmt.Errorf(
-			"[pull_requests] provider %q is not supported; supported providers: %s", name, strings.Join(providerNames(), ", "),
-		)
+	factory, err := providers.Lookup(name)
+	if err != nil {
+		return nil, err
 	}
 	return factory(decodeSection)
 }
