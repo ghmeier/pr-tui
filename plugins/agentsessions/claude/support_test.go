@@ -98,6 +98,11 @@ func entry(directory, branch string, at time.Time, text string) string {
 	return rawEntry(directory, branch, at, map[string]any{"type": "user", "message": map[string]any{"content": text}})
 }
 
+// conversationFields is the fields of a transcript line whose message holds the given content blocks.
+func conversationFields(entryType string, blocks ...map[string]any) map[string]any {
+	return map[string]any{"type": entryType, "message": map[string]any{"content": blocks}}
+}
+
 // rawEntry is one transcript line with the given fields besides the directory, branch, and time.
 func rawEntry(directory, branch string, at time.Time, fields map[string]any) string {
 	fields["cwd"], fields["gitBranch"], fields["timestamp"] = directory, branch, at.Format(time.RFC3339Nano)

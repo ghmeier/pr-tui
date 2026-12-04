@@ -100,15 +100,9 @@ func TestSessionsCollectPullRequestsAndDocumentsNewestFirstWithoutDuplicates(t *
 func TestSessionsCountOnlyWhatTheConversationSaysAsMentions(t *testing.T) {
 	fake := installFakeClaude(t)
 	fake.agents = []map[string]any{listed("id-1", "storefront-1", "/launch", "idle")}
-	toolResult := map[string]any{"type": "user", "message": map[string]any{"content": []map[string]any{
-		{"type": "tool_result", "content": "https://github.com/acme/listed/pull/1 in .apl/plan/listed.md"},
-	}}}
-	toolUse := map[string]any{"type": "assistant", "message": map[string]any{"content": []map[string]any{
-		{"type": "tool_use", "input": map[string]any{"url": "https://github.com/acme/fetched/pull/2"}},
-	}}}
-	said := map[string]any{"type": "user", "message": map[string]any{"content": []map[string]any{
-		{"type": "text", "text": "please look at https://github.com/acme/storefront/pull/3"},
-	}}}
+	toolResult := conversationFields("user", map[string]any{"type": "tool_result", "content": "https://github.com/acme/listed/pull/1 in .apl/plan/listed.md"})
+	toolUse := conversationFields("assistant", map[string]any{"type": "tool_use", "input": map[string]any{"url": "https://github.com/acme/fetched/pull/2"}})
+	said := conversationFields("user", map[string]any{"type": "text", "text": "please look at https://github.com/acme/storefront/pull/3"})
 	fake.writeTranscript(t, "id-1",
 		rawEntry("/launch", "main", startedAt, toolResult),
 		rawEntry("/launch", "main", startedAt, toolUse),

@@ -116,7 +116,7 @@ func TestStartSessionRunsTheWindowCommandInTheCheckoutWithTheProvidersCommandLin
 
 	name := fixture.source.Name + "-1"
 	prompt := "CI failed on the lint step. Fix it.\n\nThis session was started by prs for " + fixture.signIn.URL +
-		". " + replyLine(Session{Name: name})
+		". " + answerLine(name)
 	expected := []string{"open-window", "--cwd=" + checkout, "fake-agent", "--name", name, prompt}
 	if ran := commands.all(); failed || len(ran) != 1 || !slices.Equal(ran[0], expected) {
 		t.Fatalf("failed = %v, ran = %q, expected %q", failed, ran, expected)

@@ -134,7 +134,7 @@ func scanTranscript(sessionID string) (transcript, error) {
 			var entry transcriptEntry
 			if json.Unmarshal(line, &entry) == nil {
 				scanned.read(entry)
-				mentioned := []byte(entry.mentionedText())
+				mentioned := entry.mentionedText()
 				pullRequests = append(pullRequests, pullRequestsIn(mentioned)...)
 				documents = append(documents, documentsIn(mentioned)...)
 			}
@@ -159,20 +159,20 @@ func (scanned *transcript) read(entry transcriptEntry) {
 	}
 }
 
-func pullRequestsIn(line []byte) []agentsessions.PullRequestReference {
+func pullRequestsIn(text string) []agentsessions.PullRequestReference {
 	var found []agentsessions.PullRequestReference
-	for _, match := range pullRequestPattern.FindAllSubmatch(line, -1) {
-		if number, err := strconv.Atoi(string(match[3])); err == nil {
-			found = append(found, agentsessions.PullRequestReference{Repository: string(match[1]) + "/" + string(match[2]), Number: number})
+	for _, match := range pullRequestPattern.FindAllStringSubmatch(text, -1) {
+		if number, err := strconv.Atoi(match[3]); err == nil {
+			found = append(found, agentsessions.PullRequestReference{Repository: match[1] + "/" + match[2], Number: number})
 		}
 	}
 	return found
 }
 
-func documentsIn(line []byte) []string {
+func documentsIn(text string) []string {
 	var found []string
-	for _, match := range documentPattern.FindAllSubmatch(line, -1) {
-		found = append(found, string(match[1])+"/"+string(match[2]))
+	for _, match := range documentPattern.FindAllStringSubmatch(text, -1) {
+		found = append(found, match[1]+"/"+match[2])
 	}
 	return found
 }

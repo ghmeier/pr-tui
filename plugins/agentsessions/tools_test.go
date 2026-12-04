@@ -58,11 +58,14 @@ func eventually(t *testing.T, description string, check func() bool) {
 	}
 }
 
-// replyLine is the line that tells a session how to answer.
-func replyLine(session Session) string {
-	return fmt.Sprintf("To answer, call the prs tool reply with session %q. "+
-		"Do not answer with SendMessage: this message came through a relay that has already exited, and sessions with names like prs-… are unrelated. "+
-		"If you do not have the prs reply tool, tell the user your answer instead.", session.Name)
+func TestAnswerLineNamesTheReplyToolAndTheSessionAndForbidsSendMessage(t *testing.T) {
+	line := answerLine("storefront-1")
+
+	for _, expected := range []string{"prs tool reply", `"storefront-1"`, "Do not answer with SendMessage"} {
+		if !strings.Contains(line, expected) {
+			t.Errorf("answer line %q does not contain %q", line, expected)
+		}
+	}
 }
 
 func TestReplyPublishesASessionReplyEventWithTheFullTextInDetail(t *testing.T) {
@@ -134,7 +137,7 @@ func TestMessageSessionSendsToTheSessionWithTheIdAndEndsWithTheReplyLine(t *test
 	if failed || len(provider.sent) != 1 || provider.sent[0].session.ID != session.ID {
 		t.Fatalf("failed = %v, sent = %+v", failed, provider.sent)
 	}
-	if expected := "Please rebase.\n\n" + replyLine(session); provider.sent[0].text != expected {
+	if expected := "Please rebase.\n\n" + answerLine(session.Name); provider.sent[0].text != expected {
 		t.Fatalf("text = %q, expected %q", provider.sent[0].text, expected)
 	}
 }
@@ -161,7 +164,7 @@ func TestMessageActionEndsWithTheReplyLineWhenTheToolServerIsConfigured(t *testi
 
 	plugintest.Press(t, model, "c")
 
-	if len(provider.sent) != 1 || !strings.HasSuffix(provider.sent[0].text, "Please rename the helper.\n\n"+replyLine(session)) {
+	if len(provider.sent) != 1 || !strings.HasSuffix(provider.sent[0].text, "Please rename the helper.\n\n"+answerLine(session.Name)) {
 		t.Fatalf("sent = %+v", provider.sent)
 	}
 }
