@@ -79,6 +79,10 @@ type Column struct {
 	// a space, and it loads and delivers data like any other column, so Selection.Data still
 	// finds it by its own Header.
 	Within string
+	// Group, when set, clusters the rows of a section that share a non-empty value: each moves up
+	// to just after the first row with that value, keeping their order. It runs on the update loop
+	// whenever the column's data arrives, so rows may move once after a refresh.
+	Group func(row Row, data any) string
 }
 
 // Fetch is one background lookup of column data. A fetch that fails leaves its cells unloaded.
@@ -395,7 +399,10 @@ type Board struct {
 	// Reload is optional. It returns the current version of one row, or nil when the row no
 	// longer belongs on the board. It runs on a background goroutine, and it is what an
 	// Effect.RefreshRow uses instead of Load.
-	Reload  func(row Row) (Row, error)
+	Reload func(row Row) (Row, error)
+	// Section, when set, ranks each row; lower sections are shown first, and rows keep the order
+	// Load gave them within a section. It runs on the update loop.
+	Section func(row Row) int
 	Columns []Column
 	Actions []Action
 	Facets  []Facet

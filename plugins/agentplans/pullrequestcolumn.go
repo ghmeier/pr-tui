@@ -30,6 +30,16 @@ func (settings settings) pullRequestColumn() plugin.Column {
 			}
 			return segments
 		},
+		// Pull requests linked to the same document sit together on the board. A document's file is
+		// only unique within its checkout, so the repository is part of the key.
+		Group: func(row plugin.Row, data any) string {
+			docs, _ := data.(linkedDocs)
+			pullRequestRow, isPullRequest := row.(pullrequests.Row)
+			if len(docs) == 0 || !isPullRequest {
+				return ""
+			}
+			return pullRequestRow.PullRequest.Repository.Name + "/" + docs[0].File
+		},
 		// Load runs on the update loop, so it only reads names and branches off the rows. Each
 		// fetch lists one checkout's documents on a background goroutine.
 		Load: func(rows []plugin.Row) []plugin.Fetch {

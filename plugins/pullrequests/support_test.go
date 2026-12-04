@@ -409,6 +409,8 @@ type setup struct {
 	editorCommand []string
 	arguments     []string
 	others        []plugin.Plugin
+	// order is the text of the order setting's list, or empty to leave the setting out.
+	order string
 }
 
 func newSetup(provider *fakeProvider) setup {
@@ -422,6 +424,15 @@ func (s setup) withArguments(arguments ...string) setup {
 
 func (s setup) withEditorCommand(command ...string) setup {
 	s.editorCommand = command
+	return s
+}
+
+func (s setup) withOrder(tiers ...string) setup {
+	quoted := make([]string, len(tiers))
+	for index, name := range tiers {
+		quoted[index] = fmt.Sprintf("%q", name)
+	}
+	s.order = strings.Join(quoted, ", ")
 	return s
 }
 
@@ -439,6 +450,10 @@ func (s setup) configurationText() string {
 	for _, word := range s.editorCommand {
 		command = append(command, fmt.Sprintf("%q", word))
 	}
+	order := ""
+	if s.order != "" {
+		order = "order = [" + s.order + "]\n"
+	}
 	return fmt.Sprintf(`
 plugins = [%s]
 refresh_interval = "5m"
@@ -450,7 +465,7 @@ command = [%s]
 [pull_requests]
 provider = %q
 clone_root = %q
-`, strings.Join(enabled, ", "), testEditorName, strings.Join(command, ", "), s.providerName(), testCloneRoot)
+%s`, strings.Join(enabled, ", "), testEditorName, strings.Join(command, ", "), s.providerName(), testCloneRoot, order)
 }
 
 // providerName is unique to the fake provider, so that one test can build two boards.
