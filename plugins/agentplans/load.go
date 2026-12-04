@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/ghmeier/pr-tui/internal/plugin"
 	"github.com/ghmeier/pr-tui/internal/shell"
@@ -110,6 +111,34 @@ func (checkout checkout) statusesByType() (map[string][]string, error) {
 	return statuses, nil
 }
 
+// authors maps each document's file to whoever first added it to the docs branch. The names are
+// a nicety, so a checkout that git cannot read just has none.
+func (checkout checkout) authors() map[string]string {
+	output, err := shell.RunIn(filepath.Join(checkout.path, ".apl"), "git", "log", "--diff-filter=A", "--name-only", "--format=@%an")
+	if err != nil {
+		return nil
+	}
+	return parseAuthors(string(output))
+}
+
+// parseAuthors reads git log output in which a line starting with "@" names the author of the
+// commit and the lines after it are the files that commit added. Commits come newest first, so
+// the last commit to add a file, which is the oldest, decides its author.
+func parseAuthors(log string) map[string]string {
+	authors := map[string]string{}
+	var current string
+	for _, line := range strings.Split(log, "\n") {
+		line = strings.TrimRight(line, "\r")
+		switch {
+		case strings.HasPrefix(line, "@"):
+			current = line[1:]
+		case line != "":
+			authors[line] = current
+		}
+	}
+	return authors
+}
+
 func (checkout checkout) rows() ([]Row, error) {
 	docs, err := checkout.docs()
 	if err != nil {
@@ -119,8 +148,10 @@ func (checkout checkout) rows() ([]Row, error) {
 	if err != nil {
 		return nil, err
 	}
+	authors := checkout.authors()
 	rows := make([]Row, len(docs))
 	for index, doc := range docs {
+		doc.Author = authors[doc.File]
 		path := filepath.Join(checkout.path, ".apl", doc.File)
 		// A document that cannot be read still has a row, only without pull requests.
 		if body, err := os.ReadFile(path); err == nil {

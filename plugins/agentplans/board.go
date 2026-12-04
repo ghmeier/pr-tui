@@ -40,6 +40,7 @@ func board(settings settings) plugin.Board {
 			textColumn("Repository", false, 20, func(row Row) string { return row.Repository }),
 			textColumn("Type", false, 12, func(row Row) string { return row.Doc.Type }),
 			textColumn("Title", true, 0, func(row Row) string { return row.Doc.Title }),
+			textColumn("Author", false, 20, func(row Row) string { return row.Doc.Author }),
 			textColumn("Status", false, 12, func(row Row) string { return row.Doc.Status }),
 			textColumn("Tags", false, 30, func(row Row) string { return strings.Join(row.Doc.Tags, ", ") }),
 			textColumn("Updated", false, 0, func(row Row) string { return row.Doc.Updated }),

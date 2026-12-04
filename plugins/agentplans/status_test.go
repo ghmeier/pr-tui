@@ -53,7 +53,7 @@ func TestRowStatusesComeFromAplTypesForTheDocumentsType(t *testing.T) {
 		t.Fatalf("statuses = %v and %v", rows[0].Statuses, rows[1].Statuses)
 	}
 	expected := call{directory: path, arguments: []string{"apl", "types", "--json"}}
-	if len(apl.calls) != 2 || !reflect.DeepEqual(apl.calls[1], expected) {
+	if len(apl.calls) != 3 || !reflect.DeepEqual(apl.calls[1], expected) {
 		t.Fatalf("calls = %v, expected apl types to run once after apl ls in %s", apl.calls, path)
 	}
 }

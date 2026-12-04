@@ -209,7 +209,8 @@ Description view keys:
 
 The `agent_plans` plugin adds a board of the `apl` documents
 (plans, research notes, and handoffs) in your local checkouts, newest first, with the pull
-request numbers each document mentions and, in a Tags column, its tags. It
+request numbers each document mentions, its tags, and its author (whoever first added it to the
+docs branch, read with git from the checkout's `.apl` directory; blank when git cannot say). It
 needs `apl` on your `PATH` and is off until you add `"agent_plans"` to `plugins`. Each entry
 of `repositories` must be a directory with a `.apl` directory inside, and two entries cannot
 have the same directory name, because the name is how the board tells repositories apart. The filter menu (`f`) narrows by repository, type, and
