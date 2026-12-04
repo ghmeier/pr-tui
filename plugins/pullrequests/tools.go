@@ -84,7 +84,7 @@ func (board *pullRequestBoard) listPullRequests(call plugin.ToolCall) plugin.Too
 			Draft: pullRequest.IsDraft, HeadBranch: pullRequest.HeadBranch, BaseBranch: pullRequest.BaseBranch, ReviewDecision: pullRequest.ReviewDecision.String(),
 			Conflict: pullRequest.HasConflicts, AutoMerge: pullRequest.AutoMerge, InMergeQueue: pullRequest.InMergeQueue,
 			RequestedReviewers: nonNil(pullRequest.RequestedUsers), RequestedTeams: nonNil(pullRequest.RequestedTeams),
-			Tier: board.settings.tierName(row), Tiers: matchingTiers(row), AgentsMayChange: board.settings.agentsMayChange(row), Cells: toolRow.Cells,
+			Tier: board.settings.tierName(row), Tiers: matchingTiers(row), AgentsMayChange: row.AgentsMayChange, Cells: toolRow.Cells,
 		}
 	}
 	return plugin.ToolResult{Value: summaries}
@@ -195,7 +195,7 @@ func (board *pullRequestBoard) enableAutoMerge(call plugin.ToolCall) plugin.Tool
 		return plugin.ToolError(err)
 	}
 	pullRequest := row.PullRequest
-	if !board.settings.agentsMayChange(row) {
+	if !row.AgentsMayChange {
 		return plugin.ToolError(fmt.Errorf("%s is outside the tiers agents may change: [pull_requests] agent_tiers does not include it; nothing was changed", pullRequest.label()))
 	}
 	if pullRequest.IsDraft {

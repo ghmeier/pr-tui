@@ -20,8 +20,12 @@ type replyLineProvider struct {
 }
 
 func (provider replyLineProvider) Send(session Session, message string) error {
-	line := fmt.Sprintf("To answer, call the prs tool reply with session %q.", session.Name)
-	return provider.Provider.Send(session, strings.TrimRight(message, "\n")+"\n\n"+line)
+	return provider.Provider.Send(session, strings.TrimRight(message, "\n")+"\n\n"+answerLine(session.Name))
+}
+
+// answerLine tells a session how to answer prs.
+func answerLine(sessionName string) string {
+	return fmt.Sprintf("To answer, call the prs tool reply with session %q.", sessionName)
 }
 
 func tools(host *plugin.Host, provider Provider) []plugin.Tool {

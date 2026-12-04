@@ -4,6 +4,7 @@ package pullrequests
 
 import (
 	"flag"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -96,7 +97,19 @@ func (board *pullRequestBoard) reload(row plugin.Row) (plugin.Row, error) {
 	if err != nil || !open {
 		return nil, err
 	}
-	return Row{PullRequest: pr, Viewer: previous.Viewer, TeamMembers: previous.TeamMembers}, nil
+	return board.newRow(pr, previous.Viewer, previous.TeamMembers), nil
+}
+
+// newRow is the one place that decides what a row knows about the board's settings.
+func (board *pullRequestBoard) newRow(pr PullRequest, viewer string, teamMembers []string) Row {
+	row := Row{
+		PullRequest: pr,
+		Viewer:      viewer,
+		TeamMembers: teamMembers,
+		Checkout:    filepath.Join(board.settings.CloneRoot, pr.Repository.Name),
+	}
+	row.AgentsMayChange = board.settings.agentsMayChange(row)
+	return row
 }
 
 func (board *pullRequestBoard) load() ([]plugin.Row, error) {
@@ -109,7 +122,7 @@ func (board *pullRequestBoard) load() ([]plugin.Row, error) {
 	slices.SortStableFunc(pullRequests, func(first, second PullRequest) int { return second.UpdatedAt.Compare(first.UpdatedAt) })
 	rows := make([]plugin.Row, len(pullRequests))
 	for index, pr := range pullRequests {
-		rows[index] = Row{PullRequest: pr, Viewer: viewer, TeamMembers: membersByOwner[strings.ToLower(pr.Repository.Owner)]}
+		rows[index] = board.newRow(pr, viewer, membersByOwner[strings.ToLower(pr.Repository.Owner)])
 	}
 	return inStackOrder(rows), nil
 }

@@ -55,6 +55,7 @@ repositories = ["~/git/storefront", "~/git/billing"]   # required; checkouts tha
 [agent_sessions]                   # read only when "agent_sessions" is in plugins; every key is optional
 provider = "claude"                # only "claude" is supported; default "claude"
 relay_model = "haiku"              # the model that relays a message to a session; default "haiku"
+# window_command = ["kitty", "@", "launch", "--type=tab", "--cwd={directory}"]   # opens a window for start_session; default off
 
 [watcher]                          # read only when "watcher" is in plugins; needs [mcp] address
 provider = "claude"                # only "claude" is supported; default "claude"
@@ -241,6 +242,23 @@ send a message, so prs runs a one-shot `claude -p` that can only call `SendMessa
 `relay_model`, which takes a few seconds. A session is addressed by its name, so a send fails when two
 live sessions share one; rename one with `/rename`.
 
+When the `[mcp] address` tool server is on, agents can also start a session with the `start_session` tool, for a pull
+request that needs work and has no live session. It opens a new terminal tab in the pull request's checkout
+(`<clone_root>/<repository name>`) running an interactive `claude` session named `<repository>-<number>`, with the
+agent's prompt and a line saying how to answer `prs`. Opening windows depends on your terminal, so it is off until
+you set `window_command`: the command that opens a window or tab. `prs` adds the session's command line at the end and
+replaces `{directory}` in any argument with the checkout. For kitty, which needs remote control enabled in
+`kitty.conf` (`allow_remote_control yes`):
+
+```toml
+[agent_sessions]
+window_command = ["kitty", "@", "launch", "--type=tab", "--cwd={directory}"]
+```
+
+The tool refuses a pull request outside `[pull_requests] agent_tiers`, a pull request that a live session already
+works on, and a second start for the same pull request within 10 minutes, because a new session takes a while to show
+in the list.
+
 ## Workflows
 
 The `workflows` plugin adds boards of CI/CD workflow runs across several repositories. It is
@@ -371,6 +389,7 @@ The tools:
 | `enable_auto_merge` | Turns on auto-merge with a squash commit. It refuses a draft, and a pull request outside `agent_tiers`. |
 | `list_sessions` | The live agent sessions, with the pull requests each has mentioned. Needs `agent_sessions`. |
 | `message_session` | Sends a message to a session by its id. Needs `agent_sessions`. |
+| `start_session` | Opens a new terminal tab with a session in a pull request's checkout, for a pull request in `agent_tiers` that no live session works on. Needs `agent_sessions` and its `window_command`. |
 | `suggest` | Suggests that you mark a pull request ready or merge it, with a reason. Needs `watcher`. |
 | `reply` | A session's answer to a message from `prs`: it appears as a `session_reply` event. Needs `agent_sessions`. |
 

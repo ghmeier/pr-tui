@@ -2,6 +2,7 @@ package claude
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -16,6 +17,14 @@ func sessionsOf(t *testing.T) []agentsessions.Session {
 		t.Fatal(err)
 	}
 	return sessions
+}
+
+func TestStartCommandPassesThePromptAfterTheEndOfFlagsSoALeadingDashStaysText(t *testing.T) {
+	command := provider{}.StartCommand("storefront-1", "- Fix the lint step.")
+
+	if expected := []string{"claude", "--name", "storefront-1", "--", "- Fix the lint step."}; !slices.Equal(command, expected) {
+		t.Fatalf("command = %q, expected %q", command, expected)
+	}
 }
 
 func TestSessionsMapsTheStatusOfEachListedSessionIncludingABackgroundState(t *testing.T) {

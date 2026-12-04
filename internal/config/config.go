@@ -357,6 +357,11 @@ repositories = ["your-organization/your-repository"]
 # provider = "claude"
 # Model that relays each message to a session. A small model keeps a send to a few seconds.
 # relay_model = "haiku"
+# The command that opens a new terminal window or tab for a session that the start_session tool starts.
+# prs adds the session's command line at the end and replaces {directory} in any argument with the pull
+# request's checkout. Leave it out to turn start_session off. For a kitty tab (needs remote control on in
+# kitty.conf; see the README):
+# window_command = ["kitty", "@", "launch", "--type=tab", "--cwd={directory}"]
 
 # Only read when "watcher" is in the plugins list above. Needs [mcp] address above, because the
 # watcher reads the board through prs's tools. It wakes an agent when a pull request's CI fails, a
