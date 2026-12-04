@@ -77,6 +77,7 @@ func (pullRequests *pullRequestsPlugin) Setup(host *plugin.Host) error {
 		Load:    board.load,
 		Reload:  board.reload,
 		Section: board.section(),
+		Changes: pullRequestChanges,
 		Columns: board.columns(),
 		Actions: board.actions(),
 		Facets:  board.facets(selected, pullRequests.showBots),

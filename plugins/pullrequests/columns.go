@@ -171,7 +171,7 @@ func (board *pullRequestBoard) columns() []plugin.Column {
 		}, Load: board.loadLineCounts},
 		{Header: StateColumn, Cell: func(row plugin.Row, data any) []ui.Segment {
 			return ui.PlainSegments(row.(Row).stateMarks(board.reviewTeam, data))
-		}, Load: board.loadCIStates},
+		}, Load: board.loadCIStates, Changes: ciStateChanges},
 		{Header: "Review requested", MaxWidth: 30, Cell: func(row plugin.Row, _ any) []ui.Segment {
 			return row.(Row).reviewSegments(board.reviewTeam)
 		}},
