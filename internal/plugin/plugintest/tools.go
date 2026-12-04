@@ -4,9 +4,13 @@ import (
 	"context"
 	"io"
 	"net"
+	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -39,6 +43,40 @@ func RunProgram(t *testing.T, model tea.Model) *tea.Program {
 		<-finished
 	})
 	return program
+}
+
+// ObservedModel is a model with a copy of the last screen it drew, which a test can read while a
+// program runs it on another goroutine.
+type ObservedModel struct {
+	tea.Model
+	screen atomic.Value
+}
+
+// Observe wraps the model so that its screen can be read with Screen.
+func Observe(model tea.Model) *ObservedModel { return &ObservedModel{Model: model} }
+
+func (observed *ObservedModel) Update(message tea.Msg) (tea.Model, tea.Cmd) {
+	_, command := observed.Model.Update(message)
+	observed.screen.Store(ansi.Strip(observed.Model.View()))
+	return observed, command
+}
+
+// Screen is the last screen drawn, without styling.
+func (observed *ObservedModel) Screen() string {
+	screen, _ := observed.screen.Load().(string)
+	return screen
+}
+
+// WaitForScreen waits until the screen shows the text.
+func (observed *ObservedModel) WaitForScreen(t *testing.T, text string) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for !strings.Contains(observed.Screen(), text) {
+		if time.Now().After(deadline) {
+			t.Fatalf("the screen never showed %q:\n%s", text, observed.Screen())
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
 }
 
 // ToolClient calls a model's tools through its MCP server.

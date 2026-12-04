@@ -424,10 +424,10 @@ is your home directory and a relative path is from the directory of the configur
 exist at startup and is read again at the start of every turn, so an edit applies to the next turn, and
 a turn fails if the file cannot be read then.
 
-The events it reacts to are every pull request event except one opening, and a session's reply. A pull
-request event wakes the watcher only while its pull request is on the board and in `tiers`, so the event
-for a pull request that was merged or closed is dropped. A session's reply and your own messages always
-wake it. It
+The events it reacts to are every pull request event except one opening, one leaving, and one closing
+without a merge, and a session's reply. A pull request event wakes the watcher only while its pull
+request is in `tiers`. A merged pull request wakes it when it was in `tiers` before it merged; one that
+was closed without merging does not. A session's reply and your own messages always wake it. It
 collects what arrives over 15 seconds into one turn, runs one turn at a time, and holds events that
 arrive during a turn for the next. `max_turns_per_hour` limits how many turns start in an hour; at the
 limit it says on the Events board when the next turn may run. Each turn's result appears there too, as a

@@ -17,6 +17,9 @@ type Event struct {
 	Kind string
 	// Summary is one line for a person or an agent, such as "storefront #12: CI failed".
 	Summary string
+	// Row is the row the event is about as the board last had it, when the reporter has one. It lets a
+	// subscriber on the update loop read a row that has left the board.
+	Row Row
 	// Detail is the full text when Summary shortens it, such as a whole reply.
 	Detail string
 	// Time is when the event was noticed. The host fills it in when the reporter leaves it zero.

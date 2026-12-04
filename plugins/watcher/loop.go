@@ -32,11 +32,12 @@ const capWindow = time.Hour
 const keptTurns = 200
 
 // isInteresting says whether the event is one the watcher should wake for: everything that
-// happens to a pull request except one appearing, and a session's reply.
+// happens to a pull request except one appearing, one leaving before it is known whether it was
+// merged or closed, one closed without merging, and a session's reply.
 func isInteresting(event plugin.Event) bool {
 	switch {
 	case event.Board == pullrequests.BoardName:
-		return event.Kind != pullrequests.EventOpened
+		return event.Kind != pullrequests.EventOpened && event.Kind != pullrequests.EventLeft && event.Kind != pullrequests.EventClosed
 	case event.Kind == agentsessions.ReplyKind:
 		return true
 	}

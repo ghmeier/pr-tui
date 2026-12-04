@@ -388,7 +388,8 @@ func TestActionsReloadOnlyTheChangedPullRequest(t *testing.T) {
 			if listings != listingsBefore {
 				t.Fatalf("every pull request was loaded %d more times", listings-listingsBefore)
 			}
-			if expected := []string{selected.URL}; !slices.Equal(reloaded, expected) {
+			// A pull request that the action merged is looked up once more, to say how it left the board.
+			if expected := []string{selected.URL}; !slices.Equal(slices.Compact(reloaded), expected) {
 				t.Fatalf("reloaded %v, expected %v", reloaded, expected)
 			}
 		})
