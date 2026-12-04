@@ -6,7 +6,9 @@ import "github.com/ghmeier/pr-tui/internal/registry"
 // docs branch. It may block on the network.
 type Provider interface {
 	// Logins maps commit author emails to account names, looking each email up through the commit
-	// given for it, in the git checkout at directory. An email the forge cannot match is absent.
+	// given for it, in the git checkout at directory. An email the forge cannot match is absent
+	// and is not an error. When a lookup fails, the accounts that were found are still returned
+	// beside the error, and the emails that are absent might still be matchable later.
 	Logins(directory string, commitByEmail map[string]string) (map[string]string, error)
 }
 

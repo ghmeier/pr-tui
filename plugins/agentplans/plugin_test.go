@@ -62,16 +62,13 @@ func (provider *fakeProvider) Logins(directory string, commitByEmail map[string]
 	defer provider.mutex.Unlock()
 	emails := slices.Sorted(maps.Keys(commitByEmail))
 	provider.asked = append(provider.asked, emails)
-	if provider.err != nil {
-		return nil, provider.err
-	}
 	found := map[string]string{}
 	for _, email := range emails {
 		if login, matched := provider.loginByEmail[email]; matched {
 			found[email] = login
 		}
 	}
-	return found, nil
+	return found, provider.err
 }
 
 // gitEntry is how git log prints a commit that added the files.
@@ -479,6 +476,28 @@ func TestAProviderErrorIsNotRememberedSoTheNextLoadAsksAgain(t *testing.T) {
 
 	if line := lineWith(model, authored.title); !strings.Contains(line, "ada-l") {
 		t.Fatalf("line = %q", line)
+	}
+}
+
+func TestAFailedLookupKeepsTheLoginsFoundAndAsksAgainOnlyAboutTheEmailsLeftOut(t *testing.T) {
+	apl := installFakeApl(t, false)
+	matched := doc{file: "plan/matched.md", kind: "plan", title: "Matched plan", updated: "2026-11-12"}
+	unmatched := doc{file: "plan/unmatched.md", kind: "plan", title: "Unmatched plan", updated: "2026-11-11"}
+	checkout := apl.newCheckout(t, "storefront", matched, unmatched)
+	apl.gitLog = gitEntry("Ada Lovelace", "ada@example.test", "aaa", matched.file) +
+		gitEntry("Guest Visitor", "guest@example.test", "bbb", unmatched.file)
+	apl.provider.loginByEmail["ada@example.test"] = "ada-l"
+	apl.provider.err = errors.New("the forge is unreachable")
+	model := startedModel(t, checkout)
+
+	plugintest.Press(t, model, "r")
+
+	if line := lineWith(model, matched.title); !strings.Contains(line, "ada-l") {
+		t.Fatalf("line = %q", line)
+	}
+	expected := [][]string{{"ada@example.test", "guest@example.test"}, {"guest@example.test"}}
+	if !reflect.DeepEqual(apl.provider.asked, expected) {
+		t.Fatalf("provider asked about %v, expected %v", apl.provider.asked, expected)
 	}
 }
 

@@ -3,6 +3,7 @@
 package github
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
 	"slices"
@@ -42,7 +43,8 @@ func repositoryOf(directory string) (string, error) {
 }
 
 // Logins asks GitHub who authored each email's commit. A commit whose author GitHub cannot match
-// to an account has a null login, and a call that fails leaves only its own email unanswered.
+// to an account has a null login, which is not an error. A call that fails leaves only its own
+// email unanswered, and the logins found by the other calls are returned beside the error.
 func (provider) Logins(directory string, commitByEmail map[string]string) (map[string]string, error) {
 	repository, err := repositoryOf(directory)
 	if err != nil {
@@ -58,14 +60,19 @@ func (provider) Logins(directory string, commitByEmail map[string]string) (map[s
 	var waiting sync.WaitGroup
 	slots := make(chan struct{}, concurrentLookups)
 	logins := map[string]string{}
-	for _, email := range emails {
+	failures := make([]error, len(emails))
+	for index, email := range emails {
 		waiting.Add(1)
 		slots <- struct{}{}
 		go func() {
 			defer func() { <-slots; waiting.Done() }()
 			output, err := shell.Run("gh", "api", "repos/"+repository+"/commits/"+commitByEmail[email], "--jq", ".author.login")
+			if err != nil {
+				failures[index] = fmt.Errorf("cannot look up the author of commit %s: %w", commitByEmail[email], err)
+				return
+			}
 			login := strings.TrimSpace(string(output))
-			if err != nil || login == "" || login == "null" {
+			if login == "" || login == "null" {
 				return
 			}
 			mutex.Lock()
@@ -74,5 +81,5 @@ func (provider) Logins(directory string, commitByEmail map[string]string) (map[s
 		}()
 	}
 	waiting.Wait()
-	return logins, nil
+	return logins, errors.Join(failures...)
 }

@@ -120,13 +120,16 @@ func TestLoginsLeavesOutAnEmailWhoseCommitHasANullOrEmptyLogin(t *testing.T) {
 	}
 }
 
-func TestLoginsKeepsTheOtherAnswersWhenOneCallFails(t *testing.T) {
+func TestLoginsReturnsTheLoginsFoundBesideAnErrorWhenOneCallFails(t *testing.T) {
 	stubCommands(t, "git@github.com:acme/storefront.git", map[string]string{"aaa": "ada-l", "ccc": "grace-h"})
 
 	logins, err := provider{}.Logins("/docs", map[string]string{"ada@example.test": "aaa", "broken@example.test": "bbb", "grace@example.test": "ccc"})
 
 	expected := map[string]string{"ada@example.test": "ada-l", "grace@example.test": "grace-h"}
-	if err != nil || !reflect.DeepEqual(logins, expected) {
-		t.Fatalf("logins = %v, error = %v, expected %v", logins, err, expected)
+	if !reflect.DeepEqual(logins, expected) {
+		t.Fatalf("logins = %v, expected %v", logins, expected)
+	}
+	if err == nil || !strings.Contains(err.Error(), "bbb") {
+		t.Fatalf("error = %v, expected one naming the failed commit", err)
 	}
 }
