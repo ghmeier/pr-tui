@@ -143,7 +143,7 @@ type contentBlock struct {
 // newer claude that reports more does not break a turn.
 func parseStream(output []byte) (watcher.Reply, error) {
 	var reply watcher.Reply
-	// positions maps the id of a tool call to its place in reply.ToolUses.
+	// A failure arrives on a later line than its call, so remember where each call went.
 	positions := map[string]int{}
 	for _, text := range strings.Split(string(output), "\n") {
 		var line streamLine
@@ -158,12 +158,12 @@ func parseStream(output []byte) (watcher.Reply, error) {
 			}
 			for _, block := range blocks {
 				switch {
-				case line.Type == "assistant" && block.Type == "tool_use":
+				case block.Type == "tool_use":
 					positions[block.ID] = len(reply.ToolUses)
 					reply.ToolUses = append(reply.ToolUses, watcher.ToolUse{
 						Name: strings.TrimPrefix(block.Name, toolPrefix), Input: compactInput(block.Input),
 					})
-				case line.Type == "user" && block.Type == "tool_result" && block.IsError:
+				case block.Type == "tool_result" && block.IsError:
 					if position, found := positions[block.ToolUseID]; found {
 						reply.ToolUses[position].Failed = true
 					}

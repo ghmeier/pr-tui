@@ -184,7 +184,7 @@ func TestWakeReturnsTheToolCallsInOrderWithTheNamesAndInputsTidied(t *testing.T)
 }
 
 func TestWakeFailsWhenTheStreamHasNoResultLine(t *testing.T) {
-	installFakeShell(t, outcome{output: `{"type":"system","subtype":"init"}\n{"type":"assistant","message":{"content":[]}}`})
+	installFakeShell(t, outcome{output: "{\"type\":\"system\",\"subtype\":\"init\"}\n{\"type\":\"assistant\",\"message\":{\"content\":[]}}"})
 
 	_, err := newProvider().Wake("prompt")
 
