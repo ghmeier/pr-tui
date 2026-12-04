@@ -225,6 +225,23 @@ func (board *boardState) cells() [][][]ui.Segment {
 	return cells
 }
 
+// rowHeights is how many lines each visible row takes when the table is drawn width cells wide.
+// rowHeights is how many lines each visible row takes. Only a wrapping column makes a row taller,
+// so a board without one skips building its cells, which the host does for every board on every
+// update.
+func (board *boardState) rowHeights(width int) []int {
+	columns := board.drawnColumns()
+	if !slices.ContainsFunc(columns, func(column Column) bool { return column.Wrap }) {
+		heights := make([]int, len(board.visible))
+		for index := range heights {
+			heights[index] = 1
+		}
+		return heights
+	}
+	cells := board.cells()
+	return rowHeights(columns, cells, columnWidths(columns, cells, width))
+}
+
 func (board *boardState) table(width, selected, offset, rowCount int) string {
 	return renderTable(board.drawnColumns(), board.cells(), width, selected, offset, rowCount)
 }

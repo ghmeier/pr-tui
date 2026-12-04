@@ -95,7 +95,7 @@ func (board *watcherBoard) suggestionsSpec() plugin.Board {
 				}
 				return nil
 			}},
-			{Header: "Summary", Flexible: true, Cell: func(row plugin.Row, _ any) []ui.Segment {
+			{Header: "Summary", Wrap: true, Cell: func(row plugin.Row, _ any) []ui.Segment {
 				if row, isSuggestion := row.(suggestionRow); isSuggestion {
 					return ui.PlainSegments(row.summary())
 				}

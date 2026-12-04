@@ -64,6 +64,10 @@ type Column struct {
 	// Flexible marks the column that shrinks when the table is wider than the terminal. At
 	// most one column of a board is flexible.
 	Flexible bool
+	// Wrap makes the column's text continue on as many lines as it needs instead of being cut. A
+	// row is as tall as its tallest wrapped cell, and its other cells sit on the first line. A
+	// wrapping column also shrinks to fit the width, as a flexible one does.
+	Wrap bool
 	// MaxWidth is the widest the column is drawn; zero means no limit.
 	MaxWidth int
 	// Cell draws the column for a row. The data is nil until a fetch from Load has delivered
