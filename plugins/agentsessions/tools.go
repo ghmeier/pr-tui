@@ -29,6 +29,7 @@ func tools(host *plugin.Host, provider Provider) []plugin.Tool {
 		{
 			Name:        "list_sessions",
 			Description: "Lists the live agent sessions: id, name, repository, branch, status, when each was last active, and the pull requests each has mentioned.",
+			ReadOnly:    true,
 			Run: func(plugin.ToolCall) plugin.ToolResult {
 				return plugin.ToolResult{Command: func() (any, error) { return listSessions(provider) }}
 			},

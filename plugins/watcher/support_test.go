@@ -20,6 +20,7 @@ import (
 type fakeProvider struct {
 	mutex    sync.Mutex
 	reply    string
+	toolUses []ToolUse
 	err      error
 	settings ProviderSettings
 
@@ -33,14 +34,20 @@ func newFakeProvider() *fakeProvider {
 	return &fakeProvider{reply: "Nothing to do", prompts: make(chan string, 16)}
 }
 
-func (provider *fakeProvider) Wake(prompt string) (string, error) {
+func (provider *fakeProvider) Wake(prompt string) (Reply, error) {
 	provider.prompts <- prompt
 	if provider.release != nil {
 		<-provider.release
 	}
 	provider.mutex.Lock()
 	defer provider.mutex.Unlock()
-	return provider.reply, provider.err
+	return Reply{Text: provider.reply, ToolUses: provider.toolUses}, provider.err
+}
+
+func (provider *fakeProvider) setToolUses(toolUses ...ToolUse) {
+	provider.mutex.Lock()
+	defer provider.mutex.Unlock()
+	provider.toolUses = toolUses
 }
 
 func (provider *fakeProvider) setOutcome(reply string, err error) {

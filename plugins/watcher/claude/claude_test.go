@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -45,7 +46,7 @@ func installFakeShell(t *testing.T, outcomes ...outcome) *fakeShell {
 		fake.prompts = append(fake.prompts, input)
 		fake.commands = append(fake.commands, arguments)
 		if len(fake.outcomes) == 0 {
-			return []byte(`{"is_error":false,"result":"ok"}`), nil
+			return []byte(`{"type":"result","is_error":false,"result":"ok"}`), nil
 		}
 		next := fake.outcomes[0]
 		fake.outcomes = fake.outcomes[1:]
@@ -99,7 +100,7 @@ func TestWakeAsksForTheInstructionsOnEveryTurnAndFailsWhenTheyCannotBeRead(t *te
 	}
 }
 
-const success = `{"is_error":false,"result":"Messaged the session."}`
+const success = `{"type":"result","is_error":false,"result":"Messaged the session."}`
 
 func TestFirstWakeStartsAConversationAndLaterOnesResumeIt(t *testing.T) {
 	fake := installFakeShell(t)
@@ -114,7 +115,7 @@ func TestFirstWakeStartsAConversationAndLaterOnesResumeIt(t *testing.T) {
 	line := func(sessionFlag string) string {
 		return "claude -p " + sessionFlag + " session-1 --model sonnet --setting-sources=project --strict-mcp-config " +
 			`--mcp-config={"mcpServers":{"prs":{"type":"http","url":"http://127.0.0.1:7341/mcp"}}} ` +
-			"--allowed-tools=mcp__prs --disallowed-tools=mcp__prs__reply --tools= --output-format json --append-system-prompt Watch the pull requests. --name prs-watcher"
+			"--allowed-tools=mcp__prs --disallowed-tools=mcp__prs__reply --tools= --output-format stream-json --verbose --append-system-prompt Watch the pull requests. --name prs-watcher"
 	}
 	if len(fake.commands) != 2 || strings.Join(fake.commands[0], " ") != line("--session-id") || strings.Join(fake.commands[1], " ") != line("--resume") {
 		t.Fatalf("commands = %q", fake.commands)
@@ -147,13 +148,53 @@ func TestWakeReturnsTheResultOfASuccessfulTurn(t *testing.T) {
 
 	reply, err := newProvider().Wake("prompt")
 
-	if err != nil || reply != "Messaged the session." {
-		t.Fatalf("reply = %q, error = %v", reply, err)
+	if err != nil || reply.Text != "Messaged the session." {
+		t.Fatalf("reply = %q, error = %v", reply.Text, err)
+	}
+}
+
+// stream is a shortened real stream: one call of a tool that answered, one that failed, and the
+// lines of other types that the provider has to skip.
+const stream = `{"type":"system","subtype":"init"}
+
+not json at all
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_01","name":"mcp__prs__list_pull_requests","input":{},"caller":{"type":"direct"}}]}}
+{"type":"rate_limit_event"}
+{"type":"user","message":{"content":[{"tool_use_id":"toolu_01","type":"tool_result","content":"[...]"}]}}
+{"type":"assistant","message":{"content":[{"type":"thinking","thinking":"","signature":"x"}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_02","name":"mcp__prs__enable_auto_merge","input":{"url": "https://github.com/acme/storefront/pull/1"}}]}}
+{"type":"user","message":{"content":[{"tool_use_id":"toolu_02","type":"tool_result","content":"refused","is_error":true}]}}
+{"type":"user","message":{"content":"a plain string"}}
+{"type":"assistant","message":{"content":[{"type":"text","text":"Nothing to do"}]}}
+{"type":"result","subtype":"success","is_error":false,"result":"Nothing to do"}
+`
+
+func TestWakeReturnsTheToolCallsInOrderWithTheNamesAndInputsTidied(t *testing.T) {
+	installFakeShell(t, outcome{output: stream})
+
+	reply, err := newProvider().Wake("prompt")
+
+	expected := []watcher.ToolUse{
+		{Name: "list_pull_requests"},
+		{Name: "enable_auto_merge", Input: `{"url":"https://github.com/acme/storefront/pull/1"}`, Failed: true},
+	}
+	if err != nil || reply.Text != "Nothing to do" || !slices.Equal(reply.ToolUses, expected) {
+		t.Fatalf("reply = %+v, error = %v, expected tool uses %+v", reply, err, expected)
+	}
+}
+
+func TestWakeFailsWhenTheStreamHasNoResultLine(t *testing.T) {
+	installFakeShell(t, outcome{output: `{"type":"system","subtype":"init"}\n{"type":"assistant","message":{"content":[]}}`})
+
+	_, err := newProvider().Wake("prompt")
+
+	if err == nil || !strings.Contains(err.Error(), "claude printed no result: ") || !strings.Contains(err.Error(), `"subtype":"init"`) {
+		t.Fatalf("error = %v", err)
 	}
 }
 
 func TestWakeFailsWithTheResultOfATurnThatReportsAnError(t *testing.T) {
-	installFakeShell(t, outcome{output: `{"is_error":true,"result":"Credit balance is too low"}`})
+	installFakeShell(t, outcome{output: `{"type":"result","is_error":true,"result":"Credit balance is too low"}`})
 
 	_, err := newProvider().Wake("prompt")
 
@@ -167,7 +208,7 @@ func TestWakeFailsWhenClaudePrintsSomethingThatIsNotAResult(t *testing.T) {
 
 	_, err := newProvider().Wake("prompt")
 
-	if err == nil || !strings.Contains(err.Error(), "not json") || strings.Contains(err.Error(), "second line") {
+	if err == nil || !strings.Contains(err.Error(), "claude printed no result: not json") || strings.Contains(err.Error(), "second line") {
 		t.Fatalf("error = %v", err)
 	}
 }
@@ -205,8 +246,8 @@ func TestWakeStartsANewConversationWhenResumingFindsNone(t *testing.T) {
 	provider.Wake("first, which fails before anything is saved")
 	reply, err := provider.Wake("second")
 
-	if err != nil || reply != "Messaged the session." {
-		t.Fatalf("reply = %q, error = %v", reply, err)
+	if err != nil || reply.Text != "Messaged the session." {
+		t.Fatalf("reply = %q, error = %v", reply.Text, err)
 	}
 	if len(fake.commands) != 3 || fake.commands[2][2] != "--session-id" || fake.commands[2][3] != "session-2" || fake.prompts[2] != "second" {
 		t.Fatalf("commands = %q, prompts = %q", fake.commands, fake.prompts)

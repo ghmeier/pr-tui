@@ -15,12 +15,14 @@ func (board *pullRequestBoard) tools() []plugin.Tool {
 		{
 			Name:        "list_pull_requests",
 			Description: "Lists the open pull requests on the board as the person sees them: repository, number, title, URL, author, whether the viewer is the author, draft, branches, review decision, conflict, auto-merge, requested reviewers, the tier the board order places it in (empty when no order is set), every tier it is in, whether agents may change it, and the text of every column's cell, such as CI and agent sessions.",
+			ReadOnly:    true,
 			Run:         board.listPullRequests,
 		},
 		{
 			Name:        "pull_request_conversation",
 			Description: "Reads a pull request's description, its conversation, and its review comments on the diff.",
 			Input:       pullRequestInput{},
+			ReadOnly:    true,
 			Run:         board.readConversation,
 		},
 		{

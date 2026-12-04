@@ -5,8 +5,25 @@ import "github.com/ghmeier/pr-tui/internal/registry"
 // Provider is the agent that does the watching. It may block.
 type Provider interface {
 	// Wake runs one turn with the prompt, continuing the conversation of the earlier turns of this
-	// run of prs, and returns what the agent said. It blocks.
-	Wake(prompt string) (string, error)
+	// run of prs, and returns what the agent said and the tools it called. It blocks.
+	Wake(prompt string) (Reply, error)
+}
+
+// Reply is what the agent said at the end of a turn and the tools it called on the way.
+type Reply struct {
+	Text string
+	// ToolUses are in the order the agent called them.
+	ToolUses []ToolUse
+}
+
+// ToolUse is one call of a prs tool.
+type ToolUse struct {
+	// Name is the tool's name as prs serves it, without any prefix the agent adds.
+	Name string
+	// Input is the arguments as compact JSON, or empty when there were none.
+	Input string
+	// Failed is set when the tool returned an error.
+	Failed bool
 }
 
 // ProviderSettings are what a provider needs from the plugin.

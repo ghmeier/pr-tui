@@ -2,6 +2,7 @@ package watcher
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -145,6 +146,21 @@ func TestSuccessfulTurnPublishesTheFirstLineOfTheReplyAndKeepsAllOfIt(t *testing
 	if result.Board != pluginName || result.Kind != eventTurn || result.Summary != "Messaged storefront-1 about the failure." ||
 		result.Detail != "Messaged storefront-1 about the failure.\nIt should look at the sign-in test." {
 		t.Fatalf("result = %+v", result)
+	}
+}
+
+func TestTurnStartedByAMessageKeepsTheMessageAndTheToolsTheAgentCalled(t *testing.T) {
+	fixture := newHarness(t, 30)
+	calls := []ToolUse{{Name: "list_pull_requests"}, {Name: "message_session", Input: `{"id":"storefront-1"}`, Failed: true}}
+	fixture.provider.setToolUses(calls...)
+
+	fixture.loop.sendMessage("check on storefront-1")
+	fixture.nextPrompt()
+	fixture.nextPublished()
+
+	recorded := fixture.loop.turns()
+	if len(recorded) != 1 || !slices.Equal(recorded[0].messages, []string{"check on storefront-1"}) || !slices.Equal(recorded[0].toolUses, calls) {
+		t.Fatalf("recorded turns = %+v", recorded)
 	}
 }
 

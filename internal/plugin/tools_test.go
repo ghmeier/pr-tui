@@ -88,6 +88,31 @@ func TestToolListsItsNameAndTheInputSchemaOfItsInputType(t *testing.T) {
 	}
 }
 
+func TestToolServedAsReadOnlyOnlyWhenItSaysSo(t *testing.T) {
+	reading := valueTool("look", "seen")
+	reading.ReadOnly = true
+	session, _ := servedTools(t, groceryBoard(newRowSource()), reading, valueTool("change", "done"))
+
+	hints := map[string]bool{}
+	for _, listed := range session.Tools(t) {
+		hints[listed.Name] = listed.Annotations != nil && listed.Annotations.ReadOnlyHint
+	}
+
+	if !hints[reading.Name] || hints["change"] || len(hints) != 2 {
+		t.Fatalf("read-only hints = %v", hints)
+	}
+}
+
+func TestToolIsReadOnlyOnlyForARegisteredToolThatSaysSo(t *testing.T) {
+	reading := valueTool("look", "seen")
+	reading.ReadOnly = true
+	host := toolsHost(t, "", groceryBoard(newRowSource()), reading, valueTool("change", "done"))
+
+	if !host.ToolIsReadOnly(reading.Name) || host.ToolIsReadOnly("change") || host.ToolIsReadOnly("unknown") {
+		t.Fatal("expected only the tool marked ReadOnly to be read-only")
+	}
+}
+
 func TestToolArgumentsDecodeIntoAValueOfTheInputType(t *testing.T) {
 	type input struct {
 		Fruit string `json:"fruit"`

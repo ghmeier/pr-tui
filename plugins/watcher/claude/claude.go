@@ -3,6 +3,7 @@
 package claude
 
 import (
+	"bytes"
 	"crypto/rand"
 	"encoding/json"
 	"errors"
@@ -48,7 +49,7 @@ type provider struct {
 // Wake starts the conversation on the first turn and resumes it on the later ones. A turn that
 // failed keeps the conversation, except when claude says it never existed, as when the first turn
 // failed before saving anything; then the turn starts a new conversation.
-func (provider *provider) Wake(prompt string) (string, error) {
+func (provider *provider) Wake(prompt string) (watcher.Reply, error) {
 	provider.mutex.Lock()
 	defer provider.mutex.Unlock()
 	if provider.sessionID != "" {
@@ -84,20 +85,20 @@ func workingDirectory() (string, error) {
 // comes from --mcp-config. The instructions are asked for on every turn, because the person may
 // have edited the file they come from. The reply tool is denied because it is how a session answers the
 // watcher, and a reply from the watcher itself would wake it again.
-func (provider *provider) run(prompt, sessionFlag string) (string, error) {
+func (provider *provider) run(prompt, sessionFlag string) (watcher.Reply, error) {
 	directory, err := workingDirectory()
 	if err != nil {
-		return "", err
+		return watcher.Reply{}, err
 	}
 	instructions, err := provider.settings.Instructions()
 	if err != nil {
-		return "", err
+		return watcher.Reply{}, err
 	}
 	servers, err := json.Marshal(map[string]any{
 		"mcpServers": map[string]any{"prs": map[string]string{"type": "http", "url": provider.settings.ToolServerURL}},
 	})
 	if err != nil {
-		return "", err
+		return watcher.Reply{}, err
 	}
 	arguments := []string{"claude", "-p", sessionFlag, provider.sessionID, "--model", provider.settings.Model}
 	if provider.settings.Effort != "" {
@@ -105,24 +106,95 @@ func (provider *provider) run(prompt, sessionFlag string) (string, error) {
 	}
 	arguments = append(arguments,
 		"--setting-sources=project", "--strict-mcp-config", "--mcp-config="+string(servers), "--allowed-tools=mcp__prs", "--disallowed-tools=mcp__prs__reply", "--tools=",
-		"--output-format", "json", "--append-system-prompt", instructions, "--name", "prs-watcher")
+		"--output-format", "stream-json", "--verbose", "--append-system-prompt", instructions, "--name", "prs-watcher")
 	output, err := shell.RunInWithInput(directory, prompt, arguments...)
 	if err != nil {
-		return "", err
+		return watcher.Reply{}, err
 	}
-	var outcome struct {
-		IsError bool   `json:"is_error"`
-		Result  string `json:"result"`
-	}
-	if err := json.Unmarshal(output, &outcome); err != nil {
-		line, _, _ := strings.Cut(strings.TrimSpace(string(output)), "\n")
-		return "", fmt.Errorf("claude printed something unexpected: %s", line)
-	}
-	if outcome.IsError {
-		if outcome.Result == "" {
-			return "", errors.New("claude reported an error without saying what it was")
+	return parseStream(output)
+}
+
+// toolPrefix is what claude puts before the name of a tool that comes from the prs server.
+const toolPrefix = "mcp__prs__"
+
+// streamLine is the part of a line of claude's stream that the provider reads. Each line is one
+// JSON object whose type says which of the fields it has.
+type streamLine struct {
+	Type    string `json:"type"`
+	IsError bool   `json:"is_error"`
+	Result  string `json:"result"`
+	Message struct {
+		// Content is a list of blocks, or a plain string in a message that the user side sent.
+		Content json.RawMessage `json:"content"`
+	} `json:"message"`
+}
+
+type contentBlock struct {
+	Type      string          `json:"type"`
+	ID        string          `json:"id"`
+	Name      string          `json:"name"`
+	Input     json.RawMessage `json:"input"`
+	ToolUseID string          `json:"tool_use_id"`
+	IsError   bool            `json:"is_error"`
+}
+
+// parseStream reads the tool calls and the final result out of the stream that claude printed.
+// Lines that are not JSON objects and types that the provider does not use are skipped, so a
+// newer claude that reports more does not break a turn.
+func parseStream(output []byte) (watcher.Reply, error) {
+	var reply watcher.Reply
+	// positions maps the id of a tool call to its place in reply.ToolUses.
+	positions := map[string]int{}
+	for _, text := range strings.Split(string(output), "\n") {
+		var line streamLine
+		if err := json.Unmarshal([]byte(strings.TrimSpace(text)), &line); err != nil {
+			continue
 		}
-		return "", errors.New(outcome.Result)
+		switch line.Type {
+		case "assistant", "user":
+			var blocks []contentBlock
+			if err := json.Unmarshal(line.Message.Content, &blocks); err != nil {
+				continue
+			}
+			for _, block := range blocks {
+				switch {
+				case line.Type == "assistant" && block.Type == "tool_use":
+					positions[block.ID] = len(reply.ToolUses)
+					reply.ToolUses = append(reply.ToolUses, watcher.ToolUse{
+						Name: strings.TrimPrefix(block.Name, toolPrefix), Input: compactInput(block.Input),
+					})
+				case line.Type == "user" && block.Type == "tool_result" && block.IsError:
+					if position, found := positions[block.ToolUseID]; found {
+						reply.ToolUses[position].Failed = true
+					}
+				}
+			}
+		case "result":
+			if line.IsError {
+				if line.Result == "" {
+					return watcher.Reply{}, errors.New("claude reported an error without saying what it was")
+				}
+				return watcher.Reply{}, errors.New(line.Result)
+			}
+			reply.Text = line.Result
+			return reply, nil
+		}
 	}
-	return outcome.Result, nil
+	first, _, _ := strings.Cut(strings.TrimSpace(string(output)), "\n")
+	if first == "" {
+		return watcher.Reply{}, errors.New("claude printed no result")
+	}
+	return watcher.Reply{}, fmt.Errorf("claude printed no result: %s", first)
+}
+
+// compactInput is the arguments of a tool call as compact JSON, or empty when there were none.
+func compactInput(input json.RawMessage) string {
+	var compact bytes.Buffer
+	if err := json.Compact(&compact, input); err != nil {
+		return ""
+	}
+	if text := compact.String(); text != "{}" && text != "null" {
+		return text
+	}
+	return ""
 }
