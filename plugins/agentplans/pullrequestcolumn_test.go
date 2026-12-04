@@ -62,7 +62,21 @@ func (example *planFixture) withBothDocs(t *testing.T) {
 // requests, and the agent plans board for the checkouts.
 func (example planFixture) startedWith(t *testing.T, open []pullrequests.PullRequest, checkouts ...string) *plugin.Model {
 	t.Helper()
-	provider := &pullrequeststest.Provider{Source: example.linked.Repository, Open: open}
+	return startedWithProvider(t, &pullrequeststest.Provider{Source: example.linked.Repository, Open: open}, checkouts...)
+}
+
+// servingTwoRepositories is a provider whose board lists the pull requests of both repositories.
+type servingTwoRepositories struct {
+	pullrequeststest.Provider
+	second pullrequests.Repository
+}
+
+func (provider *servingTwoRepositories) Repositories() []pullrequests.Repository {
+	return append(provider.Provider.Repositories(), provider.second)
+}
+
+func startedWithProvider(t *testing.T, provider pullrequests.Provider, checkouts ...string) *plugin.Model {
+	t.Helper()
 	topLevel := fmt.Sprintf("plugins = [%q, %q]\n[pull_requests]\nprovider = %q\n",
 		pullrequests.BoardName, pluginName, pullrequeststest.Register(t, provider))
 	model := hostWithConfiguration(t, topLevel, plugin.Registered(), checkouts).Model()
@@ -150,6 +164,30 @@ func TestPlanColumnKeepsPullRequestsOfTheSamePlanTogether(t *testing.T) {
 	first, second, third := lineIndex(model, example.linked.Title), lineIndex(model, samePlan.Title), lineIndex(model, example.unlinked.Title)
 	if first < 0 || first > second || second > third {
 		t.Fatalf("lines of %q, %q, %q = %d, %d, %d; expected them in that order", example.linked.Title, samePlan.Title, example.unlinked.Title, first, second, third)
+	}
+}
+
+func TestPlanColumnDoesNotGroupPullRequestsOfDifferentRepositoriesThatLinkTheSameFileName(t *testing.T) {
+	example := newPlanFixture(t)
+	billingDoc := example.first
+	billingDoc.title = "Plan the billing sign-in"
+	billingRepository := pullrequests.Repository{Owner: "acme", Name: "billing"}
+	billingCheckout := example.apl.newCheckout(t, billingRepository.Name, billingDoc)
+	sameFileName := example.unlinked
+	sameFileName.Repository, sameFileName.Number, sameFileName.Title = billingRepository, 5, "Add billing sign-in"
+	sameFileName.URL, sameFileName.HeadBranch = "https://example.test/pull/5", example.linked.HeadBranch
+	sameFileName.UpdatedAt = example.unlinked.UpdatedAt.Add(-time.Hour)
+
+	provider := &servingTwoRepositories{
+		Provider: pullrequeststest.Provider{Source: example.linked.Repository, Open: []pullrequests.PullRequest{example.linked, example.unlinked, sameFileName}},
+		second:   billingRepository,
+	}
+
+	model := startedWithProvider(t, provider, example.checkout, billingCheckout)
+
+	first, second, third := lineIndex(model, example.linked.Title), lineIndex(model, example.unlinked.Title), lineIndex(model, sameFileName.Title)
+	if first < 0 || first > second || second > third {
+		t.Fatalf("lines of %q, %q, %q = %d, %d, %d; expected them in that order", example.linked.Title, example.unlinked.Title, sameFileName.Title, first, second, third)
 	}
 }
 

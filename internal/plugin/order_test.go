@@ -23,13 +23,7 @@ func mixedGroceries() []Row {
 	}
 }
 
-func visibleKeys(model *Model) []string {
-	var keys []string
-	for _, row := range model.current().visible {
-		keys = append(keys, row.Key())
-	}
-	return keys
-}
+func visibleKeys(model *Model) []string { return keysOf(model.current().visible...) }
 
 func keysOf(rows ...Row) []string {
 	var keys []string

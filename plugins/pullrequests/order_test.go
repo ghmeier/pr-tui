@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// orderFixtureTime is when the pull request updated that many hours after the earliest one.
+// orderFixtureTime is the update time of a pull request that changed at that hour of the day.
 func orderFixtureTime(hour int) time.Time { return time.Date(2026, 11, 10, hour, 0, 0, 0, time.UTC) }
 
 // orderedPullRequest is a ready pull request from someone else in the storefront repository, to
