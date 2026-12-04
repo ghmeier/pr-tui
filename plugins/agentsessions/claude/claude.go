@@ -126,6 +126,10 @@ func (provider) StartCommand(name, prompt string) []string {
 	return []string{"claude", "--name", name, "--", prompt}
 }
 
+// relayName is what the recipient sees as the sender. It must not start with a name a real session
+// has, or an answer sent to the name by prefix lands in that session instead.
+const relayName = "prs board relay (answer with the prs reply tool)"
+
 // relayInstructions replace Claude Code's own system prompt, so a send costs few tokens.
 const relayInstructions = "You relay one message. Call SendMessage once, with to set to the Recipient and message set to " +
 	"everything after Message:, unchanged. Then reply with only the word sent, or the error SendMessage returned."
@@ -150,7 +154,7 @@ func (relay provider) Send(session agentsessions.Session, message string) error 
 	}
 	output, err := shell.RunWithInput("Recipient: "+session.Name+"\nMessage:\n"+message,
 		"claude", "-p", "--safe-mode", "--model", relay.relayModel, "--effort", "low", "--no-session-persistence",
-		"--name", "prs", "--strict-mcp-config", "--tools=SendMessage", "--allowed-tools=SendMessage",
+		"--name", relayName, "--strict-mcp-config", "--tools=SendMessage", "--allowed-tools=SendMessage",
 		"--output-format", "json", "--system-prompt", relayInstructions)
 	if err != nil {
 		return err

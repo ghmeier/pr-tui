@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/ghmeier/pr-tui/plugins/agentsessions"
@@ -34,9 +35,51 @@ type transcript struct {
 
 // transcriptEntry is the part of a transcript line that the scan reads.
 type transcriptEntry struct {
+	Type      string `json:"type"`
 	Directory string `json:"cwd"`
 	Branch    string `json:"gitBranch"`
 	Timestamp string `json:"timestamp"`
+	// IsVirtual and IsMeta mark entries that Claude Code wrote itself rather than the conversation.
+	IsVirtual       bool   `json:"isVirtual"`
+	IsMeta          bool   `json:"isMeta"`
+	PullRequestLink string `json:"prUrl"`
+	Message         struct {
+		Content json.RawMessage `json:"content"`
+	} `json:"message"`
+}
+
+// conversationText is what the person and the assistant said in the entry. Tool calls and tool
+// results are left out because they carry whatever a tool listed, not what the session is about.
+func (entry transcriptEntry) conversationText() string {
+	if (entry.Type != "user" && entry.Type != "assistant") || entry.IsVirtual || entry.IsMeta {
+		return ""
+	}
+	var text string
+	if json.Unmarshal(entry.Message.Content, &text) == nil {
+		return text
+	}
+	var blocks []struct {
+		Type string `json:"type"`
+		Text string `json:"text"`
+	}
+	if json.Unmarshal(entry.Message.Content, &blocks) != nil {
+		return ""
+	}
+	var said []string
+	for _, block := range blocks {
+		if block.Type == "text" {
+			said = append(said, block.Text)
+		}
+	}
+	return strings.Join(said, "\n")
+}
+
+// mentionedText is the text of the entry that counts as the session mentioning something.
+func (entry transcriptEntry) mentionedText() string {
+	if entry.Type == "pr-link" {
+		return entry.PullRequestLink
+	}
+	return entry.conversationText()
 }
 
 // findTranscript locates the file by its session id, because the name of the directory it is in
@@ -88,9 +131,13 @@ func scanTranscript(sessionID string) (transcript, error) {
 	for {
 		line, err := reader.ReadBytes('\n')
 		if len(bytes.TrimSpace(line)) > 0 {
-			scanned.read(line)
-			pullRequests = append(pullRequests, pullRequestsIn(line)...)
-			documents = append(documents, documentsIn(line)...)
+			var entry transcriptEntry
+			if json.Unmarshal(line, &entry) == nil {
+				scanned.read(entry)
+				mentioned := []byte(entry.mentionedText())
+				pullRequests = append(pullRequests, pullRequestsIn(mentioned)...)
+				documents = append(documents, documentsIn(mentioned)...)
+			}
 		}
 		if err != nil {
 			break
@@ -103,11 +150,7 @@ func scanTranscript(sessionID string) (transcript, error) {
 
 // read takes what one entry says about the session's directory, branch, and activity. Entries
 // are in the order they happened, so the last one that has a directory is the newest.
-func (scanned *transcript) read(line []byte) {
-	var entry transcriptEntry
-	if json.Unmarshal(line, &entry) != nil {
-		return
-	}
+func (scanned *transcript) read(entry transcriptEntry) {
 	if entry.Directory != "" {
 		scanned.directory, scanned.branch = entry.Directory, entry.Branch
 	}

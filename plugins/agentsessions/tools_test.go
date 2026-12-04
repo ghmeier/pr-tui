@@ -60,7 +60,9 @@ func eventually(t *testing.T, description string, check func() bool) {
 
 // replyLine is the line that tells a session how to answer.
 func replyLine(session Session) string {
-	return fmt.Sprintf("To answer, call the prs tool reply with session %q.", session.Name)
+	return fmt.Sprintf("To answer, call the prs tool reply with session %q. "+
+		"Do not answer with SendMessage: this message came through a relay that has already exited, and sessions with names like prs-… are unrelated. "+
+		"If you do not have the prs reply tool, tell the user your answer instead.", session.Name)
 }
 
 func TestReplyPublishesASessionReplyEventWithTheFullTextInDetail(t *testing.T) {

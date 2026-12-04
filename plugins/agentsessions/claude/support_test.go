@@ -95,6 +95,12 @@ func (fake *fakeClaude) writeTranscript(t *testing.T, sessionID string, lines ..
 
 // entry is one transcript line.
 func entry(directory, branch string, at time.Time, text string) string {
-	line, _ := json.Marshal(map[string]any{"cwd": directory, "gitBranch": branch, "timestamp": at.Format(time.RFC3339Nano), "message": text})
+	return rawEntry(directory, branch, at, map[string]any{"type": "user", "message": map[string]any{"content": text}})
+}
+
+// rawEntry is one transcript line with the given fields besides the directory, branch, and time.
+func rawEntry(directory, branch string, at time.Time, fields map[string]any) string {
+	fields["cwd"], fields["gitBranch"], fields["timestamp"] = directory, branch, at.Format(time.RFC3339Nano)
+	line, _ := json.Marshal(fields)
 	return string(line)
 }
