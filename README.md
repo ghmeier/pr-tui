@@ -429,16 +429,18 @@ limit it says on the Events board when the next turn may run. Each turn's result
 `watcher_turn` event with the agent's summary, or a `watcher_failed` event with the error. Add the
 `events` plugin to see them.
 
-The Watcher board is a tab of its own. Suggestions come first, then the last 200 finished turns,
-newest first. A turn shows its start time, what woke it (the kinds of event, in order, with `+N` for
-more than three, or `you` for your message), and the first line of the agent's reply, or `Failed:` and the
-first line of the error. A suggestion shows the pull request, such as `storefront #12`, and `Suggests: mark
-ready` or `Suggests: merge` with the reason.
+The Watcher board is a tab of its own. It lists the watcher's suggestions: each shows the pull
+request, such as `storefront #12`, and `Suggests: mark ready` or `Suggests: merge` with the reason. When
+waking is paused, a row at the top says so. The conversation with the watcher is a chat that `c` opens.
+It shows your messages and the watcher's replies, oldest first, with each action the watcher took and
+whether it failed. Tools that only read are left out, and so are turns that woke on events and found
+nothing to do. You type in the line at the bottom of the chat, and it follows the newest message until
+you scroll up. The chat keeps the last 200 turns of this run of prs.
 
 | Key | What it does |
 | --- | --- |
-| `enter` | Open the prompt a turn was given and its whole reply, or a suggestion's reason |
-| `c` | Write a message to the watcher in your editor. It starts a turn at once, without the settling wait or the hourly limit, and the agent reads it as "The user says:" together with any queued events. Saving nothing sends nothing. |
+| `enter` | Open a suggestion's reason |
+| `c` | Open the chat. A message you send there starts a turn at once, without the settling wait or the hourly limit, and the agent reads it as "The user says:" together with any queued events. In the chat, `enter` sends, `↑`/`↓` and `pgup`/`pgdn` scroll, and `esc` closes it. |
 | `p` | Pause or resume waking. While paused a row at the top says so, events and messages keep queueing, and no turn starts. Resuming starts a turn, after the usual wait, if anything is queued. |
 | `x` | Dismiss the suggestion under the cursor |
 

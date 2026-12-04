@@ -158,7 +158,7 @@ func TestTurnStartedByAMessageKeepsTheMessageAndTheToolsTheAgentCalled(t *testin
 	fixture.nextPrompt()
 	fixture.nextPublished()
 
-	recorded := fixture.loop.turns()
+	recorded := fixture.loop.conversation().turns
 	if len(recorded) != 1 || !slices.Equal(recorded[0].messages, []string{"check on storefront-1"}) || !slices.Equal(recorded[0].toolUses, calls) {
 		t.Fatalf("recorded turns = %+v", recorded)
 	}

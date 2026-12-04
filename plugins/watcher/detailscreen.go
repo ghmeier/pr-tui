@@ -1,7 +1,6 @@
 package watcher
 
 import (
-	"fmt"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -16,17 +15,6 @@ type detail struct {
 	body   string
 }
 
-func turnDetail(finished turn) detail {
-	outcome := "## Reply\n\n" + finished.reply
-	if finished.failure != "" {
-		outcome = "## Failed\n\n" + fenced(finished.failure)
-	}
-	return detail{
-		header: fmt.Sprintf("Turn at %s, woken by %s", finished.started.Local().Format("15:04:05"), finished.wokenBy),
-		body:   "## Prompt\n\n" + fenced(finished.prompt) + "\n\n" + outcome + "\n",
-	}
-}
-
 func suggestionDetail(advice suggestion) detail {
 	return detail{
 		header: advice.label + " · " + advice.headline(),
@@ -34,22 +22,7 @@ func suggestionDetail(advice suggestion) detail {
 	}
 }
 
-// fenced puts text in a code block that the text cannot end early, so the prompt keeps its lines.
-func fenced(text string) string {
-	longest, run := 0, 0
-	for _, character := range text {
-		if character == '`' {
-			run++
-			longest = max(longest, run)
-		} else {
-			run = 0
-		}
-	}
-	fence := strings.Repeat("`", max(longest+1, 3))
-	return fence + "\n" + text + "\n" + fence
-}
-
-// detailScreen shows a turn's prompt and reply, or a suggestion's reason, as rendered markdown.
+// detailScreen shows a suggestion's reason as rendered markdown.
 type detailScreen struct {
 	detail    detail
 	selection plugin.Selection
