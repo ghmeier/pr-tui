@@ -93,7 +93,7 @@ func (screen *chatScreen) handleKey(message tea.KeyMsg) (plugin.Screen, tea.Cmd)
 		return screen, nil
 	}
 	if !screen.Typing() {
-		// Typing is uncommon, so the chat leaves the other keys to the host until enter asks for the input.
+		// The host handles the other keys, such as q and the arrows, until enter asks for the input.
 		if key == "enter" {
 			screen.input.Focus()
 		}

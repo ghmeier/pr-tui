@@ -150,7 +150,7 @@ func (m *Model) paneScreenHelp(screen Screen) string {
 		return ""
 	}
 	keys := screen.Help()
-	if !m.paneScreenTyping() {
+	if !screenTyping(screen) {
 		if len(m.tabs[m.currentTab()].boards) > 1 {
 			keys = slices.Concat(keys, []string{"←/→", "section"})
 		}

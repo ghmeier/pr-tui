@@ -411,12 +411,12 @@ type Board struct {
 	// needs no Load, Columns, or Facets: it is never loaded and has no rows, cursor, filter, or
 	// refresh. The host makes the screen once, the first time the board's tab is shown, with a
 	// selection that has no row, so selection.Run works as it does for any screen. While the pane
-	// has the focus every key but tab, shift+tab, and ctrl+c goes to the screen's Update,
-	// except that left, right, h, l, and q move the focus between panes and quit, as on a table,
-	// unless the screen implements Typing and reports true. An Update that returns nil hands the
-	// focus to the next pane of the tab instead of closing anything. A mouse event inside the pane reaches the screen with X and Y
-	// counted from the top left corner of the area the screen draws in. The screen also gets the
-	// messages the host does not handle, whether or not its tab is shown.
+	// has the focus every key but tab, shift+tab, and ctrl+c goes to the screen's Update, except
+	// that left, right, h, l, and q move the focus between panes and quit, as on a table, unless
+	// the screen implements Typing and reports true. An Update that returns nil hands the focus to
+	// the next pane of the tab instead of closing anything. A mouse event inside the pane reaches
+	// the screen with X and Y counted from the top left corner of the area the screen draws in. The
+	// screen also gets the messages the host does not handle, whether or not its tab is shown.
 	Screen func(selection Selection) Screen
 	// RefreshInterval, when set, is how often this board reloads instead of the configured
 	// refresh_interval, unless Busy says there is nothing in progress. A board whose tab is not

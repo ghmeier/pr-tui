@@ -614,7 +614,7 @@ func (m *Model) handleScreenPaneKey(message tea.KeyMsg) tea.Cmd {
 	case "shift+tab":
 		return m.switchTab(-1)
 	}
-	if !m.paneScreenTyping() {
+	if !screenTyping(m.current().screen) {
 		switch key {
 		case "left", "h":
 			m.moveFocus(-1)
@@ -629,9 +629,9 @@ func (m *Model) handleScreenPaneKey(message tea.KeyMsg) tea.Cmd {
 	return m.updatePaneScreen(m.active, message)
 }
 
-// paneScreenTyping is whether the focused pane's screen is taking text.
-func (m *Model) paneScreenTyping() bool {
-	typing, canType := m.boards[m.active].screen.(Typing)
+// screenTyping is whether a screen is taking text.
+func screenTyping(screen Screen) bool {
+	typing, canType := screen.(Typing)
 	return canType && typing.Typing()
 }
 
