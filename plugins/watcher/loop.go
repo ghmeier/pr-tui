@@ -65,10 +65,13 @@ type turnLoop struct {
 	stop    chan struct{}
 	started sync.Once
 
-	mutex    sync.Mutex
-	queued   []plugin.Event
-	messages []string
-	paused   bool
+	mutex  sync.Mutex
+	queued []plugin.Event
+	// receivedEvents counts every event ever queued, so a wait can tell new events from a signal
+	// about events it already knows of.
+	receivedEvents int
+	messages       []string
+	paused         bool
 	// working is set while a turn is with the provider.
 	working bool
 	// pausedSince is when waking was last paused.
@@ -110,6 +113,7 @@ func (loop *turnLoop) receive(events []plugin.Event) {
 	}
 	loop.mutex.Lock()
 	loop.queued = append(loop.queued, interesting...)
+	loop.receivedEvents += len(interesting)
 	loop.mutex.Unlock()
 	loop.signal(loop.wake)
 }
@@ -190,6 +194,12 @@ func (loop *turnLoop) hasQueued() bool {
 	return len(loop.queued) > 0
 }
 
+func (loop *turnLoop) eventCount() int {
+	loop.mutex.Lock()
+	defer loop.mutex.Unlock()
+	return loop.receivedEvents
+}
+
 func (loop *turnLoop) hasMessages() bool {
 	loop.mutex.Lock()
 	defer loop.mutex.Unlock()
@@ -245,18 +255,13 @@ func (loop *turnLoop) readyToStart() bool {
 	return loop.hasMessages() || loop.awaitWindow()
 }
 
-// awaitQuiet waits until no event has arrived for the settle time, restarting the wait for each one,
-// but never past the ceiling counted from now. A message from the person ends it at once. It
+// awaitQuiet waits until no event has arrived for the settle time, restarting the wait for each new
+// one, but never past the ceiling counted from now. A message from the person ends it at once. It
 // reports false when the loop is stopped first.
 func (loop *turnLoop) awaitQuiet() bool {
-	// A signal left over from the events that started this wait would only restart it for events
-	// that are already queued.
-	select {
-	case <-loop.wake:
-	default:
-	}
 	deadline := loop.now().Add(loop.settleCeiling)
 	elapsed := loop.wait(loop.settle)
+	seenEvents := loop.eventCount()
 	for {
 		select {
 		case <-elapsed:
@@ -268,6 +273,13 @@ func (loop *turnLoop) awaitQuiet() bool {
 				return true
 			}
 		case <-loop.wake:
+			// The signal for the events that started this wait may arrive after it began, and
+			// must not restart it.
+			if count := loop.eventCount(); count == seenEvents {
+				continue
+			} else {
+				seenEvents = count
+			}
 			remaining := deadline.Sub(loop.now())
 			if remaining <= 0 {
 				return true

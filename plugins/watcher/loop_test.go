@@ -76,6 +76,26 @@ func TestAnEventDuringTheQuietPeriodRestartsTheWaitAndSharesTheTurn(t *testing.T
 	}
 }
 
+func TestASignalWithoutNewEventsDoesNotRestartTheQuietPeriod(t *testing.T) {
+	fixture := newHarness(t, 30)
+	event := pullRequestEvent(pullrequests.EventCIFailed, "acme/storefront#1: CI failed")
+
+	fixture.loop.receive([]plugin.Event{event})
+	fixture.awaitWaits(1)
+	fixture.loop.signal(fixture.loop.wake)
+	eventually(t, "the loop never took the signal", func() bool { return len(fixture.loop.wake) == 0 })
+	fixture.tick()
+	prompt := fixture.nextPrompt()
+	fixture.nextPublished()
+
+	if waits := fixture.requestedWaits(); !slices.Equal(waits, []time.Duration{fixture.loop.settle}) {
+		t.Fatalf("waits = %v, settle = %v", waits, fixture.loop.settle)
+	}
+	if !strings.Contains(prompt, event.Summary) {
+		t.Fatalf("prompt = %q", prompt)
+	}
+}
+
 func TestEventsThatKeepArrivingDoNotDelayTheTurnPastTheCeiling(t *testing.T) {
 	fixture := newHarness(t, 30)
 	first := pullRequestEvent(pullrequests.EventCIFailed, "acme/storefront#1: CI failed")
