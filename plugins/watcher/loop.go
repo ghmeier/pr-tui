@@ -25,8 +25,8 @@ const (
 // burst of related events becomes one turn. A test of the whole plugin shortens it.
 var settleDelay = 30 * time.Second
 
-// settleCeiling is the longest the loop holds a batch, counted from its first event, so that
-// events that never stop arriving cannot keep a turn from starting.
+// settleCeiling is the longest the loop keeps waiting for quiet, counted from when it starts, so
+// that events that never stop arriving cannot keep a turn from starting.
 const settleCeiling = 2 * time.Minute
 
 // capWindow is the span over which turns are counted against the cap.
@@ -58,7 +58,7 @@ type turnLoop struct {
 	now             func() time.Time
 	wait            func(time.Duration) <-chan time.Time
 	settle          time.Duration
-	longestSettle   time.Duration
+	settleCeiling   time.Duration
 	// inScope, when set, decides which events may wake the loop. It runs where receive is called.
 	inScope func(event plugin.Event) bool
 	// stop ends the goroutine, which tests need and the program never does.
@@ -91,7 +91,7 @@ type turnLoop struct {
 func newTurnLoop(provider Provider, maxTurnsPerHour int, publish func(events ...plugin.Event)) *turnLoop {
 	return &turnLoop{
 		provider: provider, maxTurnsPerHour: maxTurnsPerHour, publish: publish,
-		now: time.Now, wait: time.After, settle: settleDelay, longestSettle: settleCeiling,
+		now: time.Now, wait: time.After, settle: settleDelay, settleCeiling: settleCeiling,
 		stop: make(chan struct{}), wake: make(chan struct{}, 1), urgent: make(chan struct{}, 1),
 	}
 }
@@ -255,7 +255,7 @@ func (loop *turnLoop) awaitQuiet() bool {
 	case <-loop.wake:
 	default:
 	}
-	deadline := loop.now().Add(loop.longestSettle)
+	deadline := loop.now().Add(loop.settleCeiling)
 	elapsed := loop.wait(loop.settle)
 	for {
 		select {

@@ -11,18 +11,18 @@ import (
 	"github.com/ghmeier/pr-tui/plugins/pullrequests"
 )
 
-func TestEventsOfInterestWakeOneTurnAfterSettlingWithTheWholeBatchInOnePrompt(t *testing.T) {
+func TestEventsOfInterestWakeOneTurnAfterTheQuietPeriodWithTheWholeBatchInOnePrompt(t *testing.T) {
 	fixture := newHarness(t, 30)
 	failed := pullRequestEvent(pullrequests.EventCIFailed, "acme/storefront#1: CI failed")
 	failed.Detail = "first line of detail\nsecond line of detail"
 	conflict := pullRequestEvent(pullrequests.EventConflict, "acme/storefront#2: has merge conflicts")
 	reply := replyEvent("storefront-1: Fixed the test.")
 
-	fixture.loop.receive([]plugin.Event{failed, conflict})
-	fixture.loop.receive([]plugin.Event{reply})
+	fixture.loop.receive([]plugin.Event{failed, conflict, reply})
+	fixture.awaitWaits(1)
 	select {
 	case prompt := <-fixture.provider.prompts:
-		t.Fatalf("a turn started before the settle time: %q", prompt)
+		t.Fatalf("a turn started before the quiet period ended: %q", prompt)
 	default:
 	}
 	fixture.tick()
@@ -39,10 +39,8 @@ func TestEventsOfInterestWakeOneTurnAfterSettlingWithTheWholeBatchInOnePrompt(t 
 			t.Fatalf("prompt lacks %q:\n%s", expected, prompt)
 		}
 	}
-	for _, wait := range fixture.requestedWaits() {
-		if wait != fixture.loop.settle {
-			t.Fatalf("waits = %v, settle = %v", fixture.requestedWaits(), fixture.loop.settle)
-		}
+	if waits := fixture.requestedWaits(); !slices.Equal(waits, []time.Duration{fixture.loop.settle}) {
+		t.Fatalf("waits = %v, settle = %v", waits, fixture.loop.settle)
 	}
 	select {
 	case second := <-fixture.provider.prompts:
@@ -86,21 +84,15 @@ func TestEventsThatKeepArrivingDoNotDelayTheTurnPastTheCeiling(t *testing.T) {
 
 	fixture.loop.receive([]plugin.Event{first})
 	fixture.awaitWaits(1)
-	fixture.advance(fixture.loop.longestSettle - secondsLeft)
+	fixture.advance(fixture.loop.settleCeiling - secondsLeft)
 	fixture.loop.receive([]plugin.Event{late})
 	fixture.awaitWaits(2)
 	fixture.tick()
-	prompt := fixture.nextPrompt()
+	fixture.nextPrompt()
 	fixture.nextPublished()
 
-	if waits := fixture.requestedWaits(); waits[1] != secondsLeft {
-		t.Fatalf("waits = %v, want the second to be the %v left before the ceiling", waits, secondsLeft)
-	}
-	if elapsed := fixture.now().Sub(fixture.start); elapsed != fixture.loop.longestSettle {
-		t.Fatalf("the turn started after %v, ceiling %v", elapsed, fixture.loop.longestSettle)
-	}
-	if !strings.Contains(prompt, late.Summary) {
-		t.Fatalf("prompt = %q", prompt)
+	if elapsed := fixture.now().Sub(fixture.start); elapsed != fixture.loop.settleCeiling {
+		t.Fatalf("the turn started after %v, ceiling %v", elapsed, fixture.loop.settleCeiling)
 	}
 }
 

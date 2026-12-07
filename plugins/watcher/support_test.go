@@ -156,20 +156,18 @@ func (fixture *harness) wait(duration time.Duration) <-chan time.Time {
 // tick ends the wait that the loop is in, or the next one it starts.
 func (fixture *harness) tick() {
 	fixture.t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) {
+	eventually(fixture.t, "the loop never waited", func() bool {
 		fixture.mutex.Lock()
-		if pending := fixture.pending; pending != nil {
-			fixture.pending = nil
-			fixture.current = fixture.current.Add(pending.duration)
-			pending.arrived <- fixture.current
-			fixture.mutex.Unlock()
-			return
+		defer fixture.mutex.Unlock()
+		pending := fixture.pending
+		if pending == nil {
+			return false
 		}
-		fixture.mutex.Unlock()
-		time.Sleep(time.Millisecond)
-	}
-	fixture.t.Fatal("the loop never waited")
+		fixture.pending = nil
+		fixture.current = fixture.current.Add(pending.duration)
+		pending.arrived <- fixture.current
+		return true
+	})
 }
 
 // advance moves the clock without ending any wait.
@@ -182,10 +180,18 @@ func (fixture *harness) advance(duration time.Duration) {
 // awaitWaits blocks until the loop has asked for the given number of waits in all.
 func (fixture *harness) awaitWaits(count int) {
 	fixture.t.Helper()
+	eventually(fixture.t, fmt.Sprintf("the loop did not ask for %d waits", count), func() bool {
+		return len(fixture.requestedWaits()) >= count
+	})
+}
+
+// eventually polls until the condition holds, and fails the test if it does not within a few seconds.
+func eventually(t *testing.T, failure string, condition func() bool) {
+	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
-	for len(fixture.requestedWaits()) < count {
+	for !condition() {
 		if time.Now().After(deadline) {
-			fixture.t.Fatalf("waits = %v, want %d", fixture.requestedWaits(), count)
+			t.Fatal(failure)
 		}
 		time.Sleep(time.Millisecond)
 	}
