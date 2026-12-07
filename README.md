@@ -462,9 +462,9 @@ The Watcher tab is split side by side. The chat is on the left, two thirds of th
 suggestions are on the right, one third; on a terminal too narrow for two panes, the suggestions sit
 below the chat. The chat has the focus when the tab opens, and it does not hold the keyboard: press
 `enter` to start typing. It shows your messages and the watcher's replies, oldest first, with each
-action the watcher took and whether it failed. Tools that only read are left out, and so are turns that woke on events and found nothing to
-do. You type in the line at the bottom of the chat, and it follows the newest message until you scroll
-up. The chat keeps the last 200 turns of this run of prs. The suggestions list shows each suggestion:
+action the watcher took and whether it failed. Tools that only read are left out, and so are turns
+that woke on events and found nothing to do. You type in the line at the bottom of the chat, and it
+follows the newest message until you scroll up. The chat keeps the last 200 turns of this run of prs. The suggestions list shows each suggestion:
 the pull request, such as `storefront #12`, and `Suggests: mark ready` or `Suggests: merge` with the
 reason. When waking is paused, a row at the top says so. Until you press `enter`, the chat behaves
 like any other pane: `←`/`→` move between the chat and the suggestions, as on any tab with several
