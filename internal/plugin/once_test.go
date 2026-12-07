@@ -38,6 +38,20 @@ func TestPrintOnceWritesTheSummaryAndTheWholeTableWithoutATitleForOneBoard(t *te
 	}
 }
 
+func TestPrintOnceDoesNotPollFeeds(t *testing.T) {
+	source := &feedSource{}
+
+	_, err := printOnce(t, 100, fakePlugin{name: "fake", setup: func(host *Host) error {
+		host.AddBoard(groceryBoard(newRowSource(groceries()...)))
+		host.AddFeed(Feed{Name: "comments", Poll: source.poll})
+		return nil
+	}})
+
+	if err != nil || source.pollCount() != 0 {
+		t.Fatalf("err = %v, polls = %d", err, source.pollCount())
+	}
+}
+
 func TestPrintOnceLeavesOutTheRowsTheFacetsHide(t *testing.T) {
 	rows := groceries()
 	board := groceryBoard(newRowSource(rows...))

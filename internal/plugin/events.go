@@ -22,6 +22,11 @@ type Event struct {
 	Row Row
 	// Detail is the full text when Summary shortens it, such as a whole reply.
 	Detail string
+	// ID identifies the event at its source, such as a comment's id. Events with the same ID are
+	// delivered once. Empty means the event is never treated as a repeat.
+	ID string
+	// Actor is who did it, or "" for a change in state that nobody in particular made.
+	Actor string
 	// Time is when the event was noticed. The host fills it in when the reporter leaves it zero.
 	Time time.Time
 }

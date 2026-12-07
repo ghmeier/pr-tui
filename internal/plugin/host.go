@@ -55,6 +55,7 @@ type Host struct {
 	actions     []pendingAction
 	events      *eventHub
 	tools       []pendingTool
+	feeds       []pendingFeed
 	// model is the model most recently built from the host, which is the one that holds the
 	// loaded rows.
 	model *Model
@@ -132,7 +133,29 @@ func (host *Host) resolveContributions() error {
 			return err
 		}
 	}
+	if err := host.validateFeeds(); err != nil {
+		return err
+	}
 	return host.validateTools()
+}
+
+// validateFeeds checks what AddFeed received, which cannot fail where it is called.
+func (host *Host) validateFeeds() error {
+	var names []string
+	for _, added := range host.feeds {
+		switch {
+		case added.feed.Name == "":
+			return fmt.Errorf("plugin %q registers a feed without a name", added.plugin)
+		case added.feed.Poll == nil:
+			return fmt.Errorf("plugin %q registers feed %q without a Poll function", added.plugin, added.feed.Name)
+		case added.feed.Interval < 0:
+			return fmt.Errorf("plugin %q registers feed %q with a negative Interval", added.plugin, added.feed.Name)
+		case slices.Contains(names, added.feed.Name):
+			return fmt.Errorf("plugin %q registers a feed named %q, which another feed already has", added.plugin, added.feed.Name)
+		}
+		names = append(names, added.feed.Name)
+	}
+	return nil
 }
 
 func (host *Host) boardIndex(name string) (int, bool) {

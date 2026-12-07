@@ -453,3 +453,17 @@ type Board struct {
 	Actions []Action
 	Facets  []Facet
 }
+
+// Feed is a source of events that has to be polled, such as the list of what happened on a
+// pull request. A source that only has to be compared before and after a load uses
+// Board.Changes instead, and a plugin that knows an event as it happens uses Host.Publish.
+type Feed struct {
+	// Name tells feeds apart, and is what Host.PollFeed takes.
+	Name string
+	// Poll runs on a background goroutine and returns what the source lists now, newest or oldest
+	// first. Events with an ID that an earlier poll returned are dropped, and the first poll only
+	// records what has been seen. An error skips that poll; the next one is tried at the Interval.
+	Poll func() ([]Event, error)
+	// Interval is how often to poll. Zero means the configured refresh_interval.
+	Interval time.Duration
+}

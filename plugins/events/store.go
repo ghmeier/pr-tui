@@ -39,10 +39,34 @@ CREATE TABLE IF NOT EXISTS events (
 	row_key TEXT NOT NULL,
 	kind TEXT NOT NULL,
 	summary TEXT NOT NULL,
-	detail TEXT NOT NULL
+	detail TEXT NOT NULL,
+	actor TEXT NOT NULL DEFAULT '',
+	source_id TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS events_time ON events (time);
 `
+
+// addedColumns are the columns that databases made before they existed lack.
+var addedColumns = []string{
+	"actor TEXT NOT NULL DEFAULT ''",
+	"source_id TEXT NOT NULL DEFAULT ''",
+}
+
+// sourceIDIndex keeps an event that a source reports again, such as by two prs processes that
+// poll the same feed, from being stored twice. Events without a source ID are never repeats. It
+// is created after the columns are added, because an older database lacks the column until then.
+const sourceIDIndex = `CREATE UNIQUE INDEX IF NOT EXISTS events_source_id ON events (source_id) WHERE source_id != ''`
+
+// addMissingColumns adds each column an older database lacks. Two processes may do it at once, so
+// a column that turns out to exist already is not an error.
+func addMissingColumns(database *sql.DB) error {
+	for _, column := range addedColumns {
+		if _, err := database.Exec("ALTER TABLE events ADD COLUMN " + column); err != nil && !strings.Contains(err.Error(), "duplicate column name") {
+			return err
+		}
+	}
+	return nil
+}
 
 // openStore opens the file, creating it and its directory when they are missing. Write-ahead
 // logging and a busy timeout let two processes use the file at once without failing each other.
@@ -55,9 +79,15 @@ func openStore(path string) (*store, error) {
 	if err != nil {
 		return nil, fmt.Errorf("cannot open the events database %s: %w", path, err)
 	}
-	if _, err := database.Exec(schema); err != nil {
-		database.Close()
-		return nil, fmt.Errorf("cannot open the events database %s: %w", path, err)
+	for _, prepare := range []func() error{
+		func() error { _, err := database.Exec(schema); return err },
+		func() error { return addMissingColumns(database) },
+		func() error { _, err := database.Exec(sourceIDIndex); return err },
+	} {
+		if err := prepare(); err != nil {
+			database.Close()
+			return nil, fmt.Errorf("cannot open the events database %s: %w", path, err)
+		}
 	}
 	return &store{database: database}, nil
 }
@@ -69,7 +99,7 @@ func (history *store) record(batch []plugin.Event) error {
 		return err
 	}
 	defer transaction.Rollback()
-	insert, err := transaction.Prepare("INSERT INTO events (time, board, row_key, kind, summary, detail) VALUES (?, ?, ?, ?, ?, ?)")
+	insert, err := transaction.Prepare("INSERT OR IGNORE INTO events (time, board, row_key, kind, summary, detail, actor, source_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
 	if err != nil {
 		return err
 	}
@@ -79,7 +109,7 @@ func (history *store) record(batch []plugin.Event) error {
 		if happened.IsZero() {
 			happened = time.Now()
 		}
-		if _, err := insert.Exec(happened.UnixNano(), event.Board, event.RowKey, event.Kind, event.Summary, event.Detail); err != nil {
+		if _, err := insert.Exec(happened.UnixNano(), event.Board, event.RowKey, event.Kind, event.Summary, event.Detail, event.Actor, event.ID); err != nil {
 			return err
 		}
 	}
@@ -126,7 +156,7 @@ func (history *store) search(filter searchFilter) ([]eventRow, error) {
 		conditions = append(conditions, "time >= ?")
 		arguments = append(arguments, filter.since.UnixNano())
 	}
-	query := "SELECT id, time, board, row_key, kind, summary, detail FROM events"
+	query := "SELECT id, time, board, row_key, kind, summary, detail, actor FROM events"
 	if len(conditions) > 0 {
 		query += " WHERE " + strings.Join(conditions, " AND ")
 	}
@@ -142,7 +172,7 @@ func (history *store) search(filter searchFilter) ([]eventRow, error) {
 	for rows.Next() {
 		var row eventRow
 		var nanoseconds int64
-		if err := rows.Scan(&row.id, &nanoseconds, &row.Board, &row.RowKey, &row.Kind, &row.Summary, &row.Detail); err != nil {
+		if err := rows.Scan(&row.id, &nanoseconds, &row.Board, &row.RowKey, &row.Kind, &row.Summary, &row.Detail, &row.Actor); err != nil {
 			return nil, err
 		}
 		row.Time = time.Unix(0, nanoseconds)

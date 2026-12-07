@@ -111,6 +111,10 @@ type Model struct {
 	// nil until Init sets it, so a model that is only driven by messages in a test starts no real
 	// timers. Tests that watch the timers set it themselves before Init.
 	startTimer func(board, generation int, delay time.Duration) tea.Cmd
+	// feeds are the polled event sources, and startFeedTimer is to them what startTimer is to the
+	// boards.
+	feeds          []*feedState
+	startFeedTimer func(feed, generation int, delay time.Duration) tea.Cmd
 	// now is the clock that decides how old a board's data is. Tests replace it.
 	now      func() time.Time
 	width    int
@@ -159,6 +163,9 @@ func (host *Host) Model() *Model {
 		}
 		next.tab = model.tabFor(spec, index)
 		model.boards = append(model.boards, next)
+	}
+	for _, added := range host.feeds {
+		model.feeds = append(model.feeds, &feedState{spec: added.feed})
 	}
 	host.model = model
 	return model
@@ -236,9 +243,12 @@ func (m *Model) Init() tea.Cmd {
 	if m.startTimer == nil {
 		m.startTimer = startRefreshTimer
 	}
+	if m.startFeedTimer == nil {
+		m.startFeedTimer = startFeedTimer
+	}
 	// Without subscribers nothing would handle what the listener returns, and a model that is driven
 	// only by its commands, as in a test, would wait on it forever.
-	commands := []tea.Cmd{m.RefreshAll()}
+	commands := append([]tea.Cmd{m.RefreshAll()}, m.pollAllFeeds()...)
 	if len(m.events.handlers) > 0 {
 		commands = append(commands, m.listenForEvents())
 	}
@@ -500,6 +510,12 @@ func (m *Model) update(message tea.Msg) tea.Cmd {
 		return m.refreshDue(message)
 	case publishedMessage:
 		return m.deliverPublished(message)
+	case pollFeedMessage:
+		return m.poll(message.feed)
+	case feedPolledMessage:
+		return m.feedPolled(message)
+	case feedTickMessage:
+		return m.feedDue(message)
 	case toolCallsMessage:
 		return m.runToolCalls(message)
 	case toolFinishedMessage:

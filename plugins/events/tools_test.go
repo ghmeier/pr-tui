@@ -116,3 +116,15 @@ func TestSearchEventsRejectsASinceThatIsNotRFC3339NamingTheField(t *testing.T) {
 		t.Fatalf("search_events = %q, failed = %v", text, failed)
 	}
 }
+
+func TestSearchEventsReturnsWhoDidIt(t *testing.T) {
+	recorded := plugin.Event{Kind: "commented", Actor: "reviewer", Summary: "reviewer commented", Time: time.Now()}
+	client := searchClient(t, recorded)
+
+	text, failed := client.Call(t, "search_events", map[string]any{})
+
+	var found []foundEvent
+	if err := json.Unmarshal([]byte(text), &found); failed || err != nil || len(found) != 1 || found[0].Actor != recorded.Actor {
+		t.Fatalf("search_events = %q, failed = %v, err = %v", text, failed, err)
+	}
+}

@@ -27,6 +27,7 @@ type foundEvent struct {
 	Board   string `json:"board"`
 	RowKey  string `json:"row_key"`
 	Kind    string `json:"kind"`
+	Actor   string `json:"actor"`
 	Summary string `json:"summary"`
 	Detail  string `json:"detail"`
 }
@@ -51,7 +52,7 @@ func searchTool(history *store) plugin.Tool {
 				for index, row := range stored {
 					found[index] = foundEvent{
 						Time: row.Time.Format(time.RFC3339), Board: row.Board, RowKey: row.RowKey,
-						Kind: row.Kind, Summary: row.Summary, Detail: row.Detail,
+						Kind: row.Kind, Actor: row.Actor, Summary: row.Summary, Detail: row.Detail,
 					}
 				}
 				return found, nil
