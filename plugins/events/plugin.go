@@ -1,5 +1,5 @@
-// Package events is a board of the most recent events that other boards and plugins report, newest
-// first, and a history of them on disk that agents can search. It is registered when imported, and
+// Package events is a board of the most recent events that other boards and plugins report, read like
+// a log with the newest at the bottom, and a history of them on disk that agents can search. It is registered when imported, and
 // only runs when "events" is in the plugins list of the configuration file. Its [events] table says
 // where the history is kept and for how long.
 package events
@@ -21,7 +21,7 @@ const pluginName = "events"
 // BoardName is the name of the board, for plugins that add to it.
 const BoardName = pluginName
 
-// capacity is how many events the board shows; the oldest are left out first.
+// capacity is how many events the board shows; the oldest are left out.
 const capacity = 500
 
 func init() {
@@ -64,6 +64,7 @@ func (*eventsPlugin) Setup(host *plugin.Host) error {
 	host.AddBoard(plugin.Board{
 		Name:    BoardName,
 		Title:   "Events",
+		Tail:    true,
 		RowNoun: "events",
 		Load: func() ([]plugin.Row, error) {
 			if err := recording.take(); err != nil {
@@ -75,7 +76,7 @@ func (*eventsPlugin) Setup(host *plugin.Host) error {
 			}
 			rows := make([]plugin.Row, len(stored))
 			for index, row := range stored {
-				rows[index] = row
+				rows[len(stored)-1-index] = row
 			}
 			return rows, nil
 		},

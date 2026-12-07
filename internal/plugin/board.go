@@ -64,14 +64,20 @@ func (board *boardState) selected() (Row, bool) {
 	return board.visible[board.cursor], true
 }
 
-// applyFilters recomputes the visible rows and keeps the cursor on the same row.
+// applyFilters recomputes the visible rows and keeps the cursor on the same row. On a tail board
+// a cursor that was on the last row, or that had no row yet, goes to the new last row instead.
 func (board *boardState) applyFilters() {
 	selected, hadSelection := board.selected()
+	followsTail := board.spec.Tail && (!hadSelection || board.cursor == len(board.visible)-1)
 	board.visible = nil
 	for _, row := range board.rows {
 		if board.matches(row) {
 			board.visible = append(board.visible, row)
 		}
+	}
+	if followsTail && len(board.visible) > 0 {
+		board.cursor = len(board.visible) - 1
+		return
 	}
 	if !hadSelection {
 		return

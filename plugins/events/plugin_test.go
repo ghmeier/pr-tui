@@ -136,13 +136,13 @@ func eventsAfterLoads(t *testing.T, counts ...int) []string {
 	return printed
 }
 
-func TestEventsBoardListsTheNewestEventFirst(t *testing.T) {
+func TestEventsBoardListsTheOldestEventFirst(t *testing.T) {
 	printed := eventsAfterLoads(t, 0, 2, 3)
 
 	if len(printed) != 3 {
 		t.Fatalf("lines = %v", printed)
 	}
-	for position, expected := range []string{"item 003", "item 002", "item 001"} {
+	for position, expected := range []string{"item 001", "item 002", "item 003"} {
 		if !strings.Contains(printed[position], expected) {
 			t.Fatalf("line %d = %q, expected it to name %s", position, printed[position], expected)
 		}
@@ -155,7 +155,7 @@ func TestEventsBoardKeepsOnlyTheLatestFiveHundredEvents(t *testing.T) {
 	if len(printed) != capacity {
 		t.Fatalf("kept %d events, expected %d", len(printed), capacity)
 	}
-	if !strings.Contains(printed[0], "item 600") || !strings.Contains(printed[len(printed)-1], "item 101") {
+	if !strings.Contains(printed[0], "item 101") || !strings.Contains(printed[len(printed)-1], "item 600") {
 		t.Fatalf("first = %q, last = %q", printed[0], printed[len(printed)-1])
 	}
 }

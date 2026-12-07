@@ -3,6 +3,7 @@ package plugin
 import (
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -229,6 +230,62 @@ func TestCursorKeepsItsPositionWhenARefreshRemovesTheSelectedRow(t *testing.T) {
 
 	if selectedName(t, model) != rows[2].(fakeRow).name {
 		t.Fatalf("selected %q", selectedName(t, model))
+	}
+}
+
+func tailBoard(source *rowSource) Board {
+	board := groceryBoard(source)
+	board.Tail = true
+	return board
+}
+
+func TestTailBoardStartsItsCursorOnTheLastRow(t *testing.T) {
+	rows := groceries()
+
+	model := modelForBoard(t, tailBoard(newRowSource(rows...)))
+
+	if selectedName(t, model) != rows[len(rows)-1].(fakeRow).name {
+		t.Fatalf("selected %q", selectedName(t, model))
+	}
+}
+
+func TestTailBoardShowsTheLastRowWhenTheRowsDoNotFit(t *testing.T) {
+	rows := manyRows(40)
+	model := modelForBoard(t, tailBoard(newRowSource(rows...)))
+
+	plugintest.Resize(t, model, 80, 14)
+
+	last, first := rows[len(rows)-1].(fakeRow).name, rows[0].(fakeRow).name
+	if !strings.Contains(screenText(model), last) || strings.Contains(screenText(model), first) {
+		t.Fatalf("expected the view to end at %q and not show %q:\n%s", last, first, screenText(model))
+	}
+}
+
+func TestTailBoardMovesTheCursorToANewLastRowWhenItWasOnTheLastRow(t *testing.T) {
+	rows := groceries()
+	source := newRowSource(rows...)
+	model := modelForBoard(t, tailBoard(source))
+	added := fruit("date-key", "date")
+	source.set(append(slices.Clone(rows), added)...)
+
+	plugintest.Press(t, model, "r")
+
+	if selectedName(t, model) != added.name {
+		t.Fatalf("selected %q, expected %q", selectedName(t, model), added.name)
+	}
+}
+
+func TestTailBoardKeepsTheCursorOnItsRowWhenItWasMovedUp(t *testing.T) {
+	rows := groceries()
+	source := newRowSource(rows...)
+	model := modelForBoard(t, tailBoard(source))
+	plugintest.Press(t, model, "up")
+	source.set(append(slices.Clone(rows), fruit("date-key", "date"))...)
+
+	plugintest.Press(t, model, "r")
+
+	if expected := rows[len(rows)-2].(fakeRow).name; selectedName(t, model) != expected {
+		t.Fatalf("selected %q, expected %q", selectedName(t, model), expected)
 	}
 }
 

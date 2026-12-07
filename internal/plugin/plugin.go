@@ -436,6 +436,11 @@ type Board struct {
 	// longer belongs on the board. It runs on a background goroutine, and it is what an
 	// Effect.RefreshRow uses instead of Load.
 	Reload func(row Row) (Row, error)
+	// Tail, when set, makes the board read like a log: Load returns the rows oldest first, and the
+	// cursor starts on the last row. After each load and each change of the filters the cursor
+	// moves to the new last row if it was on the last row, so the newest rows stay in view. A
+	// cursor moved up stays on its row until it returns to the last row, for example with end.
+	Tail bool
 	// Section, when set, ranks each row; lower sections are shown first, and rows keep the order
 	// Load gave them within a section. It runs on the update loop.
 	Section func(row Row) int
