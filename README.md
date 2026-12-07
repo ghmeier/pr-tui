@@ -458,8 +458,8 @@ without a merge, and a session's reply. A pull request event wakes the watcher o
 request is in `tiers`. A merged pull request wakes it when it was in `tiers` before it merged; one that
 was closed without merging does not. A session's reply and your own messages always wake it. It
 waits for 30 seconds without a new event, then starts one turn with everything that arrived. If events
-keep arriving, it starts the turn after 2 minutes anyway. It runs one turn at a time and holds events that arrive
-during a turn for the next. `max_turns_per_hour` limits how many turns start in an hour; at the
+keep arriving, it starts the turn after 2 minutes anyway. It runs one turn at a time and holds events
+that arrive during a turn for the next. `max_turns_per_hour` limits how many turns start in an hour; at the
 limit it says on the Events board when the next turn may run. Each turn's result appears there too, as a
 `watcher_turn` event with the agent's summary, or a `watcher_failed` event with the error. Add the
 `events` plugin to see them.
