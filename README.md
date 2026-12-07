@@ -67,6 +67,10 @@ tiers = ["my_drafts", "my_awaiting_review", "my_reviewed"]   # the watcher's sco
 instructions_file = ""             # more instructions, read again every turn; default ""
 instructions = ""                  # added to the watcher's own instructions; default ""
 
+[events]                           # read only when "events" is in plugins; every key is optional
+database = ""                      # default "", which is $XDG_STATE_HOME/prs/events.db or ~/.local/state/prs/events.db
+keep_days = 30                     # events older than this are deleted at startup; 0 keeps them forever
+
 [workflows]                        # read only when "workflows" is in plugins
 repositories = ["acme/storefront", "acme/billing"]   # required; owner/name
 
@@ -396,6 +400,7 @@ The tools:
 | `message_session` | Sends a message to a session by its id. Needs `agent_sessions`. |
 | `start_session` | Opens a new terminal tab with a session in a pull request's checkout, for a pull request in `agent_tiers` that no live session works on. Needs `agent_sessions` and its `window_command`. |
 | `suggest` | Suggests that you mark a pull request ready or merge it, with a reason. Needs `watcher`. |
+| `search_events` | Searches the history of board events kept on disk, newest first, by words in the summary or detail, board, kind, a start time (`since`, RFC 3339), and `limit` (default 50, at most 500). Needs `events`. |
 | `reply` | A session's answer to a message from `prs`: it appears as a `session_reply` event. Needs `agent_sessions`. |
 
 `[pull_requests] agent_tiers` is the hard limit on what any agent may change, whichever client calls the
@@ -488,7 +493,13 @@ Without it the agent still messages the session, but the session cannot reply.
 Boards report what changed each time they refresh: a pull request opened, merged or closed,
 approved, given changes to make, or whose CI failed or passed, among others. The `events` plugin
 shows the latest 500 of them on an Events board, newest first, with the time, the board, and a
-one-line summary. It is off until you add `"events"` to `plugins`, and it has no settings. The
+one-line summary. It is off until you add `"events"` to `plugins`. Events are kept in a SQLite
+file, so the history survives restarts, and `prs` processes that use the same file share it. The
+`[events]` table sets `database`, the file's path (a relative path is from the configuration file's
+directory; the default is `$XDG_STATE_HOME/prs/events.db`, or `~/.local/state/prs/events.db`), and
+`keep_days`, how many days of events are kept (default 30; `0` keeps them forever). Events older than
+that are deleted when `prs` starts. With `[mcp] address` set, agents can search the whole history with
+the `search_events` tool, by words in the summary or detail, board, kind, a start time, and a limit. The
 first load of a board only sets the baseline, so nothing is reported for the pull requests that
 were already open when `prs` started. Other plugins can subscribe to the same events through
 `Host.Subscribe`.

@@ -393,6 +393,17 @@ repositories = ["your-organization/your-repository"]
 # Added to the watcher's own instructions.
 # instructions = ""
 
+# Only read when "events" is in the plugins list above. The events board and the search_events tool
+# read a history that is kept in a SQLite file, so it survives restarts and is shared by every prs
+# that uses the same file.
+# [events]
+# Where the history is kept. A leading ~ is your home directory, and a relative path is from the
+# directory of this file. Leave it out or empty to use $XDG_STATE_HOME/prs/events.db, or
+# ~/.local/state/prs/events.db when XDG_STATE_HOME is not set. Its directory is created if missing.
+# database = ""
+# Events older than this many days are deleted when prs starts. 0 keeps them forever.
+# keep_days = 30
+
 # Only read when "workflows" is in the plugins list above. Every section is drawn side by side
 # in one tab titled "Workflows".
 # [workflows]

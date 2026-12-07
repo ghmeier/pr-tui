@@ -1,12 +1,14 @@
 // Package events is a board of the most recent events that other boards and plugins report, newest
-// first. It is registered when imported, and only runs when "events" is in the plugins list of the
-// configuration file. It has no configuration table.
+// first, and a history of them on disk that agents can search. It is registered when imported, and
+// only runs when "events" is in the plugins list of the configuration file. Its [events] table says
+// where the history is kept and for how long.
 package events
 
 import (
 	"flag"
-	"strconv"
+	"fmt"
 	"sync"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 
@@ -19,7 +21,7 @@ const pluginName = "events"
 // BoardName is the name of the board, for plugins that add to it.
 const BoardName = pluginName
 
-// capacity is how many events the board keeps; the oldest are dropped first.
+// capacity is how many events the board shows; the oldest are left out first.
 const capacity = 500
 
 func init() {
@@ -34,16 +36,49 @@ func (*eventsPlugin) Name() string { return pluginName }
 func (*eventsPlugin) Flags(*flag.FlagSet) {}
 
 func (*eventsPlugin) Setup(host *plugin.Host) error {
-	log := &eventLog{}
+	loaded, err := loadSettings(host.Section, host.ConfigDirectory())
+	if err != nil {
+		return err
+	}
+	history, err := openStore(loaded.databasePath)
+	if err != nil {
+		return err
+	}
+	if loaded.keepDays > 0 {
+		if err := history.prune(time.Now().AddDate(0, 0, -loaded.keepDays)); err != nil {
+			return fmt.Errorf("cannot delete old events from %s: %w", loaded.databasePath, err)
+		}
+	}
+	recording := &recordingFailure{}
 	host.Subscribe(func(events []plugin.Event) tea.Cmd {
-		log.record(events)
-		return host.RefreshBoard(BoardName)
+		refresh := host.RefreshBoard(BoardName)
+		return func() tea.Msg {
+			recording.remember(history.record(events))
+			if refresh == nil {
+				return nil
+			}
+			return refresh()
+		}
 	})
+	host.AddTool(searchTool(history))
 	host.AddBoard(plugin.Board{
 		Name:    BoardName,
 		Title:   "Events",
 		RowNoun: "events",
-		Load:    log.load,
+		Load: func() ([]plugin.Row, error) {
+			if err := recording.take(); err != nil {
+				return nil, err
+			}
+			stored, err := history.latest(capacity)
+			if err != nil {
+				return nil, fmt.Errorf("cannot read events from %s: %w", loaded.databasePath, err)
+			}
+			rows := make([]plugin.Row, len(stored))
+			for index, row := range stored {
+				rows[index] = row
+			}
+			return rows, nil
+		},
 		Columns: []plugin.Column{
 			{Header: "Time", Cell: func(row plugin.Row, _ any) []ui.Segment {
 				return ui.PlainSegments(row.(eventRow).Time.Local().Format("15:04:05"))
@@ -59,41 +94,26 @@ func (*eventsPlugin) Setup(host *plugin.Host) error {
 	return nil
 }
 
-// eventRow is an event as a row of the board. The sequence number makes its key unique, because
-// two events can be about the same row at the same moment.
-type eventRow struct {
-	plugin.Event
-	sequence int
+// recordingFailure holds the last failure to save events until the board loads next, which shows it.
+// Saving runs on a background goroutine and the board loads on another, so it holds a lock.
+type recordingFailure struct {
+	mutex   sync.Mutex
+	failure error
 }
 
-func (row eventRow) Key() string { return strconv.Itoa(row.sequence) }
-
-// eventLog keeps the latest events. Subscribers run on the update loop and the board loads on a
-// background goroutine, so it holds a lock.
-type eventLog struct {
-	mutex sync.Mutex
-	// newest is the sequence number of the most recent event, which is 0 before any.
-	newest int
-	// latest are the kept events, newest first.
-	latest []plugin.Row
-}
-
-func (log *eventLog) record(events []plugin.Event) {
-	log.mutex.Lock()
-	defer log.mutex.Unlock()
-	added := make([]plugin.Row, 0, len(events))
-	for _, event := range events {
-		log.newest++
-		added = append([]plugin.Row{eventRow{Event: event, sequence: log.newest}}, added...)
+func (recording *recordingFailure) remember(err error) {
+	recording.mutex.Lock()
+	defer recording.mutex.Unlock()
+	if err != nil {
+		recording.failure = fmt.Errorf("cannot save events: %w", err)
 	}
-	latest := append(added, log.latest...)
-	log.latest = latest[:min(len(latest), capacity)]
 }
 
-// load returns the kept events. The slice is never changed after it is handed out, so the board
-// can read it while newer events arrive.
-func (log *eventLog) load() ([]plugin.Row, error) {
-	log.mutex.Lock()
-	defer log.mutex.Unlock()
-	return log.latest, nil
+// take returns the failure once, so the load after it shows the events again.
+func (recording *recordingFailure) take() error {
+	recording.mutex.Lock()
+	defer recording.mutex.Unlock()
+	failure := recording.failure
+	recording.failure = nil
+	return failure
 }
