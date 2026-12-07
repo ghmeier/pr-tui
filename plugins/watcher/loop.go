@@ -275,11 +275,11 @@ func (loop *turnLoop) awaitQuiet() bool {
 		case <-loop.wake:
 			// The signal for the events that started this wait may arrive after it began, and
 			// must not restart it.
-			if count := loop.eventCount(); count == seenEvents {
+			count := loop.eventCount()
+			if count == seenEvents {
 				continue
-			} else {
-				seenEvents = count
 			}
+			seenEvents = count
 			remaining := deadline.Sub(loop.now())
 			if remaining <= 0 {
 				return true

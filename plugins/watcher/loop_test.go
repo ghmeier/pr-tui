@@ -82,6 +82,7 @@ func TestASignalWithoutNewEventsDoesNotRestartTheQuietPeriod(t *testing.T) {
 
 	fixture.loop.receive([]plugin.Event{event})
 	fixture.awaitWaits(1)
+
 	fixture.loop.signal(fixture.loop.wake)
 	eventually(t, "the loop never took the signal", func() bool { return len(fixture.loop.wake) == 0 })
 	fixture.tick()
