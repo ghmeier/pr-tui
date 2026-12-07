@@ -95,8 +95,11 @@ func TestStoreOpensADatabaseMadeBeforeEventsHadAnActor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = old.Exec(`CREATE TABLE events (id INTEGER PRIMARY KEY, time INTEGER NOT NULL, board TEXT NOT NULL, row_key TEXT NOT NULL, kind TEXT NOT NULL, summary TEXT NOT NULL, detail TEXT NOT NULL);
-INSERT INTO events (time, board, row_key, kind, summary, detail) VALUES (1, 'pull_requests', '', 'ci_failed', 'CI failed', '')`)
+	kept := plugin.Event{Kind: "ci_failed", Summary: "CI failed"}
+	_, err = old.Exec(`CREATE TABLE events (id INTEGER PRIMARY KEY, time INTEGER NOT NULL, board TEXT NOT NULL, row_key TEXT NOT NULL, kind TEXT NOT NULL, summary TEXT NOT NULL, detail TEXT NOT NULL)`)
+	if err == nil {
+		_, err = old.Exec(`INSERT INTO events (time, board, row_key, kind, summary, detail) VALUES (1, '', '', ?, ?, '')`, kept.Kind, kept.Summary)
+	}
 	old.Close()
 	if err != nil {
 		t.Fatal(err)
@@ -109,7 +112,7 @@ INSERT INTO events (time, board, row_key, kind, summary, detail) VALUES (1, 'pul
 	}
 
 	loaded, err := history.latest(10)
-	if err != nil || len(loaded) != 2 || loaded[0].Actor != recorded.Actor || loaded[1].Summary != "CI failed" {
+	if err != nil || len(loaded) != 2 || loaded[0].Actor != recorded.Actor || loaded[1].Summary != kept.Summary {
 		t.Fatalf("loaded = %+v, error = %v", loaded, err)
 	}
 }

@@ -1,6 +1,7 @@
 package plugin
 
 import (
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -61,7 +62,7 @@ func feedModel(t *testing.T, source *feedSource) (*Model, *Host, *eventRecorder)
 	return model, host, recorder
 }
 
-func ids(recorder *eventRecorder) []string {
+func deliveredIDs(recorder *eventRecorder) []string {
 	var ids []string
 	for _, batch := range recorder.batches {
 		for _, event := range batch {
@@ -83,23 +84,34 @@ func TestFirstPollOfAFeedDeliversNothing(t *testing.T) {
 }
 
 func TestLaterPollDeliversOnlyEventsWithANewID(t *testing.T) {
-	source := &feedSource{events: []Event{commentEvent("first")}}
+	known, added := commentEvent("first"), commentEvent("second")
+	source := &feedSource{events: []Event{known}}
 	model, host, recorder := feedModel(t, source)
 	plugintest.Settle(t, model, host.PollFeed("comments"))
-	source.set(commentEvent("first"), commentEvent("second"))
+	source.set(known, added)
 
 	plugintest.Settle(t, model, host.PollFeed("comments"))
 	plugintest.Settle(t, model, host.PollFeed("comments"))
 
-	if got := ids(recorder); len(got) != 1 || got[0] != "second" {
-		t.Fatalf("delivered = %v", got)
-	}
-	if recorder.batches[0][0].Time.IsZero() {
-		t.Fatalf("the event has no time")
+	if got := deliveredIDs(recorder); len(got) != 1 || got[0] != added.ID {
+		t.Fatalf("delivered = %v, expected only %q", got, added.ID)
 	}
 }
 
-func TestEventWithoutAnIDIsDeliveredByEveryPoll(t *testing.T) {
+func TestFeedStampsTheTimeOfADeliveredEventThatHasNone(t *testing.T) {
+	source := &feedSource{}
+	model, host, recorder := feedModel(t, source)
+	plugintest.Settle(t, model, host.PollFeed("comments"))
+	source.set(commentEvent("first"))
+
+	plugintest.Settle(t, model, host.PollFeed("comments"))
+
+	if len(recorder.batches) != 1 || recorder.batches[0][0].Time.IsZero() {
+		t.Fatalf("batches = %+v", recorder.batches)
+	}
+}
+
+func TestEventWithoutAnIDIsDeliveredByEveryPollAfterTheFirst(t *testing.T) {
 	source := &feedSource{events: []Event{{Kind: "ticked"}}}
 	model, host, recorder := feedModel(t, source)
 
@@ -112,7 +124,7 @@ func TestEventWithoutAnIDIsDeliveredByEveryPoll(t *testing.T) {
 	}
 }
 
-func TestPollFeedPollsAtOnceAndIgnoresAnUnknownName(t *testing.T) {
+func TestPollFeedPollsTheNamedFeedAtOnce(t *testing.T) {
 	source := &feedSource{}
 	model, host, _ := feedModel(t, source)
 
@@ -121,42 +133,54 @@ func TestPollFeedPollsAtOnceAndIgnoresAnUnknownName(t *testing.T) {
 	if source.pollCount() != 1 {
 		t.Fatalf("polls = %d", source.pollCount())
 	}
-	if host.PollFeed("no such feed") != nil {
+}
+
+func TestPollFeedGivesNoCommandForAnUnknownName(t *testing.T) {
+	_, host, _ := feedModel(t, &feedSource{})
+
+	if command := host.PollFeed("no such feed"); command != nil {
 		t.Fatalf("an unknown feed gave a command")
 	}
 }
 
 func TestFailedPollIsSkippedAndALaterPollStillDelivers(t *testing.T) {
-	source := &feedSource{events: []Event{commentEvent("first")}}
+	known, added := commentEvent("first"), commentEvent("second")
+	source := &feedSource{events: []Event{known}}
 	model, host, recorder := feedModel(t, source)
 	plugintest.Settle(t, model, host.PollFeed("comments"))
-	source.set(commentEvent("first"), commentEvent("second"))
+	source.set(known, added)
 	source.fail(errorForTests)
 	plugintest.Settle(t, model, host.PollFeed("comments"))
-	if len(recorder.batches) != 0 {
-		t.Fatalf("a failed poll delivered %v", recorder.batches)
-	}
 	source.fail(nil)
 
 	plugintest.Settle(t, model, host.PollFeed("comments"))
 
-	if got := ids(recorder); len(got) != 1 || got[0] != "second" {
-		t.Fatalf("delivered = %v", got)
+	if got := deliveredIDs(recorder); len(got) != 1 || got[0] != added.ID {
+		t.Fatalf("delivered = %v, expected only %q", got, added.ID)
 	}
 }
 
 func TestFeedRemembersOnlyTheMostRecentIDs(t *testing.T) {
 	var seen seenEvents
 	for index := 0; index < seenEventLimit+1; index++ {
-		seen.add(strings.Repeat("x", index+1))
+		seen.add(fmt.Sprint(index))
 	}
 
-	if !seen.add("x") {
-		t.Fatalf("the oldest ID was still remembered")
+	oldestWasNew := seen.add("0")
+	newestWasNew := seen.add(fmt.Sprint(seenEventLimit))
+
+	if !oldestWasNew || newestWasNew {
+		t.Fatalf("the oldest ID was new = %v and the newest = %v, expected true and false", oldestWasNew, newestWasNew)
 	}
-	if seen.add(strings.Repeat("x", seenEventLimit+1)) {
-		t.Fatalf("the newest ID was forgotten")
-	}
+}
+
+// timedFeeds is a model with a default feed and a quick one, whose timers the test watches. The
+// refresh interval is three minutes.
+type timedFeeds struct {
+	model   *Model
+	host    *Host
+	source  *feedSource
+	started map[int][]startedFeedTimer
 }
 
 // startedFeedTimer is one feed timer the host asked for.
@@ -165,42 +189,71 @@ type startedFeedTimer struct {
 	delay      time.Duration
 }
 
-func TestFeedTimerPollsAtTheIntervalAndOnlyTheNewestTimerCounts(t *testing.T) {
-	source := &feedSource{}
-	var started []startedFeedTimer
+const quickFeedInterval = time.Second
+
+func newTimedFeeds(t *testing.T) *timedFeeds {
+	t.Helper()
+	feeds := &timedFeeds{source: &feedSource{}, started: map[int][]startedFeedTimer{}}
 	host, err := buildHost(t, "plugins = [\"fake\"]\nrefresh_interval = \"3m\"\n", fakePlugin{name: "fake", setup: func(setupHost *Host) error {
 		setupHost.AddBoard(groceryBoard(newRowSource(groceries()...)))
-		setupHost.AddFeed(Feed{Name: "default", Poll: source.poll})
-		setupHost.AddFeed(Feed{Name: "quick", Poll: source.poll, Interval: time.Second})
+		setupHost.AddFeed(Feed{Name: "default", Poll: feeds.source.poll})
+		setupHost.AddFeed(Feed{Name: "quick", Poll: feeds.source.poll, Interval: quickFeedInterval})
 		return nil
 	}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	model := host.Model()
-	model.startFeedTimer = func(feed, generation int, delay time.Duration) tea.Cmd {
-		if feed == 0 {
-			started = append(started, startedFeedTimer{generation: generation, delay: delay})
-		} else if delay != time.Second {
-			t.Errorf("quick feed delay = %v", delay)
-		}
+	feeds.host, feeds.model = host, host.Model()
+	feeds.model.startFeedTimer = func(feed, generation int, delay time.Duration) tea.Cmd {
+		feeds.started[feed] = append(feeds.started[feed], startedFeedTimer{generation: generation, delay: delay})
 		return nil
 	}
-	plugintest.Settle(t, model, host.PollFeed("default"))
-	plugintest.Settle(t, model, host.PollFeed("default"))
-	pollsBefore := source.pollCount()
+	return feeds
+}
 
-	plugintest.Send(t, model, feedTickMessage{feed: 0, generation: started[0].generation})
-	if source.pollCount() != pollsBefore {
+func TestFeedTimerWaitsTheRefreshIntervalWhenTheFeedHasNone(t *testing.T) {
+	feeds := newTimedFeeds(t)
+
+	plugintest.Settle(t, feeds.model, feeds.host.PollFeed("default"))
+
+	if got := feeds.started[0]; len(got) != 1 || got[0].delay != feeds.model.refreshInterval {
+		t.Fatalf("timers = %+v, expected one of %v", got, feeds.model.refreshInterval)
+	}
+}
+
+func TestFeedTimerWaitsTheFeedsOwnInterval(t *testing.T) {
+	feeds := newTimedFeeds(t)
+
+	plugintest.Settle(t, feeds.model, feeds.host.PollFeed("quick"))
+
+	if got := feeds.started[1]; len(got) != 1 || got[0].delay != quickFeedInterval {
+		t.Fatalf("timers = %+v, expected one of %v", got, quickFeedInterval)
+	}
+}
+
+func TestFeedTimerThatHasBeenReplacedDoesNotPoll(t *testing.T) {
+	feeds := newTimedFeeds(t)
+	plugintest.Settle(t, feeds.model, feeds.host.PollFeed("default"))
+	plugintest.Settle(t, feeds.model, feeds.host.PollFeed("default"))
+	pollsBefore := feeds.source.pollCount()
+
+	plugintest.Send(t, feeds.model, feedTickMessage{feed: 0, generation: feeds.started[0][0].generation})
+
+	if feeds.source.pollCount() != pollsBefore {
 		t.Fatalf("a replaced timer polled")
 	}
-	plugintest.Send(t, model, feedTickMessage{feed: 0, generation: started[1].generation})
+}
 
-	if source.pollCount() != pollsBefore+1 {
+func TestNewestFeedTimerPolls(t *testing.T) {
+	feeds := newTimedFeeds(t)
+	plugintest.Settle(t, feeds.model, feeds.host.PollFeed("default"))
+	plugintest.Settle(t, feeds.model, feeds.host.PollFeed("default"))
+	pollsBefore := feeds.source.pollCount()
+
+	plugintest.Send(t, feeds.model, feedTickMessage{feed: 0, generation: feeds.started[0][1].generation})
+
+	if feeds.source.pollCount() != pollsBefore+1 {
 		t.Fatalf("the newest timer did not poll")
-	}
-	if started[0].delay != 3*time.Minute {
-		t.Fatalf("delay = %v, expected the refresh interval", started[0].delay)
 	}
 }
 

@@ -16,14 +16,20 @@ type pendingFeed struct {
 	feed   Feed
 }
 
-// AddFeed registers a source of events that the host polls in the background, at the start and
-// then at the feed's interval.
+// AddFeed registers a source of events. The host calls its Poll on a background goroutine once
+// the program starts, and then every Interval after each poll finishes. The first poll only
+// records which events the source already lists, so the events that existed before the program
+// started are not delivered; every later poll delivers the events whose ID it has not seen. Call
+// it from Setup. A feed without a Name or a Poll, with a negative Interval, or with the name of
+// another feed is an error when the host starts.
 func (host *Host) AddFeed(feed Feed) {
 	host.feeds = append(host.feeds, pendingFeed{plugin: host.current, feed: feed})
 }
 
-// PollFeed polls the named feed now, as after an action whose result will show up in it. It
-// returns nil for a name no feed has.
+// PollFeed returns a command that polls the named feed now instead of waiting for its timer, as
+// an action does when its result will show up in the feed. Return it as Effect.After, so that it
+// runs once the action's command has succeeded. It returns nil for a name no feed has. The poll
+// delivers events like any other, except that a poll that is the feed's first only records them.
 func (host *Host) PollFeed(name string) tea.Cmd {
 	index := slices.IndexFunc(host.feeds, func(added pendingFeed) bool { return added.feed.Name == name })
 	if index < 0 {
@@ -51,10 +57,10 @@ type feedTickMessage struct {
 
 // feedState is what the model keeps for a feed. It is only used on the update loop.
 type feedState struct {
-	spec            Feed
-	seen            seenEvents
-	baselined       bool
-	timerGeneration int
+	spec      Feed
+	seen      seenEvents
+	baselined bool
+	timers    timerSeries
 }
 
 // seenEvents is the most recent event IDs a feed has returned, oldest first.
@@ -88,12 +94,13 @@ func startFeedTimer(feed, generation int, delay time.Duration) tea.Cmd {
 func (m *Model) pollAllFeeds() []tea.Cmd {
 	commands := make([]tea.Cmd, len(m.feeds))
 	for index := range m.feeds {
-		commands[index] = m.poll(index)
+		commands[index] = m.pollFeed(index)
 	}
 	return commands
 }
 
-func (m *Model) poll(index int) tea.Cmd {
+// pollFeed runs the feed's Poll in the returned command, which is a background goroutine.
+func (m *Model) pollFeed(index int) tea.Cmd {
 	poll := m.feeds[index].spec.Poll
 	return func() tea.Msg {
 		events, err := poll()
@@ -125,18 +132,17 @@ func (m *Model) scheduleFeedPoll(index int) tea.Cmd {
 		return nil
 	}
 	feed := m.feeds[index]
-	feed.timerGeneration++
 	delay := feed.spec.Interval
 	if delay == 0 {
 		delay = m.refreshInterval
 	}
-	return m.startFeedTimer(index, feed.timerGeneration, delay)
+	return m.startFeedTimer(index, feed.timers.restart(), delay)
 }
 
 // feedDue handles a feed's timer going off. A timer that has been replaced does nothing.
 func (m *Model) feedDue(message feedTickMessage) tea.Cmd {
-	if message.generation != m.feeds[message.feed].timerGeneration {
+	if !m.feeds[message.feed].timers.isNewest(message.generation) {
 		return nil
 	}
-	return m.poll(message.feed)
+	return m.pollFeed(message.feed)
 }

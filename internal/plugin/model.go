@@ -270,6 +270,18 @@ func (m *Model) RefreshAll() tea.Cmd {
 	return tea.Batch(commands...)
 }
 
+// timerSeries numbers the timers of one board or feed. Only the newest one counts, so a board or
+// feed never has two timers that matter.
+type timerSeries struct{ newest int }
+
+// restart makes every earlier timer out of date and returns the generation of the new one.
+func (series *timerSeries) restart() int {
+	series.newest++
+	return series.newest
+}
+
+func (series *timerSeries) isNewest(generation int) bool { return generation == series.newest }
+
 func startRefreshTimer(board, generation int, delay time.Duration) tea.Cmd {
 	return tea.Tick(delay, func(time.Time) tea.Msg { return refreshTickMessage{board: board, generation: generation} })
 }
@@ -304,13 +316,12 @@ func (m *Model) scheduleRefresh(index int, delay time.Duration) tea.Cmd {
 		return nil
 	}
 	board := m.boards[index]
-	board.timerGeneration++
-	return m.startTimer(index, board.timerGeneration, delay)
+	return m.startTimer(index, board.timers.restart(), delay)
 }
 
 // refreshDue handles a board's timer going off. A timer that has been replaced does nothing.
 func (m *Model) refreshDue(message refreshTickMessage) tea.Cmd {
-	if message.generation != m.boards[message.board].timerGeneration {
+	if !m.boards[message.board].timers.isNewest(message.generation) {
 		return nil
 	}
 	return m.loadWhenDue(message.board)
@@ -513,7 +524,7 @@ func (m *Model) update(message tea.Msg) tea.Cmd {
 	case publishedMessage:
 		return m.deliverPublished(message)
 	case pollFeedMessage:
-		return m.poll(message.feed)
+		return m.pollFeed(message.feed)
 	case feedPolledMessage:
 		return m.feedPolled(message)
 	case feedTickMessage:
@@ -581,9 +592,8 @@ func (m *Model) finishCommand(message commandFinishedMessage) tea.Cmd {
 		return nil
 	case message.refresh || message.refreshRow != nil:
 		return tea.Batch(m.reloadAfterEffect(message.board, message.refreshRow, false), message.after)
-	default:
-		board.reportFinished(message.successNotice)
 	}
+	board.reportFinished(message.successNotice)
 	return message.after
 }
 

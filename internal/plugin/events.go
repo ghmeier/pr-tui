@@ -27,7 +27,8 @@ type Event struct {
 	ID string
 	// Actor is who did it, or "" for a change in state that nobody in particular made.
 	Actor string
-	// Time is when the event happened, or was noticed when the reporter cannot tell. The host fills it in when the reporter leaves it zero.
+	// Time is when the event happened, or was noticed when the reporter cannot tell. The host fills
+	// it in when the reporter leaves it zero.
 	Time time.Time
 }
 

@@ -39,14 +39,13 @@ CREATE TABLE IF NOT EXISTS events (
 	row_key TEXT NOT NULL,
 	kind TEXT NOT NULL,
 	summary TEXT NOT NULL,
-	detail TEXT NOT NULL,
-	actor TEXT NOT NULL DEFAULT '',
-	source_id TEXT NOT NULL DEFAULT ''
+	detail TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS events_time ON events (time);
 `
 
-// addedColumns are the columns that databases made before they existed lack.
+// addedColumns are the columns added to the table after it was first made. They are added to every
+// database, new or old, that lacks them.
 var addedColumns = []string{
 	"actor TEXT NOT NULL DEFAULT ''",
 	"source_id TEXT NOT NULL DEFAULT ''",
@@ -68,6 +67,18 @@ func addMissingColumns(database *sql.DB) error {
 	return nil
 }
 
+// prepareSchema creates the table and brings a database made by an older version up to date.
+func prepareSchema(database *sql.DB) error {
+	if _, err := database.Exec(schema); err != nil {
+		return err
+	}
+	if err := addMissingColumns(database); err != nil {
+		return err
+	}
+	_, err := database.Exec(sourceIDIndex)
+	return err
+}
+
 // openStore opens the file, creating it and its directory when they are missing. Write-ahead
 // logging and a busy timeout let two processes use the file at once without failing each other.
 func openStore(path string) (*store, error) {
@@ -79,15 +90,9 @@ func openStore(path string) (*store, error) {
 	if err != nil {
 		return nil, fmt.Errorf("cannot open the events database %s: %w", path, err)
 	}
-	for _, prepare := range []func() error{
-		func() error { _, err := database.Exec(schema); return err },
-		func() error { return addMissingColumns(database) },
-		func() error { _, err := database.Exec(sourceIDIndex); return err },
-	} {
-		if err := prepare(); err != nil {
-			database.Close()
-			return nil, fmt.Errorf("cannot open the events database %s: %w", path, err)
-		}
+	if err := prepareSchema(database); err != nil {
+		database.Close()
+		return nil, fmt.Errorf("cannot open the events database %s: %w", path, err)
 	}
 	return &store{database: database}, nil
 }

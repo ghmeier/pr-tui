@@ -274,10 +274,11 @@ type Choice struct {
 type Effect struct {
 	// Notice is shown in the status line while Command runs.
 	Notice string
-	// Then, when set, is a command the host starts along with the effect. The message it returns
-	// reaches the open screens like any message the host does not recognise, so a screen can ask
-	// a question and get the work of the answer done by its own command. It is dropped when
-	// Choice or Edit is set, and with Confirm it starts only after the answer is yes.
+	// Then, when set, is a command the host starts along with the effect, so it runs while Command
+	// does. The message it returns reaches the open screens like any message the host does not
+	// recognise, so a screen can ask a question and get the work of the answer done by its own
+	// command. It is dropped when Choice or Edit is set, and with Confirm it starts only after the
+	// answer is yes. After is the one that waits for Command.
 	Then tea.Cmd
 	// Choice, when set, is asked before anything else, and the host does nothing else with this
 	// effect. The effect that Pick returns for the chosen option is applied like any other, so
@@ -297,9 +298,11 @@ type Effect struct {
 	// once when there is no Command. A board without a Reload is reloaded whole, as Refresh does.
 	// It is an alternative to Refresh.
 	RefreshRow Row
-	// After, when set, is a command the host starts once Command has succeeded, or at once when
-	// there is no Command. Unlike Then it does not start while Command runs, and a failed Command
-	// does not start it. It is what an action returns to poll a feed for the event it caused.
+	// After, when set, is a command the host starts once Command has succeeded, or along with the
+	// effect when there is no Command. A failed Command never starts it, whereas Then starts while
+	// Command is still running. It is dropped when Choice or Edit is set, and with Confirm it
+	// starts only after the answer is yes. It suits work that depends on what Command did, such as
+	// returning Host.PollFeed to pick up the event the action caused.
 	After tea.Cmd
 	// Copy, when set, is put on the clipboard on a background goroutine. The status line then
 	// shows "Copied " and the text when it is one line, or "Copied N lines" when it has several,
@@ -308,8 +311,8 @@ type Effect struct {
 	// Screen, when set, opens a full-screen view.
 	Screen Screen
 	// Edit, when set, opens the user's editor, and the host does nothing else with this effect:
-	// Command, After, Copy, Refresh, RefreshRow and Screen are ignored. Choice and Confirm are still asked
-	// first, and Notice stays on the status line while the editor is open.
+	// Command, After, Copy, Refresh, RefreshRow and Screen are ignored. Choice and Confirm are
+	// still asked first, and Notice stays on the status line while the editor is open.
 	Edit *Edit
 }
 
@@ -461,12 +464,17 @@ type Board struct {
 // Feed is a source of events that has to be polled, such as the list of what happened on a
 // pull request. A source that only has to be compared before and after a load uses
 // Board.Changes instead, and a plugin that knows an event as it happens uses Host.Publish.
+// Register one with Host.AddFeed. The host delivers each event to the subscribers once, by its
+// Event.ID, and remembers the most recent few thousand IDs of each feed.
 type Feed struct {
 	// Name tells feeds apart, and is what Host.PollFeed takes.
 	Name string
-	// Poll runs on a background goroutine and returns what the source lists now, newest or oldest
-	// first. Events with an ID that an earlier poll returned are dropped, and the first poll only
-	// records what has been seen. An error skips that poll; the next one is tried at the Interval.
+	// Poll runs on a background goroutine, so state that it shares with the update loop needs a
+	// lock. It returns everything the source lists now, in the order to deliver it; listing events
+	// that earlier polls returned is expected. An event whose ID an earlier poll returned is
+	// dropped. An event with no ID is never dropped, so every poll after the first delivers it.
+	// The first successful poll only records what the source lists and delivers nothing. An error
+	// skips that poll, and the next one is tried at the Interval.
 	Poll func() ([]Event, error)
 	// Interval is how often to poll. Zero means the configured refresh_interval.
 	Interval time.Duration
