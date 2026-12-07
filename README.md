@@ -56,7 +56,7 @@ provider = "github"                # only "github" is supported; default "github
 [agent_sessions]                   # read only when "agent_sessions" is in plugins; every key is optional
 provider = "claude"                # only "claude" is supported; default "claude"
 relay_model = "haiku"              # the model that relays a message to a session; default "haiku"
-# window_command = ["kitty", "@", "launch", "--type=tab", "--cwd={directory}"]   # opens a window for start_session; default off
+# window_command = ["kitty", "@", "launch", "--type=tab", "--cwd={directory}", "/bin/zsh", "-lic", "exec \"$@\"", "zsh"]   # opens a window for start_session; default off
 
 [watcher]                          # read only when "watcher" is in plugins; needs [mcp] address
 provider = "claude"                # only "claude" is supported; default "claude"
@@ -261,8 +261,13 @@ replaces `{directory}` in any argument with the checkout. For kitty, which needs
 
 ```toml
 [agent_sessions]
-window_command = ["kitty", "@", "launch", "--type=tab", "--cwd={directory}"]
+window_command = ["kitty", "@", "launch", "--type=tab", "--cwd={directory}", "/bin/zsh", "-lic", "exec \"$@\"", "zsh"]
 ```
+
+kitty runs a launched command with its own environment, not your shell's, so a kitty started from the Dock
+gives the session only the system `PATH`, and tools such as `gh` are not found. The last four arguments run the
+session through your login shell, which reads your shell's startup files first; use your own shell in place of
+`/bin/zsh`.
 
 The tool refuses a pull request outside `[pull_requests] agent_tiers`, a pull request that a live session already
 works on, and a second start for the same pull request within 10 minutes, because a new session takes a while to show
