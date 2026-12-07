@@ -45,7 +45,6 @@ func newChatScreen(selection plugin.Selection, loop *turnLoop, readOnly func(nam
 	input.Placeholder = "Message the watcher"
 	// A static cursor needs no timer, so the input starts no background commands.
 	input.Cursor.SetMode(cursor.CursorStatic)
-	input.Focus()
 	screen := &chatScreen{
 		selection: selection, loop: loop, readOnly: readOnly, input: input,
 		scrollBody: scrollBody{width: 120, height: 30}, following: true, replies: map[int][]string{}, renderedWidth: 120,
@@ -89,18 +88,27 @@ func (screen *chatScreen) handleKey(message tea.KeyMsg) (plugin.Screen, tea.Cmd)
 	screen.mouse.Selection.Clear()
 	key := message.String()
 	switch key {
+	case "up", "down", "pgup", "pgdown":
+		screen.viewport.Scroll(key, len(screen.lines), screen.rows())
+		return screen, nil
+	}
+	if !screen.Typing() {
+		// Typing is uncommon, so the chat leaves the other keys to the host until enter asks for the input.
+		if key == "enter" {
+			screen.input.Focus()
+		}
+		return screen, nil
+	}
+	switch key {
 	case "esc":
-		// The host moves the focus on to the suggestions.
-		return nil, nil
+		screen.input.Blur()
+		return screen, nil
 	case "enter":
 		if text := strings.TrimSpace(screen.input.Value()); text != "" {
 			screen.loop.sendMessage(text)
 			screen.input.SetValue("")
 			screen.following = true
 		}
-		return screen, nil
-	case "up", "down", "pgup", "pgdown":
-		screen.viewport.Scroll(key, len(screen.lines), screen.rows())
 		return screen, nil
 	}
 	var command tea.Cmd
@@ -133,8 +141,15 @@ func (screen *chatScreen) View(width, height int) string {
 	return strings.Join(append(body, screen.input.View()), "\n")
 }
 
+// Typing is whether the input has the keyboard, so the host leaves it the keys that would move the
+// focus or quit.
+func (screen *chatScreen) Typing() bool { return screen.input.Focused() }
+
 func (screen *chatScreen) Help() []string {
-	return []string{"enter", "send", "↑/↓", "scroll", "esc", "suggestions"}
+	if screen.Typing() {
+		return []string{"enter", "send", "esc", "stop typing", "↑/↓", "scroll"}
+	}
+	return []string{"enter", "message", "↑/↓", "scroll"}
 }
 
 // conversationLines draws the turns oldest first, then the messages still waiting, then what the
@@ -162,7 +177,7 @@ func (screen *chatScreen) conversationLines(state conversation) []string {
 		entries = append(entries, []string{ui.DimStyle.Render("Paused: messages wait until you resume with p in the suggestions list.")})
 	}
 	if len(entries) == 0 {
-		return []string{ui.DimStyle.Render("No conversation yet. Type a message below.")}
+		return []string{ui.DimStyle.Render("No conversation yet. Press enter to type a message.")}
 	}
 	var lines []string
 	for index, entry := range entries {

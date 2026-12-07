@@ -61,15 +61,71 @@ func TestScreenPaneIsDrawnAtTheSizeOfItsPane(t *testing.T) {
 	}
 }
 
-func TestKeysReachAFocusedScreenPaneAndQDoesNotQuit(t *testing.T) {
+func TestLeftAndRightMoveTheFocusOffAScreenPaneThatIsNotTyping(t *testing.T) {
+	screen := &fakeScreen{}
+	model := paneModel(t, screenPaneBoard("chat", 2, screen), sectionBoard("fresh", "Fresh", newRowSource(groceries()...)))
+
+	plugintest.Press(t, model, "right")
+	afterRight := focusedTitle(model)
+	plugintest.Press(t, model, "h")
+
+	if afterRight != "Fresh" || focusedTitle(model) != "chat" || len(screen.receivedKeys()) != 0 {
+		t.Fatalf("focus = %q after right and %q after h, the screen got %v", afterRight, focusedTitle(model), screen.receivedKeys())
+	}
+}
+
+func TestLeftAndRightReachATypingScreenPaneAndKeepTheFocus(t *testing.T) {
+	screen := &fakeScreen{typing: true}
+	model := paneModel(t, screenPaneBoard("chat", 2, screen), sectionBoard("fresh", "Fresh", newRowSource(groceries()...)))
+
+	plugintest.Press(t, model, "right", "l")
+
+	if focusedTitle(model) != "chat" || !slices.Equal(screen.receivedKeys(), []string{"right", "l"}) {
+		t.Fatalf("focus = %q, the screen got %v", focusedTitle(model), screen.receivedKeys())
+	}
+}
+
+func TestQQuitsFromAScreenPaneThatIsNotTyping(t *testing.T) {
 	screen := &fakeScreen{}
 	model := paneModel(t, screenPaneBoard("chat", 2, screen), sectionBoard("fresh", "Fresh", newRowSource(groceries()...)))
 
 	quit := plugintest.Quits(model, "q")
-	plugintest.Press(t, model, "x", "left")
 
-	if quit || !slices.Equal(screen.receivedKeys(), []string{"q", "x", "left"}) {
+	if !quit || len(screen.receivedKeys()) != 0 {
 		t.Fatalf("q quit = %v, the screen got %v", quit, screen.receivedKeys())
+	}
+}
+
+func TestQReachesATypingScreenPaneAndDoesNotQuit(t *testing.T) {
+	screen := &fakeScreen{typing: true}
+	model := paneModel(t, screenPaneBoard("chat", 2, screen), sectionBoard("fresh", "Fresh", newRowSource(groceries()...)))
+
+	quit := plugintest.Quits(model, "q")
+
+	if quit || !slices.Equal(screen.receivedKeys(), []string{"q"}) {
+		t.Fatalf("q quit = %v, the screen got %v", quit, screen.receivedKeys())
+	}
+}
+
+func TestHelpUnderAScreenPaneDoesNotRepeatTheTabBarsKeys(t *testing.T) {
+	screen := &fakeScreen{help: []string{"enter", "message"}}
+	model := paneModel(t, screenPaneBoard("chat", 2, screen), sectionBoard("fresh", "Fresh", newRowSource(groceries()...)))
+
+	help := lineWith(model, "message")
+
+	if strings.Contains(help, "next tab") || !strings.Contains(help, "section") || !strings.Contains(help, "quit") {
+		t.Fatalf("help = %q", help)
+	}
+}
+
+func TestHelpUnderATypingScreenPaneLeavesOutTheKeysItTakes(t *testing.T) {
+	screen := &fakeScreen{help: []string{"enter", "send"}, typing: true}
+	model := paneModel(t, screenPaneBoard("chat", 2, screen), sectionBoard("fresh", "Fresh", newRowSource(groceries()...)))
+
+	help := lineWith(model, "send")
+
+	if strings.Contains(help, "section") || strings.Contains(help, "quit") {
+		t.Fatalf("help = %q", help)
 	}
 }
 

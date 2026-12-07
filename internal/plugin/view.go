@@ -143,15 +143,18 @@ func (m *Model) screenHelp(screen Screen) string {
 	return ui.HelpLine(slices.Concat(screen.Help(), []string{"esc", "back"})...)
 }
 
-// paneScreenHelp is the help line under a focused screen pane: the screen's keys and then the keys
-// that switch tabs, because esc does not go back from a pane.
+// paneScreenHelp is the help line under a focused screen pane: the screen's keys and then the
+// keys the host handles for a pane that is not typing, as a table board's help ends.
 func (m *Model) paneScreenHelp(screen Screen) string {
 	if m.asking() {
 		return ""
 	}
 	keys := screen.Help()
-	if len(m.tabs) > 1 {
-		keys = slices.Concat(keys, []string{"tab", "next tab", "shift+tab", "previous tab"})
+	if !m.paneScreenTyping() {
+		if len(m.tabs[m.currentTab()].boards) > 1 {
+			keys = slices.Concat(keys, []string{"←/→", "section"})
+		}
+		keys = slices.Concat(keys, []string{"q", "quit"})
 	}
 	return ui.HelpLine(keys...)
 }

@@ -86,7 +86,8 @@ func (live *liveWatcher) waitUntilGone(text string) {
 	}
 }
 
-// showWatcher moves from the pull request board to the Watcher tab, where the chat has the focus.
+// showWatcher moves from the pull request board to the Watcher tab, where the chat has the focus
+// but is not typing.
 func (live *liveWatcher) showWatcher() {
 	live.press("tab")
 	live.waitFor(summaryHeader)
@@ -95,7 +96,7 @@ func (live *liveWatcher) showWatcher() {
 
 // focusSuggestions leaves the chat for the suggestions, whose keys then apply.
 func (live *liveWatcher) focusSuggestions() {
-	live.press("esc")
+	live.press("right")
 }
 
 // showPullRequests moves back to the pull request board.
@@ -150,12 +151,14 @@ const summaryHeader = "Summary"
 // pausedRowText is part of the row that says waking is paused.
 const pausedRowText = "Press p to resume"
 
-// say types the text into the chat and sends it.
+// say starts typing in the chat, types the text, sends it, and stops typing.
 func (live *liveWatcher) say(text string) {
+	live.press("enter")
 	for _, character := range text {
 		live.press(string(character))
 	}
 	live.press("enter")
+	live.press("esc")
 }
 
 // actingToolUse is a call of a tool that changes something, which the chat shows.
@@ -180,6 +183,53 @@ func TestMessageTypedInTheChatStartsATurnAtOnceEvenWhenTheHourlyCapIsReached(t *
 	}
 	if !strings.Contains(prompt, pullrequests.EventApproved) {
 		t.Fatalf("prompt leaves out the queued event: %q", prompt)
+	}
+}
+
+func TestEnterInTheChatStartsTypingWithoutSending(t *testing.T) {
+	live := startWatcher(t, "")
+	live.showWatcher()
+
+	live.press("enter")
+
+	live.waitFor("enter send")
+	live.assertNoTurn()
+}
+
+func TestTypedTextIsSentWhenEnterIsPressedAndTheChatKeepsTyping(t *testing.T) {
+	live := startWatcher(t, "")
+	live.showWatcher()
+	live.press("enter", "h", "i")
+
+	live.press("enter")
+
+	if prompt := live.nextPrompt(); !strings.Contains(prompt, "hi") {
+		t.Fatalf("prompt = %q", prompt)
+	}
+	live.waitFor("enter send")
+}
+
+func TestEscapeWhileTypingStopsTypingAndKeepsTheDraftUnsent(t *testing.T) {
+	live := startWatcher(t, "")
+	live.showWatcher()
+	live.press("enter", "d", "r", "a", "f", "t")
+
+	live.press("esc")
+
+	live.waitFor("enter message")
+	live.waitFor("> draft")
+	live.assertNoTurn()
+}
+
+func TestLettersPressedWhileNotTypingDoNotReachTheChatInput(t *testing.T) {
+	live := startWatcher(t, "")
+	live.showWatcher()
+
+	live.press("z", "x", "y")
+
+	live.waitFor("Message the watcher")
+	if screen := live.observed.Screen(); strings.Contains(screen, "> zxy") {
+		t.Fatalf("the input took the letters:\n%s", screen)
 	}
 }
 

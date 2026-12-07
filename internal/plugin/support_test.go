@@ -257,6 +257,8 @@ type fakeScreen struct {
 	help   []string
 	// text is what View draws, which is "screen " and the title when empty.
 	text string
+	// typing is what Typing reports.
+	typing bool
 }
 
 type screenMessage struct{ target string }
@@ -284,6 +286,8 @@ func (screen *fakeScreen) View(width, height int) string {
 }
 
 func (screen *fakeScreen) Help() []string { return screen.help }
+
+func (screen *fakeScreen) Typing() bool { return screen.typing }
 
 func (screen *fakeScreen) Status() string { return screen.status }
 

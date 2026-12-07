@@ -320,6 +320,13 @@ type Edit struct {
 	Done func(text string) tea.Cmd
 }
 
+// Typing is implemented by a screen that can take text in a pane. While Typing reports true the
+// screen gets the keys that otherwise move the focus between panes or quit, because it may type
+// with them.
+type Typing interface {
+	Typing() bool
+}
+
 // Screen is a full-screen view above the board, or the drawing of a pane when a board sets
 // Board.Screen. While any screen is open it receives every key except ctrl+c, a CommandFinished whenever a command started by an effect finishes, and every
 // message the host does not recognise, because screens run their own background commands. A
@@ -334,7 +341,8 @@ type Screen interface {
 	// size of the pane.
 	View(width, height int) string
 	// Help is the screen's keys and labels, in pairs, for the help line. The host adds "esc back"
-	// under a full screen, and the keys that switch tabs under a pane.
+	// under a full screen, and the keys that move between panes and quit under a pane that is not
+	// typing.
 	Help() []string
 	// Status says where the screen is, such as "file 2 of 5", shown dim on the status line when
 	// there is no notice, question, or choice.
@@ -403,9 +411,10 @@ type Board struct {
 	// needs no Load, Columns, or Facets: it is never loaded and has no rows, cursor, filter, or
 	// refresh. The host makes the screen once, the first time the board's tab is shown, with a
 	// selection that has no row, so selection.Run works as it does for any screen. While the pane
-	// has the focus every key but tab, shift+tab, and ctrl+c goes to the screen's Update, q
-	// included, and an Update that returns nil hands the focus to the next pane of the tab
-	// instead of closing anything. A mouse event inside the pane reaches the screen with X and Y
+	// has the focus every key but tab, shift+tab, and ctrl+c goes to the screen's Update,
+	// except that left, right, h, l, and q move the focus between panes and quit, as on a table,
+	// unless the screen implements Typing and reports true. An Update that returns nil hands the
+	// focus to the next pane of the tab instead of closing anything. A mouse event inside the pane reaches the screen with X and Y
 	// counted from the top left corner of the area the screen draws in. The screen also gets the
 	// messages the host does not handle, whether or not its tab is shown.
 	Screen func(selection Selection) Screen

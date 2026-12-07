@@ -599,8 +599,10 @@ func (m *Model) updateTopScreen(message tea.Msg) tea.Cmd {
 }
 
 // handleScreenPaneKey routes a key while a screen pane has the focus. The screen gets every key
-// except the ones that switch tabs and ctrl+c, q included, because the screen may type with it. An
-// answer to a pending question gets every key instead, as it does over a full screen.
+// except the ones that switch tabs and ctrl+c. While the screen is not typing, the keys that move
+// the focus between panes and quit are the host's, as on a table; a typing screen gets them
+// because it may type with them. An answer to a pending question gets every key instead, as it
+// does over a full screen.
 func (m *Model) handleScreenPaneKey(message tea.KeyMsg) tea.Cmd {
 	key := message.String()
 	if m.asking() {
@@ -612,7 +614,25 @@ func (m *Model) handleScreenPaneKey(message tea.KeyMsg) tea.Cmd {
 	case "shift+tab":
 		return m.switchTab(-1)
 	}
+	if !m.paneScreenTyping() {
+		switch key {
+		case "left", "h":
+			m.moveFocus(-1)
+			return nil
+		case "right", "l":
+			m.moveFocus(1)
+			return nil
+		case "q":
+			return tea.Quit
+		}
+	}
 	return m.updatePaneScreen(m.active, message)
+}
+
+// paneScreenTyping is whether the focused pane's screen is taking text.
+func (m *Model) paneScreenTyping() bool {
+	typing, canType := m.boards[m.active].screen.(Typing)
+	return canType && typing.Typing()
 }
 
 // updatePaneScreen gives a key or mouse event to a board's screen pane. A screen that answers with
