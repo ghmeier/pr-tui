@@ -41,6 +41,50 @@ func (count *counter) command() error {
 	return count.err
 }
 
+func TestAfterStartsOnlyOnceTheCommandHasSucceeded(t *testing.T) {
+	tests := map[string]struct {
+		err      error
+		expected int
+	}{
+		"command succeeds": {err: nil, expected: 1},
+		"command fails":    {err: errorForTests, expected: 0},
+	}
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			started := 0
+			count := &counter{err: test.err}
+			model := modelForBoard(t, boardWithEffect(func(fakeRow) Effect {
+				return Effect{Command: count.command, After: func() tea.Msg {
+					started++
+					return nil
+				}}
+			}))
+
+			plugintest.Press(t, model, "x")
+
+			if started != test.expected {
+				t.Fatalf("After started %d times, expected %d", started, test.expected)
+			}
+		})
+	}
+}
+
+func TestAfterStartsAtOnceWhenThereIsNoCommand(t *testing.T) {
+	started := 0
+	model := modelForBoard(t, boardWithEffect(func(fakeRow) Effect {
+		return Effect{After: func() tea.Msg {
+			started++
+			return nil
+		}}
+	}))
+
+	plugintest.Press(t, model, "x")
+
+	if started != 1 {
+		t.Fatalf("After started %d times", started)
+	}
+}
+
 func TestActionRunsOnTheSelectedRow(t *testing.T) {
 	rows := groceries()
 	var selected []string

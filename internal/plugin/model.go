@@ -68,6 +68,8 @@ type (
 		refreshRow Row
 		// successNotice is shown when the command succeeds without a refresh.
 		successNotice string
+		// after is started when the command succeeds.
+		after tea.Cmd
 	}
 	// rowReloadedMessage carries the reloaded version of one row, or nil in row when the row no
 	// longer belongs on the board. The generation is the board's load generation when the
@@ -576,12 +578,13 @@ func (m *Model) finishCommand(message commandFinishedMessage) tea.Cmd {
 	switch {
 	case message.err != nil:
 		board.reportFailure("Failed: " + ui.FirstLine(message.err))
+		return nil
 	case message.refresh || message.refreshRow != nil:
-		return m.reloadAfterEffect(message.board, message.refreshRow, false)
+		return tea.Batch(m.reloadAfterEffect(message.board, message.refreshRow, false), message.after)
 	default:
 		board.reportFinished(message.successNotice)
 	}
-	return nil
+	return message.after
 }
 
 // reloadAfterEffect reloads the row when there is one and the board can reload a single row,
@@ -862,9 +865,12 @@ func (m *Model) execute(index int, effect Effect) tea.Cmd {
 	if effect.Command == nil && (effect.Refresh || effect.RefreshRow != nil) {
 		commands = append(commands, m.reloadAfterEffect(index, effect.RefreshRow, true))
 	}
+	if effect.Command == nil && effect.After != nil {
+		commands = append(commands, effect.After)
+	}
 	if effect.Command != nil {
 		commands = append(commands, m.startCommand(index, effect.Command,
-			commandFinishedMessage{refresh: effect.Refresh, refreshRow: effect.RefreshRow}))
+			commandFinishedMessage{refresh: effect.Refresh, refreshRow: effect.RefreshRow, after: effect.After}))
 	}
 	if effect.Screen != nil {
 		m.screens = append(m.screens, effect.Screen)
