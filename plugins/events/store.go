@@ -52,14 +52,23 @@ var addedColumns = []string{
 }
 
 // sourceIDIndex keeps an event that a source reports again, such as by two prs processes that
-// poll the same feed, from being stored twice. Events without a source ID are never repeats. It
-// is created after the columns are added, because an older database lacks the column until then.
-const sourceIDIndex = `CREATE UNIQUE INDEX IF NOT EXISTS events_source_id ON events (source_id) WHERE source_id != ''`
+// poll the same feed, from being stored twice. An ID only has to be unique within its board.
+// Events without a source ID are never repeats. It is created after the columns are added, because
+// an older database lacks the column until then.
+const sourceIDIndex = `CREATE UNIQUE INDEX IF NOT EXISTS events_board_source_id ON events (board, source_id) WHERE source_id != ''`
 
-// addMissingColumns adds each column an older database lacks. Two processes may do it at once, so
-// a column that turns out to exist already is not an error.
+// addMissingColumns adds each column an older database lacks. Another process may add one between
+// the check and the ALTER TABLE, so a duplicate column error after a negative check is ignored.
 func addMissingColumns(database *sql.DB) error {
 	for _, column := range addedColumns {
+		name, _, _ := strings.Cut(column, " ")
+		var present bool
+		if err := database.QueryRow("SELECT EXISTS (SELECT 1 FROM pragma_table_info('events') WHERE name = ?)", name).Scan(&present); err != nil {
+			return err
+		}
+		if present {
+			continue
+		}
 		if _, err := database.Exec("ALTER TABLE events ADD COLUMN " + column); err != nil && !strings.Contains(err.Error(), "duplicate column name") {
 			return err
 		}
@@ -73,6 +82,9 @@ func prepareSchema(database *sql.DB) error {
 		return err
 	}
 	if err := addMissingColumns(database); err != nil {
+		return err
+	}
+	if _, err := database.Exec("DROP INDEX IF EXISTS events_source_id"); err != nil {
 		return err
 	}
 	_, err := database.Exec(sourceIDIndex)

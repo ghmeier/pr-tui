@@ -2,6 +2,7 @@ package plugin
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -160,17 +161,82 @@ func TestFailedPollIsSkippedAndALaterPollStillDelivers(t *testing.T) {
 	}
 }
 
-func TestFeedRemembersOnlyTheMostRecentIDs(t *testing.T) {
-	var seen seenEvents
-	for index := 0; index < seenEventLimit+1; index++ {
-		seen.add(fmt.Sprint(index))
+func TestFeedDeliversNothingTwiceWhenAPollListsMoreEventsThanItRemembersAtLeast(t *testing.T) {
+	var listed []Event
+	for index := 0; index < seenEventLimit+500; index++ {
+		listed = append(listed, commentEvent(fmt.Sprint(index)))
+	}
+	source := &feedSource{events: listed}
+	model, host, recorder := feedModel(t, source)
+	plugintest.Settle(t, model, host.PollFeed("comments"))
+
+	plugintest.Settle(t, model, host.PollFeed("comments"))
+
+	if len(recorder.batches) != 0 {
+		t.Fatalf("a repeated poll delivered %d events", len(deliveredIDs(recorder)))
+	}
+}
+
+func TestFeedDropsNewEventsThatHappenedBeforeTheFirstPollStarted(t *testing.T) {
+	started := time.Date(2026, 1, 2, 9, 0, 0, 0, time.UTC)
+	source := &feedSource{}
+	model, host, recorder := feedModel(t, source)
+	model.now = func() time.Time { return started }
+	plugintest.Settle(t, model, host.PollFeed("comments"))
+	old := Event{ID: "old", Time: started.Add(-time.Hour)}
+	skewed := Event{ID: "skewed", Time: started.Add(-startMargin / 2)}
+	later := Event{ID: "later", Time: started.Add(time.Minute)}
+	source.set(old, skewed, later)
+
+	plugintest.Settle(t, model, host.PollFeed("comments"))
+
+	if got := deliveredIDs(recorder); !slices.Equal(got, []string{skewed.ID, later.ID}) {
+		t.Fatalf("delivered = %v, expected %q and %q", got, skewed.ID, later.ID)
+	}
+}
+
+func TestFeedPollAskedForWhileOneRunsStartsExactlyOneMoreWhenItFinishes(t *testing.T) {
+	source := &feedSource{}
+	model, host, _ := feedModel(t, source)
+	_, running := model.Update(host.PollFeed("comments")())
+	if running == nil {
+		t.Fatalf("the first request started no poll")
 	}
 
-	oldestWasNew := seen.add("0")
-	newestWasNew := seen.add(fmt.Sprint(seenEventLimit))
+	_, second := model.Update(host.PollFeed("comments")())
+	_, third := model.Update(feedTickMessage{feed: 0, generation: model.feeds[0].timers.newest})
+	pollsWhileRunning := source.pollCount()
+	_, followUp := model.Update(running())
 
-	if !oldestWasNew || newestWasNew {
-		t.Fatalf("the oldest ID was new = %v and the newest = %v, expected true and false", oldestWasNew, newestWasNew)
+	if second != nil || third != nil || pollsWhileRunning != 0 {
+		t.Fatalf("a poll was started while one ran")
+	}
+	if followUp == nil {
+		t.Fatalf("no poll followed the one that ran")
+	}
+	model.Update(followUp())
+	if source.pollCount() != 2 {
+		t.Fatalf("polls = %d, expected 2", source.pollCount())
+	}
+}
+
+func TestFeedEventThatNamesARowOfABoardCarriesItsCurrentRow(t *testing.T) {
+	rows := groceries()
+	named := Event{ID: "on a row", Board: "groceries", RowKey: rows[0].Key()}
+	elsewhere := Event{ID: "gone", Board: "groceries", RowKey: "no-such-key"}
+	source := &feedSource{}
+	model, host, recorder := feedModel(t, source)
+	plugintest.Settle(t, model, host.PollFeed("comments"))
+	source.set(named, elsewhere)
+
+	plugintest.Settle(t, model, host.PollFeed("comments"))
+
+	delivered := recorder.batches[0]
+	if delivered[0].Row == nil || delivered[0].Row.Key() != rows[0].Key() {
+		t.Fatalf("row = %v, expected the row %q", delivered[0].Row, rows[0].Key())
+	}
+	if delivered[1].Row != nil {
+		t.Fatalf("an event about a missing row got %v", delivered[1].Row)
 	}
 }
 

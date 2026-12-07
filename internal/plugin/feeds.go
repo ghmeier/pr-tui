@@ -7,9 +7,14 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 )
 
-// seenEventLimit is how many event IDs a feed remembers. A source lists only its recent events,
-// so the oldest IDs can be forgotten without delivering anything twice.
+// seenEventLimit is how many event IDs a feed remembers at least. A source lists only its recent
+// events, so the oldest IDs can be forgotten without delivering anything twice, but a poll that
+// lists more than this keeps all of its own.
 const seenEventLimit = 5000
+
+// startMargin is how much earlier than the first poll an event may be dated and still be
+// delivered, which covers a clock on the source that runs behind this machine's.
+const startMargin = 5 * time.Minute
 
 type pendingFeed struct {
 	plugin string
@@ -60,7 +65,13 @@ type feedState struct {
 	spec      Feed
 	seen      seenEvents
 	baselined bool
-	timers    timerSeries
+	// baselineStart is when the poll that became the baseline started. Events dated before it are
+	// not delivered.
+	baselineStart time.Time
+	// polling is true while a poll runs, and pollAgain asks for one more when it finishes.
+	polling, pollAgain bool
+	pollStarted        time.Time
+	timers             timerSeries
 }
 
 // seenEvents is the most recent event IDs a feed has returned, oldest first.
@@ -79,11 +90,27 @@ func (seen *seenEvents) add(id string) bool {
 	}
 	seen.set[id] = true
 	seen.order = append(seen.order, id)
-	if len(seen.order) > seenEventLimit {
-		delete(seen.set, seen.order[0])
-		seen.order = seen.order[1:]
-	}
 	return true
+}
+
+// trim forgets the oldest IDs until at most the larger of seenEventLimit and twice the size of the
+// poll remain, never an ID that the poll returned, because that would deliver it again at the next
+// poll.
+func (seen *seenEvents) trim(polled map[string]bool) {
+	excess := len(seen.order) - max(seenEventLimit, 2*len(polled))
+	if excess <= 0 {
+		return
+	}
+	kept := seen.order[:0]
+	for _, id := range seen.order {
+		if excess > 0 && !polled[id] {
+			delete(seen.set, id)
+			excess--
+			continue
+		}
+		kept = append(kept, id)
+	}
+	seen.order = kept
 }
 
 func startFeedTimer(feed, generation int, delay time.Duration) tea.Cmd {
@@ -94,35 +121,59 @@ func startFeedTimer(feed, generation int, delay time.Duration) tea.Cmd {
 func (m *Model) pollAllFeeds() []tea.Cmd {
 	commands := make([]tea.Cmd, len(m.feeds))
 	for index := range m.feeds {
-		commands[index] = m.pollFeed(index)
+		commands[index] = m.requestPoll(index)
 	}
 	return commands
 }
 
-// pollFeed runs the feed's Poll in the returned command, which is a background goroutine.
-func (m *Model) pollFeed(index int) tea.Cmd {
-	poll := m.feeds[index].spec.Poll
+// requestPoll starts a poll of the feed, unless one is running, in which case it asks for another
+// when that one finishes. So a feed never has two polls at once, and a poll asked for before the
+// first has finished cannot become the baseline in its place.
+func (m *Model) requestPoll(index int) tea.Cmd {
+	feed := m.feeds[index]
+	if feed.polling {
+		feed.pollAgain = true
+		return nil
+	}
+	feed.polling = true
+	feed.pollStarted = m.now()
+	poll := feed.spec.Poll
 	return func() tea.Msg {
 		events, err := poll()
 		return feedPolledMessage{feed: index, events: events, err: err}
 	}
 }
 
-// feedPolled delivers the events of a poll that the feed has not returned before, and starts the
-// feed's next timer, which makes any earlier timer of the feed out of date.
+// feedPolled delivers the events of a poll that the feed has not returned before, and starts what
+// comes next: the poll that was asked for meanwhile, or else the feed's next timer.
 func (m *Model) feedPolled(message feedPolledMessage) tea.Cmd {
 	feed := m.feeds[message.feed]
+	feed.polling = false
 	next := m.scheduleFeedPoll(message.feed)
+	if feed.pollAgain {
+		feed.pollAgain = false
+		next = m.requestPoll(message.feed)
+	}
 	if message.err != nil {
 		return next
 	}
+	if !feed.baselined {
+		feed.baselineStart = feed.pollStarted
+	}
+	earliest := feed.baselineStart.Add(-startMargin)
+	polled := make(map[string]bool, len(message.events))
 	var fresh []Event
 	for _, event := range message.events {
 		isNew := event.ID == "" || feed.seen.add(event.ID)
-		if isNew && feed.baselined {
+		if event.ID != "" {
+			polled[event.ID] = true
+		}
+		happenedBefore := !event.Time.IsZero() && event.Time.Before(earliest)
+		if isNew && feed.baselined && !happenedBefore {
 			fresh = append(fresh, event)
 		}
 	}
+	feed.seen.trim(polled)
 	feed.baselined = true
 	return tea.Batch(m.deliver(stampTimes(fresh, m.now())), next)
 }
@@ -144,5 +195,5 @@ func (m *Model) feedDue(message feedTickMessage) tea.Cmd {
 	if !m.feeds[message.feed].timers.isNewest(message.generation) {
 		return nil
 	}
-	return m.pollFeed(message.feed)
+	return m.requestPoll(message.feed)
 }

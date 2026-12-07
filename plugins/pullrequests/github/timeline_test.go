@@ -2,6 +2,7 @@ package github
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -37,6 +38,12 @@ func TestTimelineAsksForTheRepositoryUnderItsOwnOwner(t *testing.T) {
 	stub.assertCommands(t, []string{
 		"gh", "api", "graphql", "-f", "query=" + timelineQuery, "-f", "owner=" + partners.Owner, "-f", "name=" + partners.Name,
 	})
+}
+
+func TestTimelineAsksForTheMostRecentlyUpdatedPullRequestsFirst(t *testing.T) {
+	if !strings.Contains(timelineQuery, "orderBy: {field: UPDATED_AT, direction: DESC}") {
+		t.Fatalf("the query does not order the pull requests by their update:\n%s", timelineQuery)
+	}
 }
 
 func TestTimelineTranslatesEachKindOfItemWithItsActorAndSubject(t *testing.T) {

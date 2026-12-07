@@ -524,7 +524,7 @@ func (m *Model) update(message tea.Msg) tea.Cmd {
 	case publishedMessage:
 		return m.deliverPublished(message)
 	case pollFeedMessage:
-		return m.pollFeed(message.feed)
+		return m.requestPoll(message.feed)
 	case feedPolledMessage:
 		return m.feedPolled(message)
 	case feedTickMessage:

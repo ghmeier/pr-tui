@@ -116,3 +116,18 @@ func TestStoreOpensADatabaseMadeBeforeEventsHadAnActor(t *testing.T) {
 		t.Fatalf("loaded = %+v, error = %v", loaded, err)
 	}
 }
+
+func TestStoreKeepsEventsWithTheSameIDOnDifferentBoards(t *testing.T) {
+	history := openedStore(t, databasePathIn(t))
+	first := plugin.Event{ID: "42", Board: "pull_requests", Summary: "first", Time: time.Now()}
+	second := plugin.Event{ID: "42", Board: "workflows", Summary: "second", Time: time.Now()}
+
+	if err := history.record([]plugin.Event{first, second}); err != nil {
+		t.Fatal(err)
+	}
+
+	loaded, err := history.latest(10)
+	if err != nil || len(loaded) != 2 {
+		t.Fatalf("loaded = %+v, error = %v", loaded, err)
+	}
+}

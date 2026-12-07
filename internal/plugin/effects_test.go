@@ -69,6 +69,24 @@ func TestAfterStartsOnlyOnceTheCommandHasSucceeded(t *testing.T) {
 	}
 }
 
+func TestAfterStartsOnlyOnceAConfirmationIsAnsweredYes(t *testing.T) {
+	started := 0
+	model := modelForBoard(t, boardWithEffect(func(fakeRow) Effect {
+		return Effect{Confirm: "Do it?", After: func() tea.Msg {
+			started++
+			return nil
+		}}
+	}))
+
+	plugintest.Press(t, model, "x")
+	before := started
+	plugintest.Press(t, model, "y")
+
+	if before != 0 || started != 1 {
+		t.Fatalf("After started %d times before answering and %d after", before, started)
+	}
+}
+
 func TestAfterStartsAtOnceWhenThereIsNoCommand(t *testing.T) {
 	started := 0
 	model := modelForBoard(t, boardWithEffect(func(fakeRow) Effect {

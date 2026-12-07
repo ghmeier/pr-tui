@@ -136,3 +136,17 @@ func TestActionsWhoseResultShowsInTheTimelinePollItOnceTheyHaveSucceeded(t *test
 		})
 	}
 }
+
+func TestTimelineReportsAReviewRequestWithoutWhoWasAskedWithoutDanglingFrom(t *testing.T) {
+	provider := newFakeProvider()
+	pr := provider.pullRequest(1)
+	model, host, recorder := polledTimeline(t, provider)
+	provider.addToTimeline(pr, TimelineItem{ID: "request", Kind: TimelineReviewRequested, Actor: "person"})
+
+	plugintest.Settle(t, model, host.PollFeed(BoardName))
+
+	events := recorder.reported()
+	if len(events) != 1 || events[0].Summary != pr.label()+": person requested a review" {
+		t.Fatalf("events = %+v", events)
+	}
+}

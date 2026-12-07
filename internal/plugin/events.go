@@ -22,8 +22,10 @@ type Event struct {
 	Row Row
 	// Detail is the full text when Summary shortens it, such as a whole reply.
 	Detail string
-	// ID identifies the event at its source, such as a comment's id. Events with the same ID are
-	// delivered once. Empty means the event is never treated as a repeat.
+	// ID identifies the event at its source, such as a comment's id. It only has to be unique among
+	// the events of one Board. A Feed drops an event whose ID it delivered before, and the events
+	// store keeps one event for each Board and ID; Publish and Board.Changes deliver what they are
+	// given. Empty means the event is never treated as a repeat.
 	ID string
 	// Actor is who did it, or "" for a change in state that nobody in particular made.
 	Actor string
@@ -110,11 +112,30 @@ func (m *Model) deliver(events []Event) tea.Cmd {
 	if len(events) == 0 {
 		return nil
 	}
+	events = m.withRows(events)
 	commands := make([]tea.Cmd, len(m.events.handlers))
 	for index, handler := range m.events.handlers {
 		commands[index] = handler(slices.Clone(events))
 	}
 	return tea.Batch(commands...)
+}
+
+// withRows gives each event that names a row of a board but carries none the board's current row,
+// as a Changes event does, so that a subscriber can read what the reporter could not. An event
+// whose row is not on the board stays without one.
+func (m *Model) withRows(events []Event) []Event {
+	events = slices.Clone(events)
+	for index, event := range events {
+		if event.Row != nil || event.Board == "" || event.RowKey == "" {
+			continue
+		}
+		if boardIndex, found := m.boardIndexOf(event.Board); found {
+			if row, found := m.boards[boardIndex].rowWithKey(event.RowKey); found {
+				events[index].Row = row
+			}
+		}
+	}
+	return events
 }
 
 // changesOfLoad is what the board's Changes reports between the rows shown before a load and the

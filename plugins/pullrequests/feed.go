@@ -20,7 +20,10 @@ func timelineEvent(item TimelineItem) (plugin.Event, bool) {
 	case TimelineConvertedToDraft:
 		kind, verb = EventConvertedToDraft, "converted it to a draft"
 	case TimelineReviewRequested:
-		kind, verb = EventReviewRequested, "requested a review from "+item.Subject
+		kind, verb = EventReviewRequested, "requested a review"
+		if item.Subject != "" {
+			verb += " from " + item.Subject
+		}
 	case TimelineAutoMergeEnabled:
 		kind, verb = EventAutoMergeEnabled, "enabled auto-merge"
 	case TimelineAutoMergeDisabled:
