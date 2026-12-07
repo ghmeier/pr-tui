@@ -382,3 +382,32 @@ func TestSuccessDoesNotClearAFailureThatNobodyHasReadYet(t *testing.T) {
 		t.Fatalf("status = %q", status)
 	}
 }
+
+func TestRefreshRowWithoutACommandKeepsItsNoticeAfterTheReloadFinishes(t *testing.T) {
+	source := newRowSource(groceries()...)
+	reload := &reloader{}
+	notice := "Saved it."
+	board := boardRefreshingWithoutACommand(source, reload, false)
+	board.Actions = []Action{{Key: "x", Run: func(selection Selection) Effect {
+		return Effect{Notice: notice, RefreshRow: selection.Row}
+	}}}
+	model := modelForBoard(t, board)
+
+	plugintest.Press(t, model, "x")
+
+	if len(reload.askedKeys()) != 1 || !strings.Contains(statusLine(model), notice) {
+		t.Fatalf("reloaded %v, status = %q", reload.askedKeys(), statusLine(model))
+	}
+}
+
+func TestRefreshRowAfterACommandClearsItsInProgressNoticeWhenTheReloadFinishes(t *testing.T) {
+	source := newRowSource(groceries()...)
+	reload := &reloader{}
+	model := modelForBoard(t, boardRefreshingRow(source, reload, succeeds))
+
+	plugintest.Press(t, model, "x")
+
+	if len(reload.askedKeys()) != 1 || strings.Contains(statusLine(model), "Working on it") {
+		t.Fatalf("reloaded %v, status = %q", reload.askedKeys(), statusLine(model))
+	}
+}

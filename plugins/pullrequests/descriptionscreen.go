@@ -330,8 +330,8 @@ func (screen *descriptionScreen) update(message tea.Msg) (plugin.Screen, tea.Cmd
 		screen.title = message.description.Title
 		screen.show(message.description.Body)
 		return screen, tea.Batch(
-			screen.say("Description updated."),
-			screen.selection.Run(plugin.Effect{RefreshRow: screen.selection.Row}), screen.board.loadConversation(screen.pullRequest),
+			screen.selection.Run(plugin.Effect{Notice: "Description updated.", RefreshRow: screen.selection.Row}),
+			screen.board.loadConversation(screen.pullRequest),
 		)
 	case commentPostedMessage:
 		if message.url != screen.pullRequest.URL || !message.target.Conversation {
@@ -341,8 +341,7 @@ func (screen *descriptionScreen) update(message tea.Msg) (plugin.Screen, tea.Cmd
 			return screen, screen.say(failure)
 		}
 		return screen, tea.Batch(
-			screen.selection.Run(plugin.Effect{RefreshRow: screen.selection.Row}),
-			screen.say("Comment posted."),
+			screen.selection.Run(plugin.Effect{Notice: "Comment posted.", RefreshRow: screen.selection.Row}),
 			screen.board.loadConversation(screen.pullRequest),
 		)
 	case plugin.CommandFinished:

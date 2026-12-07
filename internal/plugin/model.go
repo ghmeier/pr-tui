@@ -78,6 +78,9 @@ type (
 		key        string
 		row        Row
 		err        error
+		// keepNotice is set when no command was running for the reload, so there is no
+		// in-progress notice to clear and the effect's own notice stays.
+		keepNotice bool
 	}
 	// refreshTickMessage is the refresh timer of one board going off. It is ignored when the
 	// board has started a newer timer since.
@@ -330,12 +333,12 @@ func (m *Model) load(index int) tea.Cmd {
 }
 
 // reloadRow reloads one row of a board in the background.
-func (m *Model) reloadRow(index int, row Row) tea.Cmd {
+func (m *Model) reloadRow(index int, row Row, keepNotice bool) tea.Cmd {
 	generation := m.boards[index].loadGeneration
 	reload := m.boards[index].spec.Reload
 	return func() tea.Msg {
 		reloaded, err := reload(row)
-		return rowReloadedMessage{board: index, generation: generation, key: row.Key(), row: reloaded, err: err}
+		return rowReloadedMessage{board: index, generation: generation, key: row.Key(), row: reloaded, err: err, keepNotice: keepNotice}
 	}
 }
 
@@ -478,7 +481,9 @@ func (m *Model) update(message tea.Msg) tea.Cmd {
 			board.reportFailure("Refresh failed: " + ui.FirstLine(message.err))
 			return nil
 		}
-		board.reportFinished("")
+		if !message.keepNotice {
+			board.reportFinished("")
+		}
 		return tea.Batch(m.finishRowReload(message)...)
 	case columnLoadedMessage:
 		if message.err != nil {
@@ -556,7 +561,7 @@ func (m *Model) finishCommand(message commandFinishedMessage) tea.Cmd {
 	case message.err != nil:
 		board.reportFailure("Failed: " + ui.FirstLine(message.err))
 	case message.refresh || message.refreshRow != nil:
-		return m.reloadAfterEffect(message.board, message.refreshRow)
+		return m.reloadAfterEffect(message.board, message.refreshRow, false)
 	default:
 		board.reportFinished(message.successNotice)
 	}
@@ -565,9 +570,9 @@ func (m *Model) finishCommand(message commandFinishedMessage) tea.Cmd {
 
 // reloadAfterEffect reloads the row when there is one and the board can reload a single row,
 // and otherwise the whole board.
-func (m *Model) reloadAfterEffect(index int, row Row) tea.Cmd {
+func (m *Model) reloadAfterEffect(index int, row Row, keepNotice bool) tea.Cmd {
 	if row != nil && m.boards[index].spec.Reload != nil {
-		return m.reloadRow(index, row)
+		return m.reloadRow(index, row, keepNotice)
 	}
 	return m.load(index)
 }
@@ -839,7 +844,7 @@ func (m *Model) execute(index int, effect Effect) tea.Cmd {
 		commands = append(commands, m.copyToClipboard(index, effect.Copy, successNotice))
 	}
 	if effect.Command == nil && (effect.Refresh || effect.RefreshRow != nil) {
-		commands = append(commands, m.reloadAfterEffect(index, effect.RefreshRow))
+		commands = append(commands, m.reloadAfterEffect(index, effect.RefreshRow, true))
 	}
 	if effect.Command != nil {
 		commands = append(commands, m.startCommand(index, effect.Command,

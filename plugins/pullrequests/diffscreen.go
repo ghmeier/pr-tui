@@ -567,8 +567,8 @@ func (screen *diffScreen) update(message tea.Msg) (plugin.Screen, tea.Cmd) {
 			return screen, screen.say(failure)
 		}
 		return screen, tea.Batch(
-			screen.selection.Run(plugin.Effect{RefreshRow: screen.selection.Row}),
-			screen.say("Comment posted on "+message.target.label()+"."), screen.board.loadComments(screen.pullRequest),
+			screen.selection.Run(plugin.Effect{Notice: "Comment posted on " + message.target.label() + ".", RefreshRow: screen.selection.Row}),
+			screen.board.loadComments(screen.pullRequest),
 		)
 	case commentsLoadedMessage:
 		if message.url != screen.pullRequest.URL {
