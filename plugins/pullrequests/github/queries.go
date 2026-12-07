@@ -87,19 +87,16 @@ type pullRequestNode struct {
 	IsInMergeQueue   bool
 	UpdatedAt        time.Time
 	ReviewDecision   string
-	Author           *struct {
-		Login    string
-		Typename string `json:"__typename"`
-	}
-	Comments struct {
+	Author           *authorNode
+	Comments         struct {
 		Nodes []struct {
-			Author    *activityAuthor
+			Author    *authorNode
 			CreatedAt time.Time
 		}
 	}
 	Reviews struct {
 		Nodes []struct {
-			Author      *activityAuthor
+			Author      *authorNode
 			State       string
 			SubmittedAt time.Time
 		}
@@ -115,22 +112,29 @@ type pullRequestNode struct {
 	}
 }
 
-type activityAuthor struct {
+type authorNode struct {
 	Login    string
 	Typename string `json:"__typename"`
+}
+
+// login is the author's login, or the one GitHub shows for an account that no longer exists.
+func (author *authorNode) login() string {
+	if author == nil {
+		return "ghost"
+	}
+	return author.Login
+}
+
+func (author *authorNode) isBot() bool {
+	return author != nil && author.Typename == "Bot"
 }
 
 // activity turns the comments and reviews GitHub returned into one list, oldest first. A review is
 // timed by when it was submitted, because it is created when the reviewer starts writing it.
 func (node pullRequestNode) activity() []pullrequests.Activity {
 	var recent []pullrequests.Activity
-	add := func(author *activityAuthor, review pullrequests.ReviewState, at time.Time) {
-		entry := pullrequests.Activity{Author: "ghost", Review: review, Time: at}
-		if author != nil {
-			entry.Author = author.Login
-			entry.IsBot = author.Typename == "Bot"
-		}
-		recent = append(recent, entry)
+	add := func(author *authorNode, review pullrequests.ReviewState, writtenAt time.Time) {
+		recent = append(recent, pullrequests.Activity{Author: author.login(), IsBot: author.isBot(), Review: review, Time: writtenAt})
 	}
 	for _, comment := range node.Comments.Nodes {
 		add(comment.Author, pullrequests.ReviewStateNone, comment.CreatedAt)
@@ -172,7 +176,8 @@ func (node pullRequestNode) pullRequest(source pullrequests.Repository) pullrequ
 		Number:     node.Number,
 		Title:      node.Title,
 		URL:        node.URL,
-		Author:     "ghost",
+		Author:     node.Author.login(),
+		IsBot:      node.Author.isBot(),
 		IsDraft:    node.IsDraft,
 		HeadCommit: node.HeadRefOid,
 		HeadBranch: node.HeadRefName,
@@ -184,10 +189,6 @@ func (node pullRequestNode) pullRequest(source pullrequests.Repository) pullrequ
 		ReviewDecision: reviewDecisionFrom(node.ReviewDecision),
 		UpdatedAt:      node.UpdatedAt,
 		RecentActivity: node.activity(),
-	}
-	if node.Author != nil {
-		result.Author = node.Author.Login
-		result.IsBot = node.Author.Typename == "Bot"
 	}
 	for _, request := range node.ReviewRequests.Nodes {
 		reviewer := request.RequestedReviewer

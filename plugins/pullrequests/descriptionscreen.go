@@ -342,7 +342,8 @@ func (screen *descriptionScreen) update(message tea.Msg) (plugin.Screen, tea.Cmd
 		}
 		return screen, tea.Batch(
 			screen.selection.Run(plugin.Effect{RefreshRow: screen.selection.Row}),
-			screen.say("Comment posted."), screen.board.loadConversation(screen.pullRequest),
+			screen.say("Comment posted."),
+			screen.board.loadConversation(screen.pullRequest),
 		)
 	case plugin.CommandFinished:
 		return screen, screen.finishOffer(message.Err)

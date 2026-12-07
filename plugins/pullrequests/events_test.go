@@ -146,17 +146,17 @@ func withActivity(entries ...Activity) func(*PullRequest) {
 }
 
 func TestPullRequestChangesReportsNewCommentsAndReviewsByWhoWroteThem(t *testing.T) {
-	at := time.Date(2026, 11, 10, 9, 0, 0, 0, time.UTC)
+	writtenAt := time.Date(2026, 11, 10, 9, 0, 0, 0, time.UTC)
 	tests := []struct {
 		name     string
 		activity Activity
 		kind     string
 		summary  string
 	}{
-		{"comment", Activity{Author: "alice", Time: at}, EventCommented, "alice commented"},
-		{"approval", Activity{Author: "bob", Review: ReviewStateApproved, Time: at}, EventReviewed, "bob approved"},
-		{"requested changes", Activity{Author: "bob", Review: ReviewStateChangesRequested, Time: at}, EventReviewed, "bob requested changes"},
-		{"review comment", Activity{Author: "bob", Review: ReviewStateCommented, Time: at}, EventReviewed, "bob reviewed"},
+		{"comment", Activity{Author: "alice", Time: writtenAt}, EventCommented, "alice commented"},
+		{"approval", Activity{Author: "bob", Review: ReviewStateApproved, Time: writtenAt}, EventReviewed, "bob approved"},
+		{"requested changes", Activity{Author: "bob", Review: ReviewStateChangesRequested, Time: writtenAt}, EventReviewed, "bob requested changes"},
+		{"review comment", Activity{Author: "bob", Review: ReviewStateCommented, Time: writtenAt}, EventReviewed, "bob reviewed"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -173,10 +173,10 @@ func TestPullRequestChangesReportsNewCommentsAndReviewsByWhoWroteThem(t *testing
 }
 
 func TestPullRequestChangesDoesNotReportActivityTheRowAlreadyHad(t *testing.T) {
-	at := time.Date(2026, 11, 10, 9, 0, 0, 0, time.UTC)
-	old := Activity{Author: "alice", Time: at}
-	previous := Row{PullRequest: eventPullRequest(withActivity(old))}
-	current := Row{PullRequest: eventPullRequest(withActivity(old, Activity{Author: "bob", Time: at.Add(time.Minute)}))}
+	writtenAt := time.Date(2026, 11, 10, 9, 0, 0, 0, time.UTC)
+	earlier := Activity{Author: "alice", Time: writtenAt}
+	previous := Row{PullRequest: eventPullRequest(withActivity(earlier))}
+	current := Row{PullRequest: eventPullRequest(withActivity(earlier, Activity{Author: "bob", Time: writtenAt.Add(time.Minute)}))}
 
 	events := pullRequestChanges(previous, current)
 
