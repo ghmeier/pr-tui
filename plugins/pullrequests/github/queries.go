@@ -34,6 +34,8 @@ fragment pullRequestNodeFields on PullRequest {
   updatedAt
   reviewDecision
   author { login __typename }
+  comments(last: 5) { nodes { author { login __typename } createdAt } }
+  reviews(last: 5, states: [APPROVED, CHANGES_REQUESTED, COMMENTED]) { nodes { author { login __typename } state submittedAt } }
   reviewRequests(first: 20) {
     nodes {
       requestedReviewer {
@@ -89,6 +91,19 @@ type pullRequestNode struct {
 		Login    string
 		Typename string `json:"__typename"`
 	}
+	Comments struct {
+		Nodes []struct {
+			Author    *activityAuthor
+			CreatedAt time.Time
+		}
+	}
+	Reviews struct {
+		Nodes []struct {
+			Author      *activityAuthor
+			State       string
+			SubmittedAt time.Time
+		}
+	}
 	ReviewRequests struct {
 		Nodes []struct {
 			RequestedReviewer *struct {
@@ -98,6 +113,35 @@ type pullRequestNode struct {
 			}
 		}
 	}
+}
+
+type activityAuthor struct {
+	Login    string
+	Typename string `json:"__typename"`
+}
+
+// activity turns the comments and reviews GitHub returned into one list, oldest first. A review is
+// timed by when it was submitted, because it is created when the reviewer starts writing it.
+func (node pullRequestNode) activity() []pullrequests.Activity {
+	var recent []pullrequests.Activity
+	add := func(author *activityAuthor, review pullrequests.ReviewState, at time.Time) {
+		entry := pullrequests.Activity{Author: "ghost", Review: review, Time: at}
+		if author != nil {
+			entry.Author = author.Login
+			entry.IsBot = author.Typename == "Bot"
+		}
+		recent = append(recent, entry)
+	}
+	for _, comment := range node.Comments.Nodes {
+		add(comment.Author, pullrequests.ReviewStateNone, comment.CreatedAt)
+	}
+	for _, review := range node.Reviews.Nodes {
+		if state, submitted := reviewStateFrom(review.State); submitted {
+			add(review.Author, state, review.SubmittedAt)
+		}
+	}
+	sort.SliceStable(recent, func(i, j int) bool { return recent[i].Time.Before(recent[j].Time) })
+	return recent
 }
 
 func reviewDecisionFrom(text string) pullrequests.ReviewDecision {
@@ -139,6 +183,7 @@ func (node pullRequestNode) pullRequest(source pullrequests.Repository) pullrequ
 		InMergeQueue:   node.IsInMergeQueue,
 		ReviewDecision: reviewDecisionFrom(node.ReviewDecision),
 		UpdatedAt:      node.UpdatedAt,
+		RecentActivity: node.activity(),
 	}
 	if node.Author != nil {
 		result.Author = node.Author.Login

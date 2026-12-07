@@ -16,6 +16,14 @@ const cannedPullRequests = `{"data": {
     {"number": 1, "title": "Draft from a person", "url": "https://example.test/storefront/1", "isDraft": true, "headRefOid": "first-commit", "headRefName": "feature/first", "baseRefName": "main", "mergeable": "CONFLICTING",
      "updatedAt": "2026-11-10T10:00:00Z", "reviewDecision": null,
      "author": {"login": "person", "__typename": "User"},
+     "comments": {"nodes": [
+       {"author": {"login": "renovate", "__typename": "Bot"}, "createdAt": "2026-11-10T09:30:00Z"},
+       {"author": null, "createdAt": "2026-11-10T08:00:00Z"}
+     ]},
+     "reviews": {"nodes": [
+       {"author": {"login": "reviewer", "__typename": "User"}, "state": "APPROVED", "submittedAt": "2026-11-10T09:00:00Z"},
+       {"author": {"login": "reviewer", "__typename": "User"}, "state": "DISMISSED", "submittedAt": "2026-11-10T09:10:00Z"}
+     ]},
      "reviewRequests": {"nodes": []}},
     {"number": 2, "title": "Dependency update", "url": "https://example.test/storefront/2", "isDraft": false, "headRefName": "renovate/dependency", "baseRefName": "develop", "mergeable": "MERGEABLE",
      "updatedAt": "2026-11-10T11:00:00Z", "reviewDecision": "APPROVED",
@@ -128,6 +136,7 @@ func TestPullRequestsReadDraftHeadCommitAndAuthor(t *testing.T) {
 	expected := pullrequests.PullRequest{
 		Repository: storefront, Number: 1, Title: "Draft from a person", URL: "https://example.test/storefront/1",
 		Author: "person", IsDraft: true, HeadCommit: "first-commit", HeadBranch: "feature/first", BaseBranch: "main", HasConflicts: true, UpdatedAt: time.Date(2026, 11, 10, 10, 0, 0, 0, time.UTC),
+		RecentActivity: draft.RecentActivity,
 	}
 	if !reflect.DeepEqual(draft, expected) {
 		t.Fatalf("pull request = %+v, expected %+v", draft, expected)
@@ -401,5 +410,28 @@ func TestPullRequestReturnsTheFailureOfGh(t *testing.T) {
 
 	if err != errorFromGh {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestPullRequestsListRecentActivityOldestFirstWithReviewsTimedBySubmission(t *testing.T) {
+	pullRequests, _, _ := loadCannedPullRequests(t)
+
+	activity := pullRequestNumbered(t, pullRequests, 1).RecentActivity
+
+	expected := []pullrequests.Activity{
+		{Author: "ghost", Review: pullrequests.ReviewStateNone, Time: time.Date(2026, 11, 10, 8, 0, 0, 0, time.UTC)},
+		{Author: "reviewer", Review: pullrequests.ReviewStateApproved, Time: time.Date(2026, 11, 10, 9, 0, 0, 0, time.UTC)},
+		{Author: "renovate", IsBot: true, Review: pullrequests.ReviewStateNone, Time: time.Date(2026, 11, 10, 9, 30, 0, 0, time.UTC)},
+	}
+	if !reflect.DeepEqual(activity, expected) {
+		t.Fatalf("activity = %+v, expected %+v", activity, expected)
+	}
+}
+
+func TestPullRequestsWithoutCommentsOrReviewsHaveNoRecentActivity(t *testing.T) {
+	pullRequests, _, _ := loadCannedPullRequests(t)
+
+	if activity := pullRequestNumbered(t, pullRequests, 2).RecentActivity; len(activity) != 0 {
+		t.Fatalf("activity = %+v", activity)
 	}
 }

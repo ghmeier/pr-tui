@@ -74,6 +74,18 @@ type PullRequest struct {
 	UpdatedAt      time.Time
 	RequestedUsers []string
 	RequestedTeams []string
+	// RecentActivity is the latest conversation comments and submitted reviews, oldest first.
+	RecentActivity []Activity
+}
+
+// Activity is a comment on the pull request's conversation, or a submitted review.
+type Activity struct {
+	Author string
+	IsBot  bool
+	// Review is the state of a submitted review, or ReviewStateNone for a conversation comment.
+	Review ReviewState
+	// Time is when the comment was written or the review was submitted.
+	Time time.Time
 }
 
 func (pr PullRequest) label() string {

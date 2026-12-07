@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ghmeier/pr-tui/internal/plugin"
 )
@@ -137,5 +138,75 @@ func TestCIStateChangesSummaryNamesThePullRequest(t *testing.T) {
 
 	if events[0].RowKey != row.Key() || events[0].Summary != row.PullRequest.label()+": CI failed" {
 		t.Fatalf("event = %+v", events[0])
+	}
+}
+
+func withActivity(entries ...Activity) func(*PullRequest) {
+	return func(pullRequest *PullRequest) { pullRequest.RecentActivity = entries }
+}
+
+func TestPullRequestChangesReportsNewCommentsAndReviewsByWhoWroteThem(t *testing.T) {
+	at := time.Date(2026, 11, 10, 9, 0, 0, 0, time.UTC)
+	tests := []struct {
+		name     string
+		activity Activity
+		kind     string
+		summary  string
+	}{
+		{"comment", Activity{Author: "alice", Time: at}, EventCommented, "alice commented"},
+		{"approval", Activity{Author: "bob", Review: ReviewStateApproved, Time: at}, EventReviewed, "bob approved"},
+		{"requested changes", Activity{Author: "bob", Review: ReviewStateChangesRequested, Time: at}, EventReviewed, "bob requested changes"},
+		{"review comment", Activity{Author: "bob", Review: ReviewStateCommented, Time: at}, EventReviewed, "bob reviewed"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			previous := Row{PullRequest: eventPullRequest(nil)}
+			current := Row{PullRequest: eventPullRequest(withActivity(test.activity))}
+
+			events := pullRequestChanges(previous, current)
+
+			if len(events) != 1 || events[0].Kind != test.kind || !strings.HasSuffix(events[0].Summary, ": "+test.summary) {
+				t.Fatalf("events = %+v", events)
+			}
+		})
+	}
+}
+
+func TestPullRequestChangesDoesNotReportActivityTheRowAlreadyHad(t *testing.T) {
+	at := time.Date(2026, 11, 10, 9, 0, 0, 0, time.UTC)
+	old := Activity{Author: "alice", Time: at}
+	previous := Row{PullRequest: eventPullRequest(withActivity(old))}
+	current := Row{PullRequest: eventPullRequest(withActivity(old, Activity{Author: "bob", Time: at.Add(time.Minute)}))}
+
+	events := pullRequestChanges(previous, current)
+
+	if len(events) != 1 || !strings.HasSuffix(events[0].Summary, ": bob commented") {
+		t.Fatalf("events = %+v", events)
+	}
+}
+
+func TestPullRequestChangesDoesNotReportABotsComment(t *testing.T) {
+	previous := Row{PullRequest: eventPullRequest(nil)}
+	current := Row{PullRequest: eventPullRequest(withActivity(Activity{Author: "renovate", IsBot: true, Time: time.Now()}))}
+
+	if events := pullRequestChanges(previous, current); len(events) != 0 {
+		t.Fatalf("events = %+v", events)
+	}
+}
+
+func TestPullRequestChangesReportsNewCommitsOnlyWhenTheHeadCommitChanged(t *testing.T) {
+	withHead := func(commit string) func(*PullRequest) {
+		return func(pullRequest *PullRequest) { pullRequest.HeadCommit = commit }
+	}
+	previous := Row{PullRequest: eventPullRequest(withHead("first"))}
+
+	pushed := pullRequestChanges(previous, Row{PullRequest: eventPullRequest(withHead("second"))})
+	unchanged := pullRequestChanges(previous, Row{PullRequest: eventPullRequest(withHead("first"))})
+
+	if kinds := eventKinds(pushed); !slices.Equal(kinds, []string{EventPushed}) {
+		t.Fatalf("pushed kinds = %v", kinds)
+	}
+	if len(unchanged) != 0 {
+		t.Fatalf("unchanged events = %+v", unchanged)
 	}
 }

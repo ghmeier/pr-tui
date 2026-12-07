@@ -3,6 +3,7 @@ package pullrequests
 import (
 	"flag"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -98,6 +99,20 @@ func TestChoosingToPostPostsTheNewCommentOnItsLine(t *testing.T) {
 	assertCalls(t, provider, postCommentCall(provider.pullRequest(1), addedLineTarget, "Looks good"))
 	assertShows(t, model, "Comment posted on first.py line 2 (new).")
 	assertDoesNotShow(t, model, "pending")
+}
+
+func TestPostingACommentReloadsItsPullRequestSoTheBoardCanReportIt(t *testing.T) {
+	provider := newFakeProvider()
+	editorWrites(t, "Looks good")
+	model := loadedBoardWith(t, provider)
+	_, reloadedBefore := provider.loads()
+
+	press(t, model, append(pressToTheAddedLine(), "c", "1")...)
+
+	_, reloaded := provider.loads()
+	if expected := []string{provider.pullRequest(1).URL}; !slices.Equal(reloaded[len(reloadedBefore):], expected) {
+		t.Fatalf("reloaded %v, expected %v", reloaded[len(reloadedBefore):], expected)
+	}
 }
 
 func TestChoosingToAddToTheReviewKeepsTheNewCommentPendingWithoutPosting(t *testing.T) {

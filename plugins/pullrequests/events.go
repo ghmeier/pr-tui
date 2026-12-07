@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 
@@ -29,6 +30,9 @@ const (
 	EventReviewRequested   = "review_requested"
 	EventAutoMergeEnabled  = "auto_merge_enabled"
 	EventAutoMergeDisabled = "auto_merge_disabled"
+	EventCommented         = "commented"
+	EventReviewed          = "reviewed"
+	EventPushed            = "pushed"
 )
 
 // pullRequestChanges reports what differs between a pull request's rows before and after a load. A nil
@@ -78,7 +82,50 @@ func pullRequestChanges(previous, current plugin.Row) []plugin.Event {
 	if before.AutoMerge && !after.AutoMerge {
 		report(EventAutoMergeDisabled, "auto-merge disabled")
 	}
+	for _, entry := range newActivity(before, after) {
+		report(entry.kind(), entry.Author+" "+entry.verb())
+	}
+	if before.HeadCommit != after.HeadCommit && before.HeadCommit != "" && after.HeadCommit != "" {
+		report(EventPushed, "new commits pushed")
+	}
 	return events
+}
+
+// newActivity is the comments and reviews by people that were written after the newest one the
+// previous version of the pull request had. Bots are left out because they comment on every push.
+func newActivity(before, after PullRequest) []Activity {
+	var newest time.Time
+	for _, entry := range before.RecentActivity {
+		if entry.Time.After(newest) {
+			newest = entry.Time
+		}
+	}
+	var added []Activity
+	for _, entry := range after.RecentActivity {
+		if entry.Time.After(newest) && !entry.IsBot {
+			added = append(added, entry)
+		}
+	}
+	return added
+}
+
+func (entry Activity) kind() string {
+	if entry.Review == ReviewStateNone {
+		return EventCommented
+	}
+	return EventReviewed
+}
+
+func (entry Activity) verb() string {
+	switch entry.Review {
+	case ReviewStateApproved:
+		return "approved"
+	case ReviewStateChangesRequested:
+		return "requested changes"
+	case ReviewStateCommented:
+		return "reviewed"
+	}
+	return "commented"
 }
 
 // newReviewers are the people and teams that a review is requested from after a change and was not
