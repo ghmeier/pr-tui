@@ -166,6 +166,7 @@ func (board *pullRequestBoard) toggleDraft(selection plugin.Selection) plugin.Ef
 		Notice:     pr.toggleDraftNotice(),
 		Command:    func() error { return board.provider.SetDraft(pr, !pr.IsDraft) },
 		RefreshRow: selection.Row,
+		After:      board.pollTimelineSoon(),
 	}
 }
 
@@ -228,6 +229,7 @@ func (board *pullRequestBoard) setAutoMerge(selection plugin.Selection, enabled 
 		Notice:     pr.autoMergeNotice(enabled),
 		Command:    board.afterMarkingReady(pr, enabled, func() error { return board.provider.SetAutoMerge(pr, enabled) }),
 		RefreshRow: selection.Row,
+		After:      board.pollTimelineSoon(),
 	}
 }
 
@@ -255,6 +257,7 @@ func (board *pullRequestBoard) requestReview(selection plugin.Selection, reviewe
 		Notice:     pr.requestReviewNotice(reviewer.Login),
 		Command:    board.afterMarkingReady(pr, true, func() error { return board.provider.RequestReview(pr, reviewer) }),
 		RefreshRow: selection.Row,
+		After:      board.pollTimelineSoon(),
 	}
 }
 

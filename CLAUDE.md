@@ -58,10 +58,11 @@ contribution can target a board that another plugin owns:
 | Screen | A full-screen view that an action opens, such as the diff view. A screen keeps the `Selection` it was opened with and calls `selection.Run(effect)` to have the host do something for that board: set a notice, ask, run a command, refresh, or open another screen. |
 | Facet | A way of narrowing a board's rows, shown in the filter menu. |
 | Tool | Something an agent can call through the local MCP server that `[mcp] address` switches on. `Run` reads the boards through `ToolCall.Rows` on the update loop, and slow work goes in the result's `Command`. A tool offers a plugin's data and actions to agents, so it belongs to the plugin that owns them. |
-| Event | What changed on a board, from `Board.Changes` after each load or row refresh, or reported with `host.Publish`. Plugins receive them through `host.Subscribe` on the update loop. |
+| Feed | A source of events that has to be polled, such as the list of what happened on a pull request. `Poll` returns what the source lists now, and the host delivers each event ID once, taking the first poll as the baseline. `host.PollFeed` polls at once, such as through `Effect.After` for an action whose result shows in the feed. |
+| Event | What happened, with an optional `ID` and `Actor`. Use `Board.Changes` for a change in state between two loads, such as CI or conflicts; a `Feed` for things people did that the source lists with ids, such as comments; and `host.Publish` for what the plugin itself knows just happened. Plugins receive events through `host.Subscribe` on the update loop. |
 
-Where plugin code runs matters. `Board.Load`, each column `Fetch`, and `Effect.Command` run
-on background goroutines. `Column.Load`, `Cell`, `Facet.Value`, `Action.Run`, and `Tool.Run` run on the
+Where plugin code runs matters. `Board.Load`, each column `Fetch`, `Effect.Command`, and
+`Feed.Poll` run on background goroutines. `Column.Load`, `Cell`, `Facet.Value`, `Action.Run`, and `Tool.Run` run on the
 update loop and must return quickly. State shared between the two kinds needs a lock; prefer
 putting what a cell needs on the row. `Selection.Data` is a copy and is safe anywhere.
 

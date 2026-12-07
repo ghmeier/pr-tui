@@ -563,7 +563,7 @@ func TestCommentKeyOnAnOutdatedPendingCommentEditsIt(t *testing.T) {
 func TestSecondSubmissionStartedWhileTheFirstIsRunningFailsAndSendsNothing(t *testing.T) {
 	provider := newFakeProvider()
 	pr := provider.pullRequest(1)
-	board := &pullRequestBoard{provider: provider, reviews: newPendingReviews()}
+	board := &pullRequestBoard{provider: provider, reviews: newPendingReviews(), host: &plugin.Host{}}
 	effect := board.submitReview(plugin.Selection{Row: Row{PullRequest: pr}}, Review{Event: ReviewEventApprove})
 	var secondFailure error
 	provider.whileSubmitting = func() {
@@ -586,7 +586,7 @@ func TestSubmissionCanStartAgainOnceTheFirstHasFailed(t *testing.T) {
 	provider := newFakeProvider()
 	provider.fail("SubmitReview", errorForTests)
 	pr := provider.pullRequest(1)
-	board := &pullRequestBoard{provider: provider, reviews: newPendingReviews()}
+	board := &pullRequestBoard{provider: provider, reviews: newPendingReviews(), host: &plugin.Host{}}
 	effect := board.submitReview(plugin.Selection{Row: Row{PullRequest: pr}}, Review{Event: ReviewEventApprove})
 
 	effect.Command()

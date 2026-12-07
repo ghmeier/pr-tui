@@ -1,0 +1,104 @@
+package github
+
+import (
+	"reflect"
+	"testing"
+	"time"
+
+	"github.com/ghmeier/pr-tui/plugins/pullrequests"
+)
+
+const cannedTimeline = `{"data": {"repository": {"pullRequests": {"nodes": [
+  {"number": 7, "url": "https://example.test/storefront/7", "timelineItems": {"nodes": [
+    {"__typename": "IssueComment", "id": "comment-1", "author": {"login": "renovate", "__typename": "Bot"}, "createdAt": "2026-11-10T08:00:00Z"},
+    {"__typename": "IssueComment", "id": "comment-2", "author": null, "createdAt": "2026-11-10T08:30:00Z"},
+    {"__typename": "PullRequestReview", "id": "review-1", "author": {"login": "reviewer", "__typename": "User"}, "state": "CHANGES_REQUESTED", "submittedAt": "2026-11-10T09:00:00Z"},
+    {"__typename": "PullRequestReview", "id": "review-2", "author": {"login": "reviewer", "__typename": "User"}, "state": "PENDING", "submittedAt": null},
+    {"__typename": "PullRequestReview", "id": "review-3", "author": {"login": "reviewer", "__typename": "User"}, "state": "DISMISSED", "submittedAt": "2026-11-10T09:10:00Z"},
+    {"__typename": "ReadyForReviewEvent", "id": "ready-1", "actor": {"login": "person", "__typename": "User"}, "createdAt": "2026-11-10T10:00:00Z"},
+    {"__typename": "ConvertToDraftEvent", "id": "draft-1", "actor": {"login": "person", "__typename": "User"}, "createdAt": "2026-11-10T10:05:00Z"},
+    {"__typename": "ReviewRequestedEvent", "id": "request-1", "actor": {"login": "person", "__typename": "User"}, "createdAt": "2026-11-10T10:10:00Z", "requestedReviewer": {"login": "carol"}},
+    {"__typename": "ReviewRequestedEvent", "id": "request-2", "actor": {"login": "person", "__typename": "User"}, "createdAt": "2026-11-10T10:10:00Z", "requestedReviewer": {"slug": "engineering"}},
+    {"__typename": "AutoMergeEnabledEvent", "id": "enabled-1", "actor": {"login": "person", "__typename": "User"}, "createdAt": "2026-11-10T10:15:00Z"},
+    {"__typename": "AutoMergeDisabledEvent", "id": "disabled-1", "actor": {"login": "person", "__typename": "User"}, "createdAt": "2026-11-10T10:20:00Z"},
+    {"__typename": "SomethingNew", "id": "new-1"}
+  ]}},
+  {"number": 8, "url": "https://example.test/storefront/8", "timelineItems": {"nodes": []}}
+]}}}}`
+
+func TestTimelineAsksForTheRepositoryUnderItsOwnOwner(t *testing.T) {
+	stub := stubShell(t, cannedTimeline)
+
+	_, err := providerFor(storefront, partners).Timeline(partners)
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	stub.assertCommands(t, []string{
+		"gh", "api", "graphql", "-f", "query=" + timelineQuery, "-f", "owner=" + partners.Owner, "-f", "name=" + partners.Name,
+	})
+}
+
+func TestTimelineTranslatesEachKindOfItemWithItsActorAndSubject(t *testing.T) {
+	stubShell(t, cannedTimeline)
+
+	items, err := providerFor(storefront).Timeline(storefront)
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := func(hour, minute int) time.Time { return time.Date(2026, 11, 10, hour, minute, 0, 0, time.UTC) }
+	common := func(id string, kind pullrequests.TimelineKind, actor string, when time.Time) pullrequests.TimelineItem {
+		return pullrequests.TimelineItem{
+			ID: id, PullRequest: "https://example.test/storefront/7", Repository: storefront, Number: 7,
+			Kind: kind, Actor: actor, Time: when,
+		}
+	}
+	bot := common("comment-1", pullrequests.TimelineComment, "renovate", at(8, 0))
+	bot.ActorIsBot = true
+	review := common("review-1", pullrequests.TimelineReview, "reviewer", at(9, 0))
+	review.Review = pullrequests.ReviewStateChangesRequested
+	person := common("request-1", pullrequests.TimelineReviewRequested, "person", at(10, 10))
+	person.Subject = "carol"
+	team := common("request-2", pullrequests.TimelineReviewRequested, "person", at(10, 10))
+	team.Subject = "engineering"
+	expected := []pullrequests.TimelineItem{
+		bot,
+		common("comment-2", pullrequests.TimelineComment, "ghost", at(8, 30)),
+		review,
+		common("ready-1", pullrequests.TimelineReadyForReview, "person", at(10, 0)),
+		common("draft-1", pullrequests.TimelineConvertedToDraft, "person", at(10, 5)),
+		person,
+		team,
+		common("enabled-1", pullrequests.TimelineAutoMergeEnabled, "person", at(10, 15)),
+		common("disabled-1", pullrequests.TimelineAutoMergeDisabled, "person", at(10, 20)),
+	}
+	if !reflect.DeepEqual(items, expected) {
+		t.Fatalf("items = %+v\nexpected %+v", items, expected)
+	}
+}
+
+func TestTimelineLeavesOutReviewsThatWereNotSubmittedAndItemsOfUnknownTypes(t *testing.T) {
+	stubShell(t, cannedTimeline)
+
+	items, err := providerFor(storefront).Timeline(storefront)
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, item := range items {
+		if item.ID == "review-2" || item.ID == "review-3" || item.ID == "new-1" {
+			t.Errorf("item %q was listed", item.ID)
+		}
+	}
+}
+
+func TestTimelineReturnsTheFailureOfGh(t *testing.T) {
+	stubShellWith(t, func([]string) ([]byte, error) { return nil, errorFromGh })
+
+	_, err := providerFor(storefront).Timeline(storefront)
+
+	if err != errorFromGh {
+		t.Fatalf("err = %v", err)
+	}
+}

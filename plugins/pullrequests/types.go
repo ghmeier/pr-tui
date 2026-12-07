@@ -74,18 +74,38 @@ type PullRequest struct {
 	UpdatedAt      time.Time
 	RequestedUsers []string
 	RequestedTeams []string
-	// RecentActivity is the latest conversation comments and submitted reviews, oldest first.
-	RecentActivity []Activity
 }
 
-// Activity is a comment on the pull request's conversation, or a submitted review.
-type Activity struct {
-	Author string
-	IsBot  bool
-	// Review is the state of a submitted review, or ReviewStateNone for a conversation comment.
+// TimelineKind is what happened in a TimelineItem.
+type TimelineKind int
+
+const (
+	TimelineComment TimelineKind = iota
+	TimelineReview
+	TimelineReadyForReview
+	TimelineConvertedToDraft
+	TimelineReviewRequested
+	TimelineAutoMergeEnabled
+	TimelineAutoMergeDisabled
+)
+
+// TimelineItem is one thing that happened on an open pull request.
+type TimelineItem struct {
+	// ID is the same for the same item every time the provider lists it.
+	ID string
+	// PullRequest is the URL of the pull request, which is the key of its row.
+	PullRequest string
+	Repository  Repository
+	Number      int
+	Kind        TimelineKind
+	// Actor is who did it. ActorIsBot is true for an automated account, whose items are not events.
+	Actor      string
+	ActorIsBot bool
+	// Review is the state of a submitted review, for a TimelineReview.
 	Review ReviewState
-	// Time is when the comment was written or the review was submitted.
-	Time time.Time
+	// Subject is the person or team a review was requested from, for a TimelineReviewRequested.
+	Subject string
+	Time    time.Time
 }
 
 func (pr PullRequest) label() string {

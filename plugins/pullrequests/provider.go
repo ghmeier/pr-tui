@@ -15,6 +15,9 @@ type Provider interface {
 	// and the board should not wait for them. Both are keyed by pull request URL.
 	LineCounts(repository Repository) (map[string]LineCount, error)
 	CIStates(repository Repository) (map[string]CIState, error)
+	// Timeline is what happened recently on the repository's open pull requests: the last few
+	// items of each, in no particular order across pull requests.
+	Timeline(repository Repository) ([]TimelineItem, error)
 	// Diff is the pull request's changes as unified diff text.
 	Diff(pullRequest PullRequest) (string, error)
 	// ChangedFiles lists the files the pull request touches that still exist on its branch.

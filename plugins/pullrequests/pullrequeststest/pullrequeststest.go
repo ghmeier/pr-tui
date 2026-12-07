@@ -51,6 +51,10 @@ func (provider *Provider) CIStates(pullrequests.Repository) (map[string]pullrequ
 	return nil, nil
 }
 
+func (provider *Provider) Timeline(pullrequests.Repository) ([]pullrequests.TimelineItem, error) {
+	return nil, nil
+}
+
 // Register makes the provider selectable and returns the name to put in the configuration
 // file as `provider = "<name>"`. Registrations cannot be removed, so every call uses a name
 // that no other call has.

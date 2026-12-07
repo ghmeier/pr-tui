@@ -122,6 +122,10 @@ type fakeProvider struct {
 	failures    map[string]error
 	calls       []recordedCall
 	diffFetches int
+	// timeline is what the provider lists as having happened, and timelineRequests counts the calls
+	// made for each repository.
+	timeline         []TimelineItem
+	timelineRequests map[string]int
 	// whileSubmitting, when set, runs inside SubmitReview before the review is recorded, so that a
 	// test can act while a submission is in flight.
 	whileSubmitting func()
@@ -173,6 +177,7 @@ func newFakeProvider() *fakeProvider {
 		lineCountRequests: map[string]int{},
 		ciStateRequests:   map[string]int{},
 		memberRequests:    map[string]int{},
+		timelineRequests:  map[string]int{},
 	}
 }
 
@@ -299,6 +304,41 @@ func (fake *fakeProvider) CIStates(source Repository) (map[string]CIState, error
 		return nil, err
 	}
 	return fake.ciStates, nil
+}
+
+// Timeline lists the items of the repository's pull requests.
+func (fake *fakeProvider) Timeline(source Repository) ([]TimelineItem, error) {
+	fake.mutex.Lock()
+	defer fake.mutex.Unlock()
+	fake.timelineRequests[source.FullName()]++
+	if err := fake.failures["Timeline"]; err != nil {
+		return nil, err
+	}
+	var items []TimelineItem
+	for _, item := range fake.timeline {
+		if item.Repository == source {
+			items = append(items, item)
+		}
+	}
+	return items, nil
+}
+
+// addToTimeline lists the item from now on, as something that happened on the pull request.
+func (fake *fakeProvider) addToTimeline(pr PullRequest, item TimelineItem) {
+	fake.mutex.Lock()
+	defer fake.mutex.Unlock()
+	item.PullRequest, item.Repository, item.Number = pr.URL, pr.Repository, pr.Number
+	fake.timeline = append(fake.timeline, item)
+}
+
+func (fake *fakeProvider) timelinePolls() int {
+	fake.mutex.Lock()
+	defer fake.mutex.Unlock()
+	total := 0
+	for _, count := range fake.timelineRequests {
+		total += count
+	}
+	return total
 }
 
 func (fake *fakeProvider) Diff(PullRequest) (string, error) {

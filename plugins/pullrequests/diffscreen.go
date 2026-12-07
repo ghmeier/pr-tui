@@ -567,7 +567,7 @@ func (screen *diffScreen) update(message tea.Msg) (plugin.Screen, tea.Cmd) {
 			return screen, screen.say(failure)
 		}
 		return screen, tea.Batch(
-			screen.selection.Run(plugin.Effect{Notice: "Comment posted on " + message.target.label() + ".", RefreshRow: screen.selection.Row}),
+			screen.selection.Run(plugin.Effect{Notice: "Comment posted on " + message.target.label() + ".", RefreshRow: screen.selection.Row, After: screen.board.pollTimelineSoon()}),
 			screen.board.loadComments(screen.pullRequest),
 		)
 	case commentsLoadedMessage:

@@ -2,9 +2,6 @@ package pullrequests
 
 import (
 	"fmt"
-	"slices"
-	"strings"
-	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 
@@ -37,7 +34,9 @@ const (
 
 // pullRequestChanges reports what differs between a pull request's rows before and after a load. A nil
 // previous is a pull request that is new to the board, and a nil current one that left it. CI
-// results are not on the row, because they load after it, so the State column reports those.
+// results are not on the row, because they load after it, so the State column reports those. What
+// people did, such as commenting or requesting a review, is not a state to compare, so the
+// timeline feed reports it.
 func pullRequestChanges(previous, current plugin.Row) []plugin.Event {
 	switch {
 	case previous == nil && current == nil:
@@ -67,82 +66,10 @@ func pullRequestChanges(previous, current plugin.Row) []plugin.Event {
 	if before.HasConflicts && !after.HasConflicts {
 		report(EventConflictResolved, "merge conflicts resolved")
 	}
-	if before.IsDraft && !after.IsDraft {
-		report(EventReadyForReview, "ready for review")
-	}
-	if !before.IsDraft && after.IsDraft {
-		report(EventConvertedToDraft, "converted to draft")
-	}
-	if requested := newReviewers(before, after); len(requested) > 0 {
-		report(EventReviewRequested, "review requested from "+strings.Join(requested, ", "))
-	}
-	if !before.AutoMerge && after.AutoMerge {
-		report(EventAutoMergeEnabled, "auto-merge enabled")
-	}
-	if before.AutoMerge && !after.AutoMerge {
-		report(EventAutoMergeDisabled, "auto-merge disabled")
-	}
-	for _, entry := range newActivity(before, after) {
-		report(entry.kind(), entry.Author+" "+entry.verb())
-	}
 	if before.HeadCommit != after.HeadCommit && before.HeadCommit != "" && after.HeadCommit != "" {
 		report(EventPushed, "new commits pushed")
 	}
 	return events
-}
-
-// newActivity is the comments and reviews by people that were written after the newest one the
-// previous version of the pull request had. Bots are left out because they comment on every push.
-func newActivity(before, after PullRequest) []Activity {
-	var newest time.Time
-	for _, entry := range before.RecentActivity {
-		if entry.Time.After(newest) {
-			newest = entry.Time
-		}
-	}
-	var added []Activity
-	for _, entry := range after.RecentActivity {
-		if entry.Time.After(newest) && !entry.IsBot {
-			added = append(added, entry)
-		}
-	}
-	return added
-}
-
-func (entry Activity) kind() string {
-	if entry.Review == ReviewStateNone {
-		return EventCommented
-	}
-	return EventReviewed
-}
-
-func (entry Activity) verb() string {
-	switch entry.Review {
-	case ReviewStateApproved:
-		return "approved"
-	case ReviewStateChangesRequested:
-		return "requested changes"
-	case ReviewStateCommented:
-		return "reviewed"
-	}
-	return "commented"
-}
-
-// newReviewers are the people and teams that a review is requested from after a change and was not
-// before it.
-func newReviewers(before, after PullRequest) []string {
-	var added []string
-	for _, login := range after.RequestedUsers {
-		if !slices.Contains(before.RequestedUsers, login) {
-			added = append(added, login)
-		}
-	}
-	for _, slug := range after.RequestedTeams {
-		if !slices.Contains(before.RequestedTeams, slug) {
-			added = append(added, slug)
-		}
-	}
-	return added
 }
 
 func eventAbout(row Row, kind, text string) plugin.Event {

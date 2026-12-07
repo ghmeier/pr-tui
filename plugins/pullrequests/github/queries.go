@@ -34,8 +34,6 @@ fragment pullRequestNodeFields on PullRequest {
   updatedAt
   reviewDecision
   author { login __typename }
-  comments(last: 5) { nodes { author { login __typename } createdAt } }
-  reviews(last: 5, states: [APPROVED, CHANGES_REQUESTED, COMMENTED]) { nodes { author { login __typename } state submittedAt } }
   reviewRequests(first: 20) {
     nodes {
       requestedReviewer {
@@ -88,20 +86,7 @@ type pullRequestNode struct {
 	UpdatedAt        time.Time
 	ReviewDecision   string
 	Author           *authorNode
-	Comments         struct {
-		Nodes []struct {
-			Author    *authorNode
-			CreatedAt time.Time
-		}
-	}
-	Reviews struct {
-		Nodes []struct {
-			Author      *authorNode
-			State       string
-			SubmittedAt time.Time
-		}
-	}
-	ReviewRequests struct {
+	ReviewRequests   struct {
 		Nodes []struct {
 			RequestedReviewer *struct {
 				Typename string `json:"__typename"`
@@ -127,25 +112,6 @@ func (author *authorNode) login() string {
 
 func (author *authorNode) isBot() bool {
 	return author != nil && author.Typename == "Bot"
-}
-
-// activity turns the comments and reviews GitHub returned into one list, oldest first. A review is
-// timed by when it was submitted, because it is created when the reviewer starts writing it.
-func (node pullRequestNode) activity() []pullrequests.Activity {
-	var recent []pullrequests.Activity
-	add := func(author *authorNode, review pullrequests.ReviewState, writtenAt time.Time) {
-		recent = append(recent, pullrequests.Activity{Author: author.login(), IsBot: author.isBot(), Review: review, Time: writtenAt})
-	}
-	for _, comment := range node.Comments.Nodes {
-		add(comment.Author, pullrequests.ReviewStateNone, comment.CreatedAt)
-	}
-	for _, review := range node.Reviews.Nodes {
-		if state, submitted := reviewStateFrom(review.State); submitted {
-			add(review.Author, state, review.SubmittedAt)
-		}
-	}
-	sort.SliceStable(recent, func(i, j int) bool { return recent[i].Time.Before(recent[j].Time) })
-	return recent
 }
 
 func reviewDecisionFrom(text string) pullrequests.ReviewDecision {
@@ -188,7 +154,6 @@ func (node pullRequestNode) pullRequest(source pullrequests.Repository) pullrequ
 		InMergeQueue:   node.IsInMergeQueue,
 		ReviewDecision: reviewDecisionFrom(node.ReviewDecision),
 		UpdatedAt:      node.UpdatedAt,
-		RecentActivity: node.activity(),
 	}
 	for _, request := range node.ReviewRequests.Nodes {
 		reviewer := request.RequestedReviewer

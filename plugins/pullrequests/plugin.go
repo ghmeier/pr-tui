@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync"
 
+	tea "github.com/charmbracelet/bubbletea"
+
 	"github.com/ghmeier/pr-tui/internal/config"
 	"github.com/ghmeier/pr-tui/internal/plugin"
 )
@@ -48,6 +50,7 @@ type pullRequestBoard struct {
 	reviewTeam string
 	diffs      *diffCache
 	reviews    *pendingReviews
+	host       *plugin.Host
 }
 
 func (pullRequests *pullRequestsPlugin) Setup(host *plugin.Host) error {
@@ -70,6 +73,7 @@ func (pullRequests *pullRequestsPlugin) Setup(host *plugin.Host) error {
 		reviewTeam: provider.ReviewTeam(),
 		diffs:      newDiffCache(),
 		reviews:    newPendingReviews(),
+		host:       host,
 	}
 	for _, tool := range board.tools() {
 		host.AddTool(tool)
@@ -86,8 +90,15 @@ func (pullRequests *pullRequestsPlugin) Setup(host *plugin.Host) error {
 		Actions: board.actions(),
 		Facets:  board.facets(selected, pullRequests.showBots),
 	})
+	host.AddFeed(plugin.Feed{Name: BoardName, Poll: board.pollTimeline})
 	host.Subscribe(reportHowPullRequestsLeft(host, provider))
 	return nil
+}
+
+// pollTimelineSoon is for an action whose result shows in the timeline, so that its event appears
+// without waiting for the next poll.
+func (board *pullRequestBoard) pollTimelineSoon() tea.Cmd {
+	return board.host.PollFeed(BoardName)
 }
 
 // reload returns nil when the pull request is no longer open, which takes it off the board.

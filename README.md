@@ -498,7 +498,9 @@ Without it the agent still messages the session, but the session cannot reply.
 
 Boards report what changed each time they refresh: a pull request opened, merged or closed,
 approved, given changes to make, or whose CI failed or passed, among others. A person's comment or
-review on a pull request and new commits pushed to it are reported too, but a bot's comment is not.
+review on a pull request, marking it ready or a draft, a review request, and auto-merge being turned on
+or off are reported too, with who did them, and so are new commits pushed to it. What a bot did is left
+out.
 The `events` plugin shows the latest 500 of them on an Events board, like a log: the newest is at
 the bottom, and the cursor follows new events while it is on the last row. Each shows the time, the
 board, and a one-line summary. It is off until you add `"events"` to `plugins`. Events are kept in a SQLite

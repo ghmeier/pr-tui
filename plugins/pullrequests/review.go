@@ -93,6 +93,7 @@ func (board *pullRequestBoard) submitReview(selection plugin.Selection, review R
 			return nil
 		},
 		RefreshRow: selection.Row,
+		After:      board.pollTimelineSoon(),
 	}
 }
 
