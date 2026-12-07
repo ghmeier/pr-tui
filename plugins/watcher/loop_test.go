@@ -39,13 +39,68 @@ func TestEventsOfInterestWakeOneTurnAfterSettlingWithTheWholeBatchInOnePrompt(t 
 			t.Fatalf("prompt lacks %q:\n%s", expected, prompt)
 		}
 	}
-	if waits := fixture.requestedWaits(); len(waits) != 1 || waits[0] != fixture.loop.settle {
-		t.Fatalf("waits = %v, settle = %v", waits, fixture.loop.settle)
+	for _, wait := range fixture.requestedWaits() {
+		if wait != fixture.loop.settle {
+			t.Fatalf("waits = %v, settle = %v", fixture.requestedWaits(), fixture.loop.settle)
+		}
 	}
 	select {
 	case second := <-fixture.provider.prompts:
 		t.Fatalf("a second turn started: %q", second)
 	default:
+	}
+}
+
+func TestAnEventDuringTheQuietPeriodRestartsTheWaitAndSharesTheTurn(t *testing.T) {
+	fixture := newHarness(t, 30)
+	first := pullRequestEvent(pullrequests.EventCIFailed, "acme/storefront#1: CI failed")
+	second := pullRequestEvent(pullrequests.EventConflict, "acme/storefront#2: has merge conflicts")
+
+	fixture.loop.receive([]plugin.Event{first})
+	fixture.awaitWaits(1)
+	fixture.advance(fixture.loop.settle / 2)
+	fixture.loop.receive([]plugin.Event{second})
+	fixture.awaitWaits(2)
+	select {
+	case prompt := <-fixture.provider.prompts:
+		t.Fatalf("a turn started before the quiet period ended: %q", prompt)
+	default:
+	}
+	fixture.tick()
+	prompt := fixture.nextPrompt()
+	fixture.nextPublished()
+
+	if waits := fixture.requestedWaits(); !slices.Equal(waits, []time.Duration{fixture.loop.settle, fixture.loop.settle}) {
+		t.Fatalf("waits = %v", waits)
+	}
+	if !strings.Contains(prompt, first.Summary) || !strings.Contains(prompt, second.Summary) {
+		t.Fatalf("prompt = %q", prompt)
+	}
+}
+
+func TestEventsThatKeepArrivingDoNotDelayTheTurnPastTheCeiling(t *testing.T) {
+	fixture := newHarness(t, 30)
+	first := pullRequestEvent(pullrequests.EventCIFailed, "acme/storefront#1: CI failed")
+	late := pullRequestEvent(pullrequests.EventConflict, "acme/storefront#2: has merge conflicts")
+	secondsLeft := 20 * time.Second
+
+	fixture.loop.receive([]plugin.Event{first})
+	fixture.awaitWaits(1)
+	fixture.advance(fixture.loop.longestSettle - secondsLeft)
+	fixture.loop.receive([]plugin.Event{late})
+	fixture.awaitWaits(2)
+	fixture.tick()
+	prompt := fixture.nextPrompt()
+	fixture.nextPublished()
+
+	if waits := fixture.requestedWaits(); waits[1] != secondsLeft {
+		t.Fatalf("waits = %v, want the second to be the %v left before the ceiling", waits, secondsLeft)
+	}
+	if elapsed := fixture.now().Sub(fixture.start); elapsed != fixture.loop.longestSettle {
+		t.Fatalf("the turn started after %v, ceiling %v", elapsed, fixture.loop.longestSettle)
+	}
+	if !strings.Contains(prompt, late.Summary) {
+		t.Fatalf("prompt = %q", prompt)
 	}
 }
 

@@ -106,7 +106,8 @@ func (published *publishedEvents) kinds() []string {
 }
 
 // harness runs a turn loop whose clock and waits the test controls: every wait lasts until the test
-// calls tick, which also moves the clock forward by the length of the wait.
+// calls tick, which ends the newest wait and moves the clock forward by its length. A wait that the
+// loop replaced with a newer one never ends.
 type harness struct {
 	t        *testing.T
 	loop     *turnLoop
@@ -117,7 +118,12 @@ type harness struct {
 	start   time.Time
 	current time.Time
 	waits   []time.Duration
-	ticks   chan struct{}
+	pending *pendingWait
+}
+
+type pendingWait struct {
+	duration time.Duration
+	arrived  chan time.Time
 }
 
 func newHarness(t *testing.T, maxTurnsPerHour int) *harness {
@@ -126,7 +132,7 @@ func newHarness(t *testing.T, maxTurnsPerHour int) *harness {
 	events := &publishedEvents{arrive: make(chan plugin.Event, 64)}
 	loop := newTurnLoop(provider, maxTurnsPerHour, events.publish)
 	start := time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC)
-	fixture := &harness{t: t, loop: loop, provider: provider, events: events, start: start, current: start, ticks: make(chan struct{})}
+	fixture := &harness{t: t, loop: loop, provider: provider, events: events, start: start, current: start}
 	loop.now = fixture.now
 	loop.wait = fixture.wait
 	t.Cleanup(func() { close(loop.stop) })
@@ -141,30 +147,47 @@ func (fixture *harness) now() time.Time {
 
 func (fixture *harness) wait(duration time.Duration) <-chan time.Time {
 	fixture.mutex.Lock()
+	defer fixture.mutex.Unlock()
 	fixture.waits = append(fixture.waits, duration)
-	fixture.mutex.Unlock()
-	arrived := make(chan time.Time, 1)
-	go func() {
-		select {
-		case <-fixture.ticks:
-			fixture.mutex.Lock()
-			fixture.current = fixture.current.Add(duration)
-			now := fixture.current
-			fixture.mutex.Unlock()
-			arrived <- now
-		case <-fixture.loop.stop:
-		}
-	}()
-	return arrived
+	fixture.pending = &pendingWait{duration: duration, arrived: make(chan time.Time, 1)}
+	return fixture.pending.arrived
 }
 
 // tick ends the wait that the loop is in, or the next one it starts.
 func (fixture *harness) tick() {
 	fixture.t.Helper()
-	select {
-	case fixture.ticks <- struct{}{}:
-	case <-time.After(5 * time.Second):
-		fixture.t.Fatal("the loop never waited")
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		fixture.mutex.Lock()
+		if pending := fixture.pending; pending != nil {
+			fixture.pending = nil
+			fixture.current = fixture.current.Add(pending.duration)
+			pending.arrived <- fixture.current
+			fixture.mutex.Unlock()
+			return
+		}
+		fixture.mutex.Unlock()
+		time.Sleep(time.Millisecond)
+	}
+	fixture.t.Fatal("the loop never waited")
+}
+
+// advance moves the clock without ending any wait.
+func (fixture *harness) advance(duration time.Duration) {
+	fixture.mutex.Lock()
+	defer fixture.mutex.Unlock()
+	fixture.current = fixture.current.Add(duration)
+}
+
+// awaitWaits blocks until the loop has asked for the given number of waits in all.
+func (fixture *harness) awaitWaits(count int) {
+	fixture.t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for len(fixture.requestedWaits()) < count {
+		if time.Now().After(deadline) {
+			fixture.t.Fatalf("waits = %v, want %d", fixture.requestedWaits(), count)
+		}
+		time.Sleep(time.Millisecond)
 	}
 }
 

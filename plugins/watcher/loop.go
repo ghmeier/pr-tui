@@ -21,9 +21,13 @@ const (
 	eventSuggested = "watcher_suggested"
 )
 
-// settleDelay is how long the loop collects events after the first before it starts a turn.
-// A test of the whole plugin shortens it.
-var settleDelay = 15 * time.Second
+// settleDelay is how long the loop waits without a new event before it starts a turn, so that a
+// burst of related events becomes one turn. A test of the whole plugin shortens it.
+var settleDelay = 30 * time.Second
+
+// settleCeiling is the longest the loop holds a batch, counted from its first event, so that
+// events that never stop arriving cannot keep a turn from starting.
+const settleCeiling = 2 * time.Minute
 
 // capWindow is the span over which turns are counted against the cap.
 const capWindow = time.Hour
@@ -54,6 +58,7 @@ type turnLoop struct {
 	now             func() time.Time
 	wait            func(time.Duration) <-chan time.Time
 	settle          time.Duration
+	longestSettle   time.Duration
 	// inScope, when set, decides which events may wake the loop. It runs where receive is called.
 	inScope func(event plugin.Event) bool
 	// stop ends the goroutine, which tests need and the program never does.
@@ -86,7 +91,7 @@ type turnLoop struct {
 func newTurnLoop(provider Provider, maxTurnsPerHour int, publish func(events ...plugin.Event)) *turnLoop {
 	return &turnLoop{
 		provider: provider, maxTurnsPerHour: maxTurnsPerHour, publish: publish,
-		now: time.Now, wait: time.After, settle: settleDelay,
+		now: time.Now, wait: time.After, settle: settleDelay, longestSettle: settleCeiling,
 		stop: make(chan struct{}), wake: make(chan struct{}, 1), urgent: make(chan struct{}, 1),
 	}
 }
@@ -109,7 +114,7 @@ func (loop *turnLoop) receive(events []plugin.Event) {
 	loop.signal(loop.wake)
 }
 
-// sendMessage queues text from the person. It starts a turn without waiting for the settle time
+// sendMessage queues text from the person. It starts a turn without waiting for the quiet period
 // or for the hourly cap, unless waking is paused.
 func (loop *turnLoop) sendMessage(text string) {
 	loop.mutex.Lock()
@@ -227,17 +232,49 @@ func (loop *turnLoop) awaitWork() bool {
 	}
 }
 
-// readyToStart waits out the settle time and the cap, except for a message from the person, and
+// readyToStart waits out the quiet period and the cap, except for a message from the person, and
 // reports whether a turn may start now. It is false when waking was paused meanwhile or the loop
 // was stopped.
 func (loop *turnLoop) readyToStart() bool {
-	if !loop.hasMessages() && !loop.sleep(loop.settle) {
+	if !loop.hasMessages() && !loop.awaitQuiet() {
 		return false
 	}
 	if loop.isPaused() {
 		return false
 	}
 	return loop.hasMessages() || loop.awaitWindow()
+}
+
+// awaitQuiet waits until no event has arrived for the settle time, restarting the wait for each one,
+// but never past the ceiling counted from now. A message from the person ends it at once. It
+// reports false when the loop is stopped first.
+func (loop *turnLoop) awaitQuiet() bool {
+	// A signal left over from the events that started this wait would only restart it for events
+	// that are already queued.
+	select {
+	case <-loop.wake:
+	default:
+	}
+	deadline := loop.now().Add(loop.longestSettle)
+	elapsed := loop.wait(loop.settle)
+	for {
+		select {
+		case <-elapsed:
+			return true
+		case <-loop.stop:
+			return false
+		case <-loop.urgent:
+			if loop.hasMessages() {
+				return true
+			}
+		case <-loop.wake:
+			remaining := deadline.Sub(loop.now())
+			if remaining <= 0 {
+				return true
+			}
+			elapsed = loop.wait(min(loop.settle, remaining))
+		}
+	}
 }
 
 // sleep waits for the duration, or until a message from the person arrives, and reports false
