@@ -131,6 +131,7 @@ func (screen *chatScreen) refresh() {
 	}
 }
 
+// rebuild wraps the conversation again and clears what depended on the old width.
 func (screen *chatScreen) rebuild() {
 	if screen.builtWidth != screen.width {
 		screen.replies = map[int][]string{}
