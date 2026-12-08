@@ -19,6 +19,14 @@ import (
 	"github.com/ghmeier/pr-tui/internal/config"
 )
 
+// Shutdown tells the plugins that the program is quitting, so that they stop work that would
+// otherwise outlive it. Call it once the interface has ended.
+func (m *Model) Shutdown() {
+	for _, shutdown := range m.shutdowns {
+		shutdown()
+	}
+}
+
 // ServeTools serves the registered tools over streamable HTTP at the configured [mcp] address, and
 // returns the function that stops the server. It serves nothing when no address is set or no
 // plugin added a tool. When the address cannot be bound, the program still runs: the status line

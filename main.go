@@ -106,6 +106,7 @@ func main() {
 		stopServingTools := model.ServeTools()
 		_, err = tea.NewProgram(model, tea.WithAltScreen(), tea.WithMouseCellMotion()).Run()
 		stopServingTools()
+		model.Shutdown()
 	}
 	if err != nil {
 		fail(err)

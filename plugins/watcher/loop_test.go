@@ -1,7 +1,9 @@
 package watcher
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -267,10 +269,73 @@ func TestTakingQueuedMessagesMarksTheTurnWorkingInTheSameStep(t *testing.T) {
 	fixture := newHarness(t, 30)
 	fixture.loop.messages = []string{"Look at the build."}
 
-	_, messages := fixture.loop.take()
+	_, messages, _ := fixture.loop.take()
 
 	state := fixture.loop.conversation()
 	if !state.working || len(state.queued) != 0 || len(messages) != 1 {
 		t.Fatalf("working = %v, queued = %q, taken = %q", state.working, state.queued, messages)
+	}
+}
+
+func TestATurnThatOutlivesTheTimeLimitReportsAFailure(t *testing.T) {
+	limit := turnTimeLimit
+	turnTimeLimit = 20 * time.Millisecond
+	t.Cleanup(func() { turnTimeLimit = limit })
+	fixture := newHarness(t, 30)
+	fixture.provider.release = make(chan struct{})
+
+	_, result := fixture.completeTurn(pullRequestEvent(pullrequests.EventCIFailed, "acme/storefront#1: CI failed"))
+
+	if result.Kind != eventFailed || !strings.Contains(result.Summary, "did not finish within") {
+		t.Fatalf("result = %+v", result)
+	}
+	if !errors.Is(fixture.provider.endedBecause(), context.DeadlineExceeded) {
+		t.Fatalf("the turn ended because of %v", fixture.provider.endedBecause())
+	}
+}
+
+func TestQuittingDuringATurnCancelsItAndReportsNothing(t *testing.T) {
+	fixture := newHarness(t, 30)
+	fixture.provider.release = make(chan struct{})
+	fixture.loop.sendMessage("check on storefront-1")
+	fixture.nextPrompt()
+
+	fixture.loop.shutdown()
+
+	eventually(t, "the turn was not cancelled", func() bool { return fixture.provider.endedBecause() != nil })
+	eventually(t, "the turn is still working", func() bool { return !fixture.loop.conversation().working })
+	if !errors.Is(fixture.provider.endedBecause(), context.Canceled) {
+		t.Fatalf("the turn ended because of %v", fixture.provider.endedBecause())
+	}
+	if kinds := fixture.events.kinds(); len(kinds) != 0 || len(fixture.loop.conversation().turns) != 0 {
+		t.Fatalf("published %v, recorded %+v", kinds, fixture.loop.conversation().turns)
+	}
+}
+
+func TestQueueKeepsTheNewestEventsAndThePromptSaysHowManyWereDropped(t *testing.T) {
+	fixture := newHarness(t, 30)
+	fixture.loop.paused = true
+	extra := 5
+	var events []plugin.Event
+	for index := 0; index < maxQueuedEvents+extra; index++ {
+		events = append(events, replyEvent(fmt.Sprintf("reply number %d.", index)))
+	}
+	fixture.loop.receive(events)
+	fixture.loop.sendMessage("a message that must survive")
+
+	events, messages, dropped := fixture.loop.take()
+
+	if len(events) != maxQueuedEvents || dropped != extra || events[0].Summary != "reply number 5." || events[len(events)-1].Summary != fmt.Sprintf("reply number %d.", maxQueuedEvents+extra-1) {
+		t.Fatalf("kept %d events from %q to %q, dropped %d", len(events), events[0].Summary, events[len(events)-1].Summary, dropped)
+	}
+	if !slices.Equal(messages, []string{"a message that must survive"}) {
+		t.Fatalf("messages = %q", messages)
+	}
+	prompt := promptFor(fixture.start, events, messages, dropped)
+	if !strings.Contains(prompt, fmt.Sprintf("%d older events were dropped", extra)) {
+		t.Fatalf("prompt = %q", prompt)
+	}
+	if strings.Contains(promptFor(fixture.start, events, messages, 0), "were dropped") {
+		t.Fatal("the prompt mentions dropped events when none were")
 	}
 }

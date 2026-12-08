@@ -138,6 +138,7 @@ type Model struct {
 	textCommand []string
 	events      *eventHub
 	tools       *toolHub
+	shutdowns   []func()
 	// serving is true once ServeTools has a server running, which is when calls can arrive.
 	serving bool
 	// toolNotice says why the tools are not served when they were meant to be, and stays on the
@@ -147,7 +148,7 @@ type Model struct {
 
 // Model builds the interactive program for the boards the plugins registered.
 func (host *Host) Model() *Model {
-	model := &Model{refreshInterval: host.file.RefreshInterval, now: time.Now, width: 120, height: 30, textCommand: host.file.Editor.TextCommand, events: host.events, tools: newToolHub(host)}
+	model := &Model{refreshInterval: host.file.RefreshInterval, now: time.Now, width: 120, height: 30, textCommand: host.file.Editor.TextCommand, events: host.events, tools: newToolHub(host), shutdowns: host.shutdowns}
 	for index, spec := range host.boards {
 		next := &boardState{
 			spec:            spec,

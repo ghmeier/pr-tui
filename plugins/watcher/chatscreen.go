@@ -1,6 +1,7 @@
 package watcher
 
 import (
+	"slices"
 	"strings"
 	"time"
 
@@ -34,9 +35,15 @@ type chatScreen struct {
 	// following keeps the newest line in view until the person scrolls up.
 	following bool
 	// replies are the rendered replies of finished turns by sequence, because rendering markdown
-	// is slow and a finished turn never changes. They are for renderedWidth.
-	replies       map[int][]string
-	renderedWidth int
+	// is slow and a finished turn never changes. They are for builtWidth.
+	replies map[int][]string
+	// built says whether the lines were drawn at least once, and builtVersion and builtWidth are the
+	// loop's version and the width they were drawn at, so that nothing is wrapped again until one changes.
+	built        bool
+	builtVersion int
+	builtWidth   int
+	// rebuilds counts how often the lines were drawn again.
+	rebuilds int
 }
 
 func newChatScreen(selection plugin.Selection, loop *turnLoop, readOnly func(name string) bool) *chatScreen {
@@ -47,7 +54,7 @@ func newChatScreen(selection plugin.Selection, loop *turnLoop, readOnly func(nam
 	input.Cursor.SetMode(cursor.CursorStatic)
 	screen := &chatScreen{
 		selection: selection, loop: loop, readOnly: readOnly, input: input,
-		scrollBody: scrollBody{width: 120, height: 30}, following: true, replies: map[int][]string{}, renderedWidth: 120,
+		scrollBody: scrollBody{width: 120, height: 30}, following: true, replies: map[int][]string{}, builtWidth: 120,
 	}
 	screen.refresh()
 	return screen
@@ -62,7 +69,6 @@ func (screen *chatScreen) tick() tea.Cmd {
 // Update ignores messages that are not its own, because screens are given every message that the
 // host does not handle.
 func (screen *chatScreen) Update(message tea.Msg) (plugin.Screen, tea.Cmd) {
-	screen.refresh()
 	next, command := screen.update(message)
 	if next == nil {
 		return nil, command
@@ -116,21 +122,29 @@ func (screen *chatScreen) handleKey(message tea.KeyMsg) (plugin.Screen, tea.Cmd)
 	return screen, command
 }
 
-// refresh redraws the lines from the loop's state, and stays at the bottom while following.
+// refresh redraws the lines from the loop's state when it or the width changed since they were last
+// drawn, and stays at the bottom while following. Replies of turns that the loop no longer keeps
+// are forgotten, so the cache does not outgrow the conversation.
 func (screen *chatScreen) refresh() {
-	screen.lines = screen.conversationLines(screen.loop.conversation())
+	if screen.built && screen.builtVersion == screen.loop.currentVersion() && screen.builtWidth == screen.width {
+		return
+	}
+	if screen.builtWidth != screen.width {
+		screen.replies = map[int][]string{}
+		screen.mouse.Selection.Clear()
+	}
+	state := screen.loop.conversation()
+	screen.lines = screen.conversationLines(state)
+	screen.dropRepliesOfForgottenTurns(state.turns)
+	screen.built, screen.builtVersion, screen.builtWidth = true, state.version, screen.width
+	screen.rebuilds++
 	if screen.following {
 		screen.viewport.Offset = max(len(screen.lines)-screen.rows(), 0)
 	}
 }
 
-// View adopts the size it is drawn at, and wraps everything again when the width changed.
+// View adopts the size it is drawn at, which wraps everything again when the width changed.
 func (screen *chatScreen) View(width, height int) string {
-	if screen.renderedWidth != width {
-		screen.renderedWidth = width
-		screen.replies = map[int][]string{}
-		screen.mouse.Selection.Clear()
-	}
 	screen.width, screen.height = width, height
 	screen.input.Width = max(width-ansi.StringWidth(screen.input.Prompt)-1, 1)
 	screen.refresh()
@@ -139,6 +153,14 @@ func (screen *chatScreen) View(width, height int) string {
 		body = append(body[:len(body):len(body)], "")
 	}
 	return strings.Join(append(body, screen.input.View()), "\n")
+}
+
+func (screen *chatScreen) dropRepliesOfForgottenTurns(kept []turn) {
+	for sequence := range screen.replies {
+		if !slices.ContainsFunc(kept, func(finished turn) bool { return finished.sequence == sequence }) {
+			delete(screen.replies, sequence)
+		}
+	}
 }
 
 // Typing is whether the input has the keyboard, so the host leaves it the keys that would move the

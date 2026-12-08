@@ -178,14 +178,15 @@ func suggestionAction(book *suggestionBook) plugin.Action {
 }
 
 // changesBoard clears the suggestions that a pull request event outdates, and says whether the
-// Watcher board has something new to show: a finished turn, a new suggestion, or a cleared one.
+// suggestions board has something new to show: a new suggestion or a cleared one. Pausing and
+// dismissing refresh the board through their own keys.
 // A pull request that leaves the board reports an event too, so its suggestions go as well.
 func changesBoard(book *suggestionBook, events []plugin.Event) bool {
 	changed := false
 	for _, event := range events {
 		switch {
 		case event.Board == pluginName:
-			changed = changed || event.Kind == eventTurn || event.Kind == eventFailed || event.Kind == eventSuggested
+			changed = changed || event.Kind == eventSuggested
 		case event.Board == pullrequests.BoardName && event.RowKey != "":
 			changed = book.clearMadeBefore(event.RowKey, event.Time) || changed
 		}

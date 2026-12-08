@@ -443,3 +443,25 @@ func TestHostRowFindsALoadedRowByKeyAndReportsAMissingKeyOrBoard(t *testing.T) {
 		t.Fatalf("a missing key was found: %v, a missing board was found: %v", hasMissingKey, hasMissingBoard)
 	}
 }
+
+func TestShutdownRunsTheFunctionsPluginsRegisteredInOrder(t *testing.T) {
+	var order []string
+	first := fakePlugin{name: "first", setup: func(host *Host) error {
+		host.OnShutdown(func() { order = append(order, "first") })
+		return nil
+	}}
+	second := fakePlugin{name: "second", setup: func(host *Host) error {
+		host.OnShutdown(func() { order = append(order, "second") })
+		return nil
+	}}
+	host, err := buildHost(t, "plugins = [\"first\", \"second\"]\n", first, second)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	host.Model().Shutdown()
+
+	if !reflect.DeepEqual(order, []string{"first", "second"}) {
+		t.Fatalf("order = %v", order)
+	}
+}

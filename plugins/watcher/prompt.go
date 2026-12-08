@@ -53,10 +53,13 @@ func instructionsFor(loaded settings) (string, error) {
 }
 
 // promptFor gives the time the turn starts, then what the person said, then the events, one line
-// each with its detail indented below.
-func promptFor(now time.Time, events []plugin.Event, messages []string) string {
+// each with its detail indented below. When events were dropped from a full queue, it says how many.
+func promptFor(now time.Time, events []plugin.Event, messages []string, droppedEvents int) string {
 	var prompt strings.Builder
 	fmt.Fprintf(&prompt, "The time is %s.\n\n", now.Format("2006-01-02 15:04:05 MST"))
+	if droppedEvents > 0 {
+		fmt.Fprintf(&prompt, "%d older events were dropped because too many queued up; these are the newest.\n\n", droppedEvents)
+	}
 	for _, message := range messages {
 		fmt.Fprintf(&prompt, "The user says:\n%s\n\n", message)
 	}

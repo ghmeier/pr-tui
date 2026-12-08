@@ -1,12 +1,17 @@
 package watcher
 
-import "github.com/ghmeier/pr-tui/internal/registry"
+import (
+	"context"
+
+	"github.com/ghmeier/pr-tui/internal/registry"
+)
 
 // Provider is the agent that does the watching. It may block.
 type Provider interface {
 	// Wake runs one turn with the prompt, continuing the conversation of the earlier turns of this
-	// run of prs, and returns what the agent said and the tools it called. It blocks.
-	Wake(prompt string) (Reply, error)
+	// run of prs, and returns what the agent said and the tools it called. It blocks, and stops
+	// the agent and returns when the context ends.
+	Wake(ctx context.Context, prompt string) (Reply, error)
 }
 
 // Reply is what the agent said at the end of a turn and the tools it called on the way.

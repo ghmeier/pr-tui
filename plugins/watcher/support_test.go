@@ -1,6 +1,7 @@
 package watcher
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"slices"
@@ -29,22 +30,37 @@ type fakeProvider struct {
 
 	// prompts receives the prompt of every turn as it starts.
 	prompts chan string
-	// release, when set, holds each turn until the test sends on it.
+	// release, when set, holds each turn until the test sends on it or the turn's context ends.
 	release chan struct{}
+	// contextErr is why the last turn's context ended, when it did while the turn was held.
+	contextErr error
 }
 
 func newFakeProvider() *fakeProvider {
 	return &fakeProvider{reply: "Nothing to do", prompts: make(chan string, 16)}
 }
 
-func (provider *fakeProvider) Wake(prompt string) (Reply, error) {
+func (provider *fakeProvider) Wake(ctx context.Context, prompt string) (Reply, error) {
 	provider.prompts <- prompt
 	if provider.release != nil {
-		<-provider.release
+		select {
+		case <-provider.release:
+		case <-ctx.Done():
+			provider.mutex.Lock()
+			defer provider.mutex.Unlock()
+			provider.contextErr = ctx.Err()
+			return Reply{}, ctx.Err()
+		}
 	}
 	provider.mutex.Lock()
 	defer provider.mutex.Unlock()
 	return Reply{Text: provider.reply, ToolUses: provider.toolUses}, provider.err
+}
+
+func (provider *fakeProvider) endedBecause() error {
+	provider.mutex.Lock()
+	defer provider.mutex.Unlock()
+	return provider.contextErr
 }
 
 func (provider *fakeProvider) setToolUses(toolUses ...ToolUse) {

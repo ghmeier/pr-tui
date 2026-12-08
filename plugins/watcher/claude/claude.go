@@ -50,17 +50,17 @@ type provider struct {
 // Wake starts the conversation on the first turn and resumes it on the later ones. A turn that
 // failed keeps the conversation, except when claude says it never existed, as when the first turn
 // failed before saving anything; then the turn starts a new conversation.
-func (provider *provider) Wake(prompt string) (watcher.Reply, error) {
+func (provider *provider) Wake(ctx context.Context, prompt string) (watcher.Reply, error) {
 	provider.mutex.Lock()
 	defer provider.mutex.Unlock()
 	if provider.sessionID != "" {
-		reply, err := provider.run(prompt, "--resume")
+		reply, err := provider.run(ctx, prompt, "--resume")
 		if err == nil || !strings.Contains(strings.ToLower(err.Error()), "no conversation found") {
 			return reply, err
 		}
 	}
 	provider.sessionID = newSessionID()
-	return provider.run(prompt, "--session-id")
+	return provider.run(ctx, prompt, "--session-id")
 }
 
 // workingDirectory is the directory claude runs in, made if it is missing. It belongs to prs, so
@@ -86,7 +86,7 @@ func workingDirectory() (string, error) {
 // comes from --mcp-config. The instructions are asked for on every turn, because the person may
 // have edited the file they come from. The reply tool is denied because it is how a session answers the
 // watcher, and a reply from the watcher itself would wake it again.
-func (provider *provider) run(prompt, sessionFlag string) (watcher.Reply, error) {
+func (provider *provider) run(ctx context.Context, prompt, sessionFlag string) (watcher.Reply, error) {
 	directory, err := workingDirectory()
 	if err != nil {
 		return watcher.Reply{}, err
@@ -108,7 +108,7 @@ func (provider *provider) run(prompt, sessionFlag string) (watcher.Reply, error)
 	arguments = append(arguments,
 		"--setting-sources=project", "--strict-mcp-config", "--mcp-config="+string(servers), "--allowed-tools=mcp__prs", "--disallowed-tools=mcp__prs__reply", "--tools=",
 		"--output-format", "stream-json", "--verbose", "--append-system-prompt", instructions, "--name", "prs-watcher")
-	output, err := shell.RunInWithInputContext(context.Background(), directory, prompt, arguments...)
+	output, err := shell.RunInWithInputContext(ctx, directory, prompt, arguments...)
 	if err != nil {
 		return watcher.Reply{}, err
 	}

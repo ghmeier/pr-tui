@@ -1,6 +1,8 @@
 package watcher
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -10,8 +12,8 @@ import (
 	"github.com/ghmeier/pr-tui/internal/plugin"
 )
 
-// The kinds of event the watcher reports, which the Events board shows. The Watcher board also
-// reloads when it sees one.
+// The kinds of event the watcher reports, which the Events board shows. Only eventSuggested also
+// changes the suggestions board.
 const (
 	eventTurn      = "watcher_turn"
 	eventFailed    = "watcher_failed"
@@ -30,8 +32,16 @@ const settleCeiling = 2 * time.Minute
 // capWindow is the span over which turns are counted against the cap.
 const capWindow = time.Hour
 
-// keptTurns is how many finished turns the loop remembers for the Watcher board.
+// keptTurns is how many finished turns the loop remembers for the chat.
 const keptTurns = 200
+
+// maxQueuedEvents is how many events wait for a turn. While waking is paused, capped, or busy with a
+// long turn, older events are dropped so that the queue and the next prompt stay bounded.
+const maxQueuedEvents = 200
+
+// turnTimeLimit is the longest a turn may run before the loop gives up on it, so that a hung agent
+// cannot stop every later turn. Tests shorten it.
+var turnTimeLimit = 10 * time.Minute
 
 // isInteresting says whether the event is one the watcher should wake for: every event except the
 // watcher's own, which would wake it again in a loop, and those the person ignores.
@@ -59,9 +69,16 @@ type turnLoop struct {
 	// stop ends the goroutine, which tests need and the program never does.
 	stop    chan struct{}
 	started sync.Once
+	// quit is cancelled when the program quits, which stops the turn that is running.
+	quit       context.Context
+	cancelQuit context.CancelFunc
 
 	mutex  sync.Mutex
 	queued []plugin.Event
+	// droppedEvents counts the events that left the queue unread since the last turn took it.
+	droppedEvents int
+	// version changes whenever what the chat shows changes, so the chat can tell when to draw again.
+	version int
 	// receivedEvents counts every event ever queued, so a wait can tell new events from a signal
 	// about events it already knows of.
 	receivedEvents int
@@ -87,7 +104,9 @@ type turnLoop struct {
 }
 
 func newTurnLoop(provider Provider, maxTurnsPerHour int, ignoredEvents []ignoredEvent, publish func(events ...plugin.Event)) *turnLoop {
+	quit, cancelQuit := context.WithCancel(context.Background())
 	return &turnLoop{
+		quit: quit, cancelQuit: cancelQuit,
 		provider: provider, maxTurnsPerHour: maxTurnsPerHour, ignoredEvents: ignoredEvents, publish: publish,
 		now: time.Now, wait: time.After, settle: settleDelay, settleCeiling: settleCeiling,
 		stop: make(chan struct{}), wake: make(chan struct{}, 1), urgent: make(chan struct{}, 1),
@@ -108,6 +127,11 @@ func (loop *turnLoop) receive(events []plugin.Event) {
 	}
 	loop.mutex.Lock()
 	loop.queued = append(loop.queued, interesting...)
+	if excess := len(loop.queued) - maxQueuedEvents; excess > 0 {
+		// Copying lets the dropped events be freed, which reslicing would not.
+		loop.queued = slices.Clone(loop.queued[excess:])
+		loop.droppedEvents += excess
+	}
 	loop.receivedEvents += len(interesting)
 	loop.mutex.Unlock()
 	loop.signal(loop.wake)
@@ -118,6 +142,7 @@ func (loop *turnLoop) receive(events []plugin.Event) {
 func (loop *turnLoop) sendMessage(text string) {
 	loop.mutex.Lock()
 	loop.messages = append(loop.messages, text)
+	loop.version++
 	loop.mutex.Unlock()
 	loop.signal(loop.urgent)
 	loop.signal(loop.wake)
@@ -129,12 +154,24 @@ func (loop *turnLoop) togglePause() bool {
 	loop.mutex.Lock()
 	loop.paused = !loop.paused
 	loop.pausedSince = loop.now()
+	loop.version++
 	paused := loop.paused
 	loop.mutex.Unlock()
 	if !paused {
 		loop.signal(loop.wake)
 	}
 	return paused
+}
+
+// shutdown stops the turn that is running and keeps later ones from starting. It is for the program
+// quitting.
+func (loop *turnLoop) shutdown() { loop.cancelQuit() }
+
+// currentVersion changes whenever the conversation or the pause state does.
+func (loop *turnLoop) currentVersion() int {
+	loop.mutex.Lock()
+	defer loop.mutex.Unlock()
+	return loop.version
 }
 
 // pauseState says whether waking is paused, and since when.
@@ -152,6 +189,8 @@ type conversation struct {
 	queued  []string
 	working bool
 	paused  bool
+	// version is the loop's version when this was copied.
+	version int
 }
 
 // conversation copies the loop's state for the chat, under one lock so that it is consistent.
@@ -160,7 +199,7 @@ func (loop *turnLoop) conversation() conversation {
 	defer loop.mutex.Unlock()
 	return conversation{
 		turns: slices.Clone(loop.finished), queued: slices.Clone(loop.messages),
-		working: loop.working, paused: loop.paused,
+		working: loop.working, paused: loop.paused, version: loop.version,
 	}
 }
 
@@ -174,13 +213,14 @@ func (loop *turnLoop) signal(channel chan struct{}) {
 
 // take hands over everything queued and marks a turn as running in the same lock, so that the chat
 // never sees messages that left the queue while no turn is working on them.
-func (loop *turnLoop) take() (events []plugin.Event, messages []string) {
+func (loop *turnLoop) take() (events []plugin.Event, messages []string, droppedEvents int) {
 	loop.mutex.Lock()
 	defer loop.mutex.Unlock()
-	events, messages = loop.queued, loop.messages
-	loop.queued, loop.messages = nil, nil
+	events, messages, droppedEvents = loop.queued, loop.messages, loop.droppedEvents
+	loop.queued, loop.messages, loop.droppedEvents = nil, nil, 0
 	loop.working = true
-	return events, messages
+	loop.version++
+	return events, messages, droppedEvents
 }
 
 func (loop *turnLoop) hasQueued() bool {
@@ -208,6 +248,9 @@ func (loop *turnLoop) isPaused() bool {
 
 func (loop *turnLoop) run() {
 	for loop.awaitWork() {
+		if loop.quit.Err() != nil {
+			return
+		}
 		if loop.readyToStart() {
 			loop.runTurn(loop.take())
 		}
@@ -342,14 +385,24 @@ func (loop *turnLoop) untilTurnAllowed() time.Duration {
 
 // runTurn wakes the provider with the events and messages and reports what came of it. Events of a
 // failed turn are not tried again, because a turn that fails for every batch would never stop.
-func (loop *turnLoop) runTurn(events []plugin.Event, messages []string) {
+func (loop *turnLoop) runTurn(events []plugin.Event, messages []string, droppedEvents int) {
 	now := loop.now()
 	loop.turnStarts = append(loop.turnStarts, now)
 	loop.pauseAnnounced = false
 	finished := turn{started: now, messages: messages}
-	reply, err := loop.provider.Wake(promptFor(now, events, messages))
+	ctx, cancel := context.WithTimeout(loop.quit, turnTimeLimit)
+	defer cancel()
+	reply, err := loop.provider.Wake(ctx, promptFor(now, events, messages, droppedEvents))
 	if err != nil {
+		if loop.quit.Err() != nil {
+			// The program is quitting, so there is nobody to tell.
+			loop.abandonTurn()
+			return
+		}
 		message := strings.TrimSpace(err.Error())
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			message = "the turn did not finish within " + describeLimit(turnTimeLimit)
+		}
 		finished.failure = message
 		loop.record(finished)
 		loop.publish(plugin.Event{Board: pluginName, Kind: eventFailed, Summary: "turn failed: " + firstLine(message), Detail: message})
@@ -367,10 +420,31 @@ func (loop *turnLoop) record(finished turn) {
 	loop.mutex.Lock()
 	defer loop.mutex.Unlock()
 	loop.working = false
+	loop.version++
 	loop.turnSequence++
 	finished.sequence = loop.turnSequence
 	kept := append([]turn{finished}, loop.finished...)
 	loop.finished = kept[:min(len(kept), keptTurns)]
+}
+
+// abandonTurn ends the working state of a turn that was cut short without recording it.
+func (loop *turnLoop) abandonTurn() {
+	loop.mutex.Lock()
+	defer loop.mutex.Unlock()
+	loop.working = false
+	loop.version++
+}
+
+// describeLimit says a duration in whole minutes when it is, as in "10 minutes".
+func describeLimit(limit time.Duration) string {
+	if limit%time.Minute == 0 {
+		minutes := int(limit / time.Minute)
+		if minutes == 1 {
+			return "1 minute"
+		}
+		return fmt.Sprintf("%d minutes", minutes)
+	}
+	return limit.String()
 }
 
 func firstLine(text string) string {

@@ -68,8 +68,8 @@ func TestWakePassesEffortOnlyWhenOneIsSet(t *testing.T) {
 	without, with := newProvider(), newProvider()
 	with.settings.Effort = "xhigh"
 
-	without.Wake("prompt")
-	with.Wake("prompt")
+	without.Wake(context.Background(), "prompt")
+	with.Wake(context.Background(), "prompt")
 
 	withoutLine, withLine := strings.Join(fake.commands[0], " "), strings.Join(fake.commands[1], " ")
 	if strings.Contains(withoutLine, "--effort") {
@@ -86,11 +86,11 @@ func TestWakeAsksForTheInstructionsOnEveryTurnAndFailsWhenTheyCannotBeRead(t *te
 	text, failure := "first instructions", error(nil)
 	provider.settings.Instructions = func() (string, error) { return text, failure }
 
-	_, firstErr := provider.Wake("first")
+	_, firstErr := provider.Wake(context.Background(), "first")
 	text = "edited instructions"
-	_, secondErr := provider.Wake("second")
+	_, secondErr := provider.Wake(context.Background(), "second")
 	failure = errors.New("instructions_file cannot be read")
-	_, thirdErr := provider.Wake("third")
+	_, thirdErr := provider.Wake(context.Background(), "third")
 
 	if firstErr != nil || secondErr != nil || thirdErr == nil || !strings.Contains(thirdErr.Error(), "cannot be read") {
 		t.Fatalf("errors = %v, %v, %v", firstErr, secondErr, thirdErr)
@@ -107,8 +107,8 @@ func TestFirstWakeStartsAConversationAndLaterOnesResumeIt(t *testing.T) {
 	fake := installFakeShell(t)
 	provider := newProvider()
 
-	_, firstErr := provider.Wake("first prompt")
-	_, secondErr := provider.Wake("second prompt")
+	_, firstErr := provider.Wake(context.Background(), "first prompt")
+	_, secondErr := provider.Wake(context.Background(), "second prompt")
 
 	if firstErr != nil || secondErr != nil {
 		t.Fatalf("errors = %v and %v", firstErr, secondErr)
@@ -137,7 +137,7 @@ func TestWakeFailsWithoutRunningClaudeWhenThereIsNoCacheDirectory(t *testing.T) 
 	fake := installFakeShell(t)
 	cacheDirectory = func() (string, error) { return "", errors.New("no home directory") }
 
-	_, err := newProvider().Wake("prompt")
+	_, err := newProvider().Wake(context.Background(), "prompt")
 
 	if err == nil || !strings.Contains(err.Error(), "no home directory") || len(fake.commands) != 0 {
 		t.Fatalf("error = %v, commands = %q", err, fake.commands)
@@ -147,7 +147,7 @@ func TestWakeFailsWithoutRunningClaudeWhenThereIsNoCacheDirectory(t *testing.T) 
 func TestWakeReturnsTheResultOfASuccessfulTurn(t *testing.T) {
 	installFakeShell(t, outcome{output: success})
 
-	reply, err := newProvider().Wake("prompt")
+	reply, err := newProvider().Wake(context.Background(), "prompt")
 
 	if err != nil || reply.Text != "Messaged the session." {
 		t.Fatalf("reply = %q, error = %v", reply.Text, err)
@@ -173,7 +173,7 @@ not json at all
 func TestWakeReturnsTheToolCallsInOrderWithTheNamesAndInputsTidied(t *testing.T) {
 	installFakeShell(t, outcome{output: stream})
 
-	reply, err := newProvider().Wake("prompt")
+	reply, err := newProvider().Wake(context.Background(), "prompt")
 
 	expected := []watcher.ToolUse{
 		{Name: "list_pull_requests"},
@@ -187,7 +187,7 @@ func TestWakeReturnsTheToolCallsInOrderWithTheNamesAndInputsTidied(t *testing.T)
 func TestWakeFailsWhenTheStreamHasNoResultLine(t *testing.T) {
 	installFakeShell(t, outcome{output: "{\"type\":\"system\",\"subtype\":\"init\"}\n{\"type\":\"assistant\",\"message\":{\"content\":[]}}"})
 
-	_, err := newProvider().Wake("prompt")
+	_, err := newProvider().Wake(context.Background(), "prompt")
 
 	if err == nil || !strings.Contains(err.Error(), "claude printed no result: ") || !strings.Contains(err.Error(), `"subtype":"init"`) {
 		t.Fatalf("error = %v", err)
@@ -197,7 +197,7 @@ func TestWakeFailsWhenTheStreamHasNoResultLine(t *testing.T) {
 func TestWakeFailsWithTheResultOfATurnThatReportsAnError(t *testing.T) {
 	installFakeShell(t, outcome{output: `{"type":"result","is_error":true,"result":"Credit balance is too low"}`})
 
-	_, err := newProvider().Wake("prompt")
+	_, err := newProvider().Wake(context.Background(), "prompt")
 
 	if err == nil || err.Error() != "Credit balance is too low" {
 		t.Fatalf("error = %v", err)
@@ -207,7 +207,7 @@ func TestWakeFailsWithTheResultOfATurnThatReportsAnError(t *testing.T) {
 func TestWakeFailsWhenClaudePrintsSomethingThatIsNotAResult(t *testing.T) {
 	installFakeShell(t, outcome{output: "not json\nsecond line"})
 
-	_, err := newProvider().Wake("prompt")
+	_, err := newProvider().Wake(context.Background(), "prompt")
 
 	if err == nil || !strings.Contains(err.Error(), "claude printed no result: not json") || strings.Contains(err.Error(), "second line") {
 		t.Fatalf("error = %v", err)
@@ -217,7 +217,7 @@ func TestWakeFailsWhenClaudePrintsSomethingThatIsNotAResult(t *testing.T) {
 func TestWakeFailsWithWhatClaudeSaidWhenItExitsWithAnError(t *testing.T) {
 	installFakeShell(t, outcome{err: errors.New("Not logged in")})
 
-	_, err := newProvider().Wake("prompt")
+	_, err := newProvider().Wake(context.Background(), "prompt")
 
 	if err == nil || err.Error() != "Not logged in" {
 		t.Fatalf("error = %v", err)
@@ -228,9 +228,9 @@ func TestFailedTurnKeepsTheConversationForTheNextWake(t *testing.T) {
 	fake := installFakeShell(t, outcome{output: success}, outcome{err: errors.New("network unreachable")})
 	provider := newProvider()
 
-	provider.Wake("first")
-	provider.Wake("second, which fails")
-	provider.Wake("third")
+	provider.Wake(context.Background(), "first")
+	provider.Wake(context.Background(), "second, which fails")
+	provider.Wake(context.Background(), "third")
 
 	for index, expectedFlag := range []string{"--session-id", "--resume", "--resume"} {
 		if fake.commands[index][2] != expectedFlag || fake.commands[index][3] != "session-1" {
@@ -244,8 +244,8 @@ func TestWakeStartsANewConversationWhenResumingFindsNone(t *testing.T) {
 		outcome{err: errors.New("No conversation found with session ID: session-1")}, outcome{output: success})
 	provider := newProvider()
 
-	provider.Wake("first, which fails before anything is saved")
-	reply, err := provider.Wake("second")
+	provider.Wake(context.Background(), "first, which fails before anything is saved")
+	reply, err := provider.Wake(context.Background(), "second")
 
 	if err != nil || reply.Text != "Messaged the session." {
 		t.Fatalf("reply = %q, error = %v", reply.Text, err)

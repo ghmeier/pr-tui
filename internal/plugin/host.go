@@ -57,6 +57,7 @@ type Host struct {
 	tools       []pendingTool
 	feeds       []pendingFeed
 	checks      []Check
+	shutdowns   []func()
 	// available is every plugin that was offered, enabled or not, so that prs --setup can list the
 	// ones that are off.
 	available []Plugin
@@ -247,6 +248,12 @@ func (host *Host) Section(name string, target any) error {
 // offer a contribution only when another plugin is there to receive it.
 func (host *Host) Enabled(pluginName string) bool {
 	return slices.Contains(host.file.Plugins, pluginName)
+}
+
+// OnShutdown registers a function that Model.Shutdown calls when the program quits, such as to
+// stop work that runs beside the interface. Functions run in the order they were registered.
+func (host *Host) OnShutdown(shutdown func()) {
+	host.shutdowns = append(host.shutdowns, shutdown)
 }
 
 func (host *Host) Editor() config.Editor { return host.file.Editor }

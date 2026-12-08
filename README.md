@@ -511,7 +511,7 @@ press `esc` to stop typing, and the draft stays in the input.
 | `↑`/`↓`, `pgup`/`pgdn` | Scroll the chat |
 | `esc` | While typing in the chat, stop typing |
 | `←`/`→` | Move between the chat and the suggestions, unless you are typing |
-| `p` | On the suggestions, pause or resume waking. While paused a row at the top says so, events and messages keep queueing, and no turn starts. Resuming starts a turn, after the usual wait, if anything is queued. |
+| `p` | On the suggestions, pause or resume waking. While paused a row at the top says so, events and messages keep queueing, and no turn starts. On resume, a queued message from you starts a turn at once, and queued events start one after the usual wait. |
 | `x` | Dismiss the suggestion under the cursor |
 
 A session can only answer when the `prs` server is added to it, as described in "Tools for agents".
