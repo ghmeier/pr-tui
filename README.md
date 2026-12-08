@@ -22,6 +22,15 @@ Without Homebrew, download the archive for your machine from the
 [releases page](https://github.com/ghmeier/pr-tui/releases), put `prs` on your `PATH`, and
 install `gh` yourself.
 
+## Setting up
+
+Run `prs --setup` after installing and after every upgrade. It writes the starter configuration
+file when there is none, checks the file and what the enabled plugins need from the machine, and
+says what to fix. It lists the plugins that are off, and exits with status 1 when it finds a
+problem. It changes nothing else: you or an agent edit the file. To hand the job to an agent: "Run
+prs --setup, fix every problem it reports by editing the configuration file it names, consult
+prs --reference for settings, and run it again until it reports no problems."
+
 ## Configuration
 
 `prs` reads a TOML file. Run `prs --init` to write a commented starter file and print its
@@ -115,6 +124,8 @@ prs --bots             # start on bot-authored pull requests
 prs --repo storefront  # start with only this repository selected, as a name or owner/name (repeatable)
 prs --config <path>    # use a configuration file at this path
 prs --init             # write a starter configuration file
+prs --setup            # check the configuration and the machine; exits 1 on a problem
+prs --reference        # print the commented starter, which shows every setting
 prs --version          # print the version
 ```
 

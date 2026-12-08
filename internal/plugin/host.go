@@ -56,6 +56,10 @@ type Host struct {
 	events      *eventHub
 	tools       []pendingTool
 	feeds       []pendingFeed
+	checks      []Check
+	// available is every plugin that was offered, enabled or not, so that prs --setup can list the
+	// ones that are off.
+	available []Plugin
 	// model is the model most recently built from the host, which is the one that holds the
 	// loaded rows.
 	model *Model
@@ -64,7 +68,7 @@ type Host struct {
 // NewHost sets up the plugins that the configuration file enables, in the order it lists them.
 // The path is only used to name the file in errors, which it does exactly once.
 func NewHost(path string, file *config.File, available []Plugin) (*Host, error) {
-	host := &Host{file: file, events: newEventHub()}
+	host := &Host{file: file, events: newEventHub(), available: available}
 	if err := host.setUp(file, available); err != nil {
 		var usage usageError
 		if errors.As(err, &usage) {
@@ -72,6 +76,7 @@ func NewHost(path string, file *config.File, available []Plugin) (*Host, error) 
 		}
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
+	host.addOwnChecks()
 	return host, nil
 }
 

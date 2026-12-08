@@ -120,7 +120,7 @@ func ExpandHome(path string) (string, error) {
 func Load(path string) (*File, error) {
 	text, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, fmt.Errorf("no configuration file at %s; run prs --init to create one", path)
+		return nil, fmt.Errorf("no configuration file at %s; run prs --setup to create one and check the machine, or prs --init to only create one", path)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
@@ -464,6 +464,9 @@ repositories = ["your-organization/your-repository"]
 # title = "Merge queue"
 # kind = "merge_queue"
 `
+
+// Starter is the commented configuration file that --init writes, which shows every setting.
+func Starter() string { return starterConfiguration }
 
 // WriteStarter never overwrites: the file is created exclusively, so an existing
 // configuration is safe even if two runs race.

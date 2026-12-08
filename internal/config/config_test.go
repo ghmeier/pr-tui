@@ -245,8 +245,8 @@ func TestLoadOfAMissingFileSaysToRunInit(t *testing.T) {
 
 	_, err := Load(path)
 
-	if err == nil || !strings.Contains(err.Error(), path) || !strings.Contains(err.Error(), "prs --init") {
-		t.Fatalf("error = %v, expected it to name %s and prs --init", err, path)
+	if err == nil || !strings.Contains(err.Error(), path) || !strings.Contains(err.Error(), "prs --setup") {
+		t.Fatalf("error = %v, expected it to name %s and prs --setup", err, path)
 	}
 }
 
