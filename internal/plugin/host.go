@@ -265,9 +265,6 @@ func (host *Host) ResolvePath(path string) (string, error) {
 
 func (host *Host) Editor() config.Editor { return host.file.Editor }
 
-// ConfigDirectory is the directory of the configuration file.
-func (host *Host) ConfigDirectory() string { return host.file.Directory }
-
 // Row is the loaded row of the board with the key, and false when the board has no such row or
 // the model has not been built. The rows are the update loop's, so call it only there, such as
 // from a subscriber.

@@ -79,7 +79,7 @@ func uncommentExamples(starter string) string {
 		if !wasComment {
 			text = line
 		}
-		if header := tableHeader.FindString(text); header != "" {
+		if tableHeader.MatchString(text) {
 			setKeys = map[string]bool{}
 			lines = append(lines, text)
 			continue
@@ -95,6 +95,16 @@ func uncommentExamples(starter string) string {
 	return strings.Join(lines, "\n")
 }
 
+// replaceInStarter replaces the first occurrence of the example, and fails the test when the starter
+// no longer has it, so that a change to the starter does not leave an example unchecked.
+func replaceInStarter(t *testing.T, text, example, replacement string) string {
+	t.Helper()
+	if !strings.Contains(text, example) {
+		t.Fatalf("the starter no longer contains %q", example)
+	}
+	return strings.Replace(text, example, replacement, 1)
+}
+
 func TestBuildHostAcceptsEveryExampleInTheStarterConfiguration(t *testing.T) {
 	directory := t.TempDir()
 	checkout := filepath.Join(directory, "checkout")
@@ -106,9 +116,9 @@ func TestBuildHostAcceptsEveryExampleInTheStarterConfiguration(t *testing.T) {
 		names = append(names, strconv.Quote(registered.Name()))
 	}
 	text := uncommentExamples(config.Starter())
-	text = regexp.MustCompile(`(?m)^plugins = .*$`).ReplaceAllString(text, "plugins = ["+strings.Join(names, ", ")+"]")
-	text = strings.Replace(text, `repositories = ["~/git/your-repository"]`, "repositories = ["+strconv.Quote(checkout)+"]", 1)
-	text = strings.Replace(text, `database = ""`, "database = "+strconv.Quote(filepath.Join(directory, "events.db")), 1)
+	text = replaceInStarter(t, text, "plugins = [\"pull_requests\"]\n", "plugins = ["+strings.Join(names, ", ")+"]\n")
+	text = replaceInStarter(t, text, `repositories = ["~/git/your-repository"]`, "repositories = ["+strconv.Quote(checkout)+"]")
+	text = replaceInStarter(t, text, `database = ""`, "database = "+strconv.Quote(filepath.Join(directory, "events.db")))
 	for _, example := range []string{"[agent_plans]", "[agent_sessions]", "[watcher]", "[events]", "[workflows]", "[tickets]", "[mcp]", "[[workflows.sections]]"} {
 		if !strings.Contains(text, "\n"+example+"\n") {
 			t.Fatalf("the starter has no %s table to try; the examples were not uncommented", example)

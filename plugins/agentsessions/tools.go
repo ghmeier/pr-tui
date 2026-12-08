@@ -10,8 +10,8 @@ import (
 	"github.com/ghmeier/pr-tui/internal/ui"
 )
 
-// EventSessionReply is the kind of the event that the reply tool publishes, which a session sends to answer
-// a message it got from prs.
+// EventSessionReply is the kind of the event that the reply tool publishes, which a session sends
+// to answer a message it got from prs.
 const EventSessionReply = "session_reply"
 
 // replyLineProvider ends every message it sends with how the session can answer, for the case that
