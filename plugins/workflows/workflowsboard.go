@@ -119,7 +119,9 @@ func lastRunsOf(provider Provider, fallbacks *latestRunFallbacks, repository Rep
 	for _, row := range rows {
 		workflow := row.(WorkflowRow).Workflow
 		if run, found := recent[workflow.File]; found {
+			mutex.Lock()
 			values[row.Key()] = lastRun{run: run, exists: true}
+			mutex.Unlock()
 			continue
 		}
 		group.Add(1)
