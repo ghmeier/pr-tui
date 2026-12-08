@@ -187,10 +187,11 @@ func (m *Model) feedPolled(message feedPolledMessage) tea.Cmd {
 	return tea.Batch(m.deliver(stampTimes(fresh, m.now())), next)
 }
 
-// reportFeedFailure shows a failed poll on every board of the plugin that added the feed.
+// reportFeedFailure shows a failed poll on every board of the plugin that added the feed, except
+// one whose notice belongs to a command that is still running.
 func (m *Model) reportFeedFailure(feed *feedState, err error) {
 	for _, board := range m.boards {
-		if board.owner == feed.plugin {
+		if board.owner == feed.plugin && board.running == 0 {
 			board.reportFailure("Events failed: " + ui.FirstLine(err))
 		}
 	}

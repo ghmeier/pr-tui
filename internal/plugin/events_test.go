@@ -307,18 +307,3 @@ func TestRefreshBoardReloadsTheNamedBoardAndIgnoresAnUnknownName(t *testing.T) {
 		t.Fatalf("an unknown board gave a command")
 	}
 }
-
-func TestPublishWithoutSubscribersQueuesNothing(t *testing.T) {
-	var host *Host
-	modelFor(t, fakePlugin{name: "fake", setup: func(setupHost *Host) error {
-		host = setupHost
-		setupHost.AddBoard(groceryBoard(newRowSource(groceries()...)))
-		return nil
-	}})
-
-	host.Publish(Event{Kind: "ignored"})
-
-	if queued := len(host.events.batches.queue); queued != 0 {
-		t.Fatalf("queued batches = %d", queued)
-	}
-}

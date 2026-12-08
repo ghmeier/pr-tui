@@ -380,3 +380,24 @@ func TestFeedPollThatFailsWithoutEventsDoesNotBecomeTheBaseline(t *testing.T) {
 		t.Fatalf("delivered = %v, expected the first successful poll to be the baseline", deliveredIDs(recorder))
 	}
 }
+
+func TestFeedFailureKeepsTheNoticeOfACommandThatIsStillRunning(t *testing.T) {
+	source := &feedSource{err: errorForTests}
+	var host *Host
+	board := boardWithEffect(func(fakeRow) Effect {
+		return Effect{Notice: "Merging…", Command: func() error { return nil }}
+	})
+	model := modelFor(t, fakePlugin{name: "fake", setup: func(setupHost *Host) error {
+		host = setupHost
+		setupHost.AddBoard(board)
+		setupHost.AddFeed(Feed{Name: "comments", Poll: source.poll})
+		return nil
+	}})
+	model.Update(plugintest.KeyMessage("x"))
+
+	plugintest.Settle(t, model, host.PollFeed("comments"))
+
+	if expected := "Merging…"; !strings.Contains(statusLine(model), expected) {
+		t.Fatalf("status = %q, expected %q", statusLine(model), expected)
+	}
+}
