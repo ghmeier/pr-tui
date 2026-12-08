@@ -136,7 +136,7 @@ func TestCommentKeyOnAPostedThreadPostsTheReplyAtOnceAndAddsNoPendingComment(t *
 
 	target := CommentTarget{Path: "first.py", Line: 2, Side: CommentSideNew, ReplyTo: provider.comments[0].ID, ReplyAuthor: provider.comments[0].Author}
 	assertCalls(t, provider, postCommentCall(provider.pullRequest(1), target, "Thanks"))
-	assertShows(t, model, "Comment posted on first.py line 2 (new).")
+	assertShows(t, model, "Comment posted on first.py line 2 (new)")
 	assertDoesNotShow(t, model, "pending")
 }
 
@@ -229,7 +229,7 @@ func TestReviewKeyOnSomeoneElsesPullRequestOffersApproveRequestChangesAndComment
 
 	press(t, model, "a")
 
-	assertShows(t, model, "Review "+provider.pullRequest(1).label(), "approve", "request changes", "comment")
+	assertShows(t, model, "Review "+provider.pullRequest(1).Label(), "approve", "request changes", "comment")
 	assertCalls(t, provider)
 }
 
@@ -247,7 +247,7 @@ func TestReviewKeyOnTheViewersOwnPullRequestGoesStraightToTheEditorAsACommentRev
 	if len(session.opened) != 1 {
 		t.Fatalf("the editor was opened with %q", session.opened)
 	}
-	if !strings.Contains(asked, "Submit review of "+selected.label()+": comment?") || strings.Contains(asked, "approve") {
+	if !strings.Contains(asked, "Submit review of "+selected.Label()+": comment?") || strings.Contains(asked, "approve") {
 		t.Fatalf("view while asking:\n%s", asked)
 	}
 	assertCalls(t, provider, reviewCall(selected, Review{Event: ReviewEventComment, Body: "Thoughts"}))
@@ -286,7 +286,7 @@ func TestCommentReviewWithPendingCommentsAndNoBodyIsAcceptedAndNamesTheirCount(t
 	asked := view(model)
 	press(t, model, "y")
 
-	if !strings.Contains(asked, "Submit review of "+selected.label()+": comment, with 1 pending comment?") {
+	if !strings.Contains(asked, "Submit review of "+selected.Label()+": comment, with 1 pending comment?") {
 		t.Fatalf("view while asking:\n%s", asked)
 	}
 	assertCalls(t, provider, reviewCall(selected, Review{Event: ReviewEventComment, Comments: []DraftComment{draftAt(addedLineTarget, "Looks good")}}))
@@ -302,7 +302,7 @@ func TestApprovalWithoutABodyIsAskedWithoutMentioningPendingComments(t *testing.
 	asked := view(model)
 	press(t, model, "y")
 
-	if !strings.Contains(asked, "Submit review of "+selected.label()+": approve?") {
+	if !strings.Contains(asked, "Submit review of "+selected.Label()+": approve?") {
 		t.Fatalf("view while asking:\n%s", asked)
 	}
 	assertCalls(t, provider, reviewCall(selected, Review{Event: ReviewEventApprove}))
@@ -332,7 +332,7 @@ func TestSubmittingNamesThePullRequestInItsNoticeWhileItWorks(t *testing.T) {
 	press(t, model, "a", "1")
 	model.Update(keyMessage("y"))
 
-	assertShows(t, model, "Submitting review of "+provider.pullRequest(1).label())
+	assertShows(t, model, "Submitting review of "+provider.pullRequest(1).Label())
 }
 
 func TestDecliningTheReviewSubmitsNothingAndKeepsTheDraftsAndTheBody(t *testing.T) {
@@ -392,7 +392,7 @@ func TestReviewKeyOnAScreenAsksThenSubmits(t *testing.T) {
 			asked := view(model)
 			press(t, model, "y")
 
-			if !strings.Contains(asked, "Submit review of "+selected.label()+": approve?") {
+			if !strings.Contains(asked, "Submit review of "+selected.Label()+": approve?") {
 				t.Fatalf("view while asking:\n%s", asked)
 			}
 			assertCalls(t, provider, reviewCall(selected, Review{Event: ReviewEventApprove}))
@@ -576,7 +576,7 @@ func TestSecondSubmissionStartedWhileTheFirstIsRunningFailsAndSendsNothing(t *te
 	if firstFailure != nil {
 		t.Fatalf("the first submission failed: %v", firstFailure)
 	}
-	if expected := "a review of " + pr.label() + " is already being submitted"; secondFailure == nil || secondFailure.Error() != expected {
+	if expected := "a review of " + pr.Label() + " is already being submitted"; secondFailure == nil || secondFailure.Error() != expected {
 		t.Fatalf("the second submission returned %v, expected %q", secondFailure, expected)
 	}
 	assertCalls(t, provider, reviewCall(pr, Review{Event: ReviewEventApprove}))

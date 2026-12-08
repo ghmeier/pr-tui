@@ -125,6 +125,12 @@ func AgeText(since time.Time) string {
 
 // FirstLine keeps error messages to one line, since the status line has room for one.
 func FirstLine(err error) string {
-	line, _, _ := strings.Cut(err.Error(), "\n")
+	return FirstLineOfText(err.Error())
+}
+
+// FirstLineOfText is the first line of the text, ignoring blank space around it, for a summary of
+// output that can run to many lines.
+func FirstLineOfText(text string) string {
+	line, _, _ := strings.Cut(strings.TrimSpace(text), "\n")
 	return line
 }

@@ -42,7 +42,7 @@ func timelineEvent(item TimelineItem) (plugin.Event, bool) {
 		Board:   BoardName,
 		RowKey:  item.PullRequest,
 		Kind:    kind,
-		Summary: fmt.Sprintf("%s: %s %s", pullRequest.label(), item.Actor, verb),
+		Summary: fmt.Sprintf("%s: %s %s", pullRequest.Label(), item.Actor, verb),
 		Time:    item.Time,
 	}, true
 }

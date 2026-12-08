@@ -111,7 +111,9 @@ type TimelineItem struct {
 	Time    time.Time
 }
 
-func (pr PullRequest) label() string {
+// Label names the pull request by its repository and number, such as "storefront #12", for notices
+// and event summaries.
+func (pr PullRequest) Label() string {
 	return fmt.Sprintf("%s #%d", pr.Repository.Name, pr.Number)
 }
 

@@ -100,7 +100,7 @@ func TestPullRequestThatLeftAndWasMergedIsReportedAsMergedWithItsRow(t *testing.
 	if !isRow || row.PullRequest.URL != leaving.URL || !row.PullRequest.Merged {
 		t.Fatalf("row = %+v", event.Row)
 	}
-	if event.RowKey != row.Key() || event.Board != BoardName || event.Summary != leaving.label()+": merged" {
+	if event.RowKey != row.Key() || event.Board != BoardName || event.Summary != leaving.Label()+": merged" {
 		t.Fatalf("event = %+v", event)
 	}
 }
@@ -114,7 +114,7 @@ func TestPullRequestThatLeftWithoutMergingIsReportedAsClosed(t *testing.T) {
 
 	event := recorder.eventOfKind(t, EventClosed)
 
-	if event.Summary != leaving.label()+": closed" || slices.Contains(eventKinds(seen), EventMerged) {
+	if event.Summary != leaving.Label()+": closed" || slices.Contains(eventKinds(seen), EventMerged) {
 		t.Fatalf("event = %+v, seen before = %v", event, eventKinds(seen))
 	}
 }

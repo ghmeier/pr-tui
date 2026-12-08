@@ -196,10 +196,10 @@ func (board *pullRequestBoard) enableAutoMerge(call plugin.ToolCall) plugin.Tool
 	}
 	pullRequest := row.PullRequest
 	if !row.AgentsMayChange {
-		return plugin.ToolError(fmt.Errorf("%s is outside the tiers agents may change: [pull_requests] agent_tiers does not include it; nothing was changed", pullRequest.label()))
+		return plugin.ToolError(fmt.Errorf("%s is outside the tiers agents may change: [pull_requests] agent_tiers does not include it; nothing was changed", pullRequest.Label()))
 	}
 	if pullRequest.IsDraft {
-		return plugin.ToolError(fmt.Errorf("%s is a draft, and marking it ready is the person's decision; nothing was changed", pullRequest.label()))
+		return plugin.ToolError(fmt.Errorf("%s is a draft, and marking it ready is the person's decision; nothing was changed", pullRequest.Label()))
 	}
 	return plugin.ToolResult{
 		Refresh: true,

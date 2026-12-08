@@ -97,7 +97,7 @@ func TestChoosingToPostPostsTheNewCommentOnItsLine(t *testing.T) {
 	press(t, model, append(pressToTheAddedLine(), "c", "1")...)
 
 	assertCalls(t, provider, postCommentCall(provider.pullRequest(1), addedLineTarget, "Looks good"))
-	assertShows(t, model, "Comment posted on first.py line 2 (new).")
+	assertShows(t, model, "Comment posted on first.py line 2 (new)")
 	assertDoesNotShow(t, model, "pending")
 }
 

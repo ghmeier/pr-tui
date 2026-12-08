@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-
-	"github.com/ghmeier/pr-tui/internal/config"
 )
 
 const defaultKeepDays = 30
@@ -19,7 +17,7 @@ type settings struct {
 
 // loadSettings reads the [events] table. The table is optional. A relative database path is found
 // from the directory of the configuration file, and an empty one means the state directory.
-func loadSettings(decodeSection func(name string, target any) error, configDirectory string) (settings, error) {
+func loadSettings(decodeSection func(name string, target any) error, resolvePath func(path string) (string, error)) (settings, error) {
 	var section struct {
 		Database string `toml:"database"`
 		KeepDays *int   `toml:"keep_days"`
@@ -34,7 +32,7 @@ func loadSettings(decodeSection func(name string, target any) error, configDirec
 	if loaded.keepDays < 0 {
 		return settings{}, fmt.Errorf("[%s] keep_days must be 0 to keep events forever, or the number of days to keep them, not %d", pluginName, loaded.keepDays)
 	}
-	path, err := databasePath(section.Database, configDirectory)
+	path, err := databasePath(section.Database, resolvePath)
 	if err != nil {
 		return settings{}, err
 	}
@@ -42,7 +40,7 @@ func loadSettings(decodeSection func(name string, target any) error, configDirec
 	return loaded, nil
 }
 
-func databasePath(configured, configDirectory string) (string, error) {
+func databasePath(configured string, resolvePath func(path string) (string, error)) (string, error) {
 	if configured == "" {
 		stateDirectory := os.Getenv("XDG_STATE_HOME")
 		if stateDirectory == "" {
@@ -54,12 +52,9 @@ func databasePath(configured, configDirectory string) (string, error) {
 		}
 		return filepath.Join(stateDirectory, "prs", "events.db"), nil
 	}
-	expanded, err := config.ExpandHome(configured)
+	resolved, err := resolvePath(configured)
 	if err != nil {
 		return "", fmt.Errorf("[%s] database: %w", pluginName, err)
 	}
-	if !filepath.IsAbs(expanded) {
-		expanded = filepath.Join(configDirectory, expanded)
-	}
-	return expanded, nil
+	return resolved, nil
 }

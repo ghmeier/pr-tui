@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-
-	"github.com/ghmeier/pr-tui/internal/config"
 )
 
 const (
@@ -29,8 +27,18 @@ type boardSettings struct {
 // defaultAgentTiers are the tiers of the viewer's own pull requests.
 var defaultAgentTiers = []tier{tierMyDrafts, tierMyAwaitingReview, tierMyReviewed}
 
+// DefaultAgentTierNames are the names of the tiers that agents may change when agent_tiers is not
+// set, for settings of other plugins that default to the same tiers.
+func DefaultAgentTierNames() []string {
+	names := make([]string, len(defaultAgentTiers))
+	for index, name := range defaultAgentTiers {
+		names[index] = string(name)
+	}
+	return names
+}
+
 // loadSettings reads the [pull_requests] table.
-func loadSettings(decodeSection SectionDecoder) (boardSettings, error) {
+func loadSettings(decodeSection SectionDecoder, resolvePath func(path string) (string, error)) (boardSettings, error) {
 	var section struct {
 		Provider  string   `toml:"provider"`
 		CloneRoot string   `toml:"clone_root"`
@@ -53,7 +61,7 @@ func loadSettings(decodeSection SectionDecoder) (boardSettings, error) {
 	if section.ReviewTeam != nil {
 		return boardSettings{}, movedKeyError("review_team", providerName)
 	}
-	cloneRoot, err := config.ExpandHome(cmp.Or(section.CloneRoot, defaultCloneRoot))
+	cloneRoot, err := resolvePath(cmp.Or(section.CloneRoot, defaultCloneRoot))
 	if err != nil {
 		return boardSettings{}, fmt.Errorf("[%s] clone_root: %w", pluginName, err)
 	}

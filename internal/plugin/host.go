@@ -257,6 +257,12 @@ func (host *Host) OnShutdown(shutdown func()) {
 	host.shutdowns = append(host.shutdowns, shutdown)
 }
 
+// ResolvePath expands a leading ~ in a path that the configuration file sets, and makes a relative
+// one relative to the directory of that file, so that every path setting means the same thing.
+func (host *Host) ResolvePath(path string) (string, error) {
+	return config.ResolveInDirectory(path, host.file.Directory)
+}
+
 func (host *Host) Editor() config.Editor { return host.file.Editor }
 
 // ConfigDirectory is the directory of the configuration file.

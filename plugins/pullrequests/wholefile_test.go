@@ -84,7 +84,7 @@ func TestChoosingToPostAWholeFileCommentPostsItWithAWholeFileTarget(t *testing.T
 	press(t, model, append(openedOnTheFileRow(), "c", "1")...)
 
 	assertCalls(t, provider, postCommentCall(provider.pullRequest(1), wholeFileTarget, wholeFileRemark))
-	assertShows(t, model, "Comment posted on "+wholeFileTarget.label()+".")
+	assertShows(t, model, "Comment posted on "+wholeFileTarget.label())
 	assertDoesNotShow(t, model, "pending")
 }
 

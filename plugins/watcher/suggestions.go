@@ -130,14 +130,14 @@ func suggestTool(book *suggestionBook, tiers []string, publish func(events ...pl
 				if pullRequest.URL != input.PullRequest {
 					continue
 				}
-				label := fmt.Sprintf("%s #%d", pullRequest.Repository.Name, pullRequest.Number)
+				label := pullRequest.Label()
 				if !inTiers(row, tiers) {
 					return plugin.ToolError(fmt.Errorf("%s is outside [%s] tiers, so the watcher does not suggest for it", label, pluginName))
 				}
 				advice := suggestion{url: pullRequest.URL, label: label, action: input.Action, reason: reason, madeAt: now()}
 				book.put(advice)
 				publish(plugin.Event{Board: pluginName, RowKey: advice.url, Kind: eventSuggested, Summary: advice.label + ": " + advice.summary()})
-				return plugin.ToolResult{Value: "ok"}
+				return plugin.ToolResult{Value: map[string]any{"suggested": true, "pull_request": advice.url, "action": advice.action}}
 			}
 			return plugin.ToolError(fmt.Errorf("%q is not a pull request on the board; list_pull_requests has the open ones", input.PullRequest))
 		},

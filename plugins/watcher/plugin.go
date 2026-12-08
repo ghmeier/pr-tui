@@ -45,7 +45,7 @@ func (*watcherPlugin) Advice() []plugin.Finding { return adviceSources.Advice() 
 func (*watcherPlugin) Flags(*flag.FlagSet) {}
 
 func (*watcherPlugin) Setup(host *plugin.Host) error {
-	loaded, err := loadSettings(host.Section, host.ConfigDirectory())
+	loaded, err := loadSettings(host.Section, host.ResolvePath)
 	if err != nil {
 		return err
 	}

@@ -77,7 +77,7 @@ func eventAbout(row Row, kind, text string) plugin.Event {
 		Board:   BoardName,
 		RowKey:  row.Key(),
 		Kind:    kind,
-		Summary: row.PullRequest.label() + ": " + text,
+		Summary: row.PullRequest.Label() + ": " + text,
 		Row:     row,
 	}
 }

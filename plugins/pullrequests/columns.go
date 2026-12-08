@@ -43,7 +43,7 @@ func (pr PullRequest) requestsTeam(reviewTeam string) bool {
 // headerLabel is a pull request's label for the top of a screen, followed by the same marks the
 // State column shows, which follow the board as it reloads.
 func headerLabel(pr PullRequest, selection plugin.Selection) string {
-	label := ui.BoldStyle.Render(pr.label())
+	label := ui.BoldStyle.Render(pr.Label())
 	if marks := selection.Latest().Cell(StateColumn); len(marks) > 0 {
 		label += "  " + ui.StyledText(marks)
 	}

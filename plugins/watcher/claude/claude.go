@@ -15,6 +15,7 @@ import (
 	"sync"
 
 	"github.com/ghmeier/pr-tui/internal/shell"
+	"github.com/ghmeier/pr-tui/internal/ui"
 	"github.com/ghmeier/pr-tui/plugins/watcher"
 )
 
@@ -181,7 +182,7 @@ func parseStream(output []byte) (watcher.Reply, error) {
 			return reply, nil
 		}
 	}
-	first, _, _ := strings.Cut(strings.TrimSpace(string(output)), "\n")
+	first := ui.FirstLineOfText(string(output))
 	if first == "" {
 		return watcher.Reply{}, errors.New("claude printed no result")
 	}

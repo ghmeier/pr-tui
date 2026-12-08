@@ -80,7 +80,7 @@ func TestTimelineReportsWhatHappenedAfterTheFirstPollWithWhoDidItAndNothingBefor
 	}
 	for index, want := range expected {
 		got := events[index]
-		if got.ID != want.id || got.Kind != want.kind || got.Summary != pr.label()+": "+want.summary || got.Actor != items[index].Actor {
+		if got.ID != want.id || got.Kind != want.kind || got.Summary != pr.Label()+": "+want.summary || got.Actor != items[index].Actor {
 			t.Errorf("event %d = %+v, expected %+v", index, got, want)
 		}
 		if got.Board != BoardName || got.RowKey != (Row{PullRequest: pr}).Key() {
@@ -152,7 +152,7 @@ func TestTimelineReportsAReviewRequestWithoutWhoWasAskedWithoutDanglingFrom(t *t
 	plugintest.Settle(t, model, host.PollFeed(BoardName))
 
 	events := recorder.reported()
-	if len(events) != 1 || events[0].Summary != pr.label()+": person requested a review" {
+	if len(events) != 1 || events[0].Summary != pr.Label()+": person requested a review" {
 		t.Fatalf("events = %+v", events)
 	}
 }

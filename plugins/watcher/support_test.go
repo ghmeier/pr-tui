@@ -93,7 +93,7 @@ func pullRequestEvent(kind, summary string) plugin.Event {
 }
 
 func replyEvent(summary string) plugin.Event {
-	return plugin.Event{Board: "agent_sessions", Kind: agentsessions.ReplyKind, Summary: summary, Time: reportedAt}
+	return plugin.Event{Board: "agent_sessions", Kind: agentsessions.EventSessionReply, Summary: summary, Time: reportedAt}
 }
 
 // publishedEvents collects what the loop publishes.

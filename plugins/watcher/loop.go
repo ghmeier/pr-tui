@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/ghmeier/pr-tui/internal/plugin"
+	"github.com/ghmeier/pr-tui/internal/ui"
 )
 
 // The kinds of event the watcher reports, which the Events board shows. Only eventSuggested also
@@ -405,7 +406,7 @@ func (loop *turnLoop) runTurn(events []plugin.Event, messages []string, droppedE
 		}
 		finished.failure = message
 		loop.record(finished)
-		loop.publish(plugin.Event{Board: pluginName, Kind: eventFailed, Summary: "turn failed: " + firstLine(message), Detail: message})
+		loop.publish(plugin.Event{Board: pluginName, Kind: eventFailed, Summary: "turn failed: " + ui.FirstLineOfText(message), Detail: message})
 		return
 	}
 	text := strings.TrimSpace(reply.Text)
@@ -445,9 +446,4 @@ func describeLimit(limit time.Duration) string {
 		return fmt.Sprintf("%d minutes", minutes)
 	}
 	return limit.String()
-}
-
-func firstLine(text string) string {
-	line, _, _ := strings.Cut(text, "\n")
-	return line
 }

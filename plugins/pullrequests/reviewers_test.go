@@ -56,7 +56,7 @@ func TestReviewMenuAsksAboutThePullRequestItIsFor(t *testing.T) {
 
 	press(t, model, "t")
 
-	if asked := "Request review on " + provider.pullRequest(1).label() + " from"; !strings.Contains(view(model), asked) {
+	if asked := "Request review on " + provider.pullRequest(1).Label() + " from"; !strings.Contains(view(model), asked) {
 		t.Fatalf("view:\n%s", view(model))
 	}
 }

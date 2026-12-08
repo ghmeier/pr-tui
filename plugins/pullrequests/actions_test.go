@@ -186,7 +186,7 @@ func TestMergeKeyOffersMergingNowOrEnablingAutoMergeWhenAutoMergeIsOff(t *testin
 	press(t, model, "m")
 
 	asked := view(model)
-	for _, expected := range []string{"Merge " + provider.pullRequest(1).label(), mergeNowOption, enableAutoMergeOption} {
+	for _, expected := range []string{"Merge " + provider.pullRequest(1).Label(), mergeNowOption, enableAutoMergeOption} {
 		if !strings.Contains(asked, expected) {
 			t.Fatalf("view should contain %q:\n%s", expected, asked)
 		}
@@ -242,7 +242,7 @@ func TestChoosingToMergeNowAsksBeforeMerging(t *testing.T) {
 	callsWhileAsking := provider.recorded()
 	press(t, model, "y")
 
-	if !strings.Contains(asked, "Merge "+selected.label()+" now (squash)?") || len(callsWhileAsking) != 0 {
+	if !strings.Contains(asked, "Merge "+selected.Label()+" now (squash)?") || len(callsWhileAsking) != 0 {
 		t.Fatalf("view while asking:\n%s\ncalls = %v", asked, callsWhileAsking)
 	}
 	assertCalls(t, provider, mergeCall(selected))
@@ -319,7 +319,7 @@ func TestEditorKeyNamesTheEditorInItsNoticeWhileItWorks(t *testing.T) {
 
 	model.Update(keyMessage("v"))
 
-	expected := "Opening " + provider.pullRequest(1).label() + " in " + testEditorName + "…"
+	expected := "Opening " + provider.pullRequest(1).Label() + " in " + testEditorName + "…"
 	if !strings.Contains(view(model), expected) {
 		t.Fatalf("view:\n%s", view(model))
 	}

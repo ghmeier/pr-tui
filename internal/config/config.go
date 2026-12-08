@@ -115,6 +115,20 @@ func ExpandHome(path string) (string, error) {
 	return filepath.Join(home, path[1:]), nil
 }
 
+// ResolveInDirectory expands a leading ~ and makes a relative path relative to the directory, which
+// is the directory of the configuration file for a path read from it. A relative path is not
+// relative to the working directory, because prs is started from anywhere.
+func ResolveInDirectory(path, directory string) (string, error) {
+	expanded, err := ExpandHome(path)
+	if err != nil {
+		return "", err
+	}
+	if !filepath.IsAbs(expanded) {
+		expanded = filepath.Join(directory, expanded)
+	}
+	return expanded, nil
+}
+
 // Load reads and validates the file. Every error names the file, and the offending key
 // where there is one.
 func Load(path string) (*File, error) {

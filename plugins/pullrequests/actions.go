@@ -142,7 +142,7 @@ func (board *pullRequestBoard) openInBrowser(selection plugin.Selection) plugin.
 func (board *pullRequestBoard) openInEditor(selection plugin.Selection) plugin.Effect {
 	pr := pullRequestOf(selection)
 	return plugin.Effect{
-		Notice:  "Opening " + pr.label() + " in " + board.editor.Name + "…",
+		Notice:  "Opening " + pr.Label() + " in " + board.editor.Name + "…",
 		Command: func() error { return board.runEditor(pr) },
 	}
 }
@@ -184,7 +184,7 @@ func (board *pullRequestBoard) chooseMerge(selection plugin.Selection) plugin.Ef
 		autoMergeOption = disableAutoMergeOption
 	}
 	return plugin.Effect{Choice: &plugin.Choice{
-		Question: "Merge " + pr.label(),
+		Question: "Merge " + pr.Label(),
 		Options:  []string{mergeNowOption, autoMergeOption},
 		Pick: func(option string) plugin.Effect {
 			if option == mergeNowOption {
@@ -236,7 +236,7 @@ func (board *pullRequestBoard) setAutoMerge(selection plugin.Selection, enabled 
 func (board *pullRequestBoard) chooseReviewer(selection plugin.Selection) plugin.Effect {
 	pr := pullRequestOf(selection)
 	return plugin.Effect{Choice: &plugin.Choice{
-		Question: "Request review on " + pr.label() + " from",
+		Question: "Request review on " + pr.Label() + " from",
 		Options:  board.reviewerOptions(selection.Row.(Row)),
 		Menu:     true,
 		Pick: func(option string) plugin.Effect {
@@ -276,40 +276,40 @@ func (pr PullRequest) openInEditorCommand(editorCommand []string, cloneRoot stri
 
 func (pr PullRequest) toggleDraftNotice() string {
 	if pr.IsDraft {
-		return "Marking " + pr.label() + " ready for review…"
+		return "Marking " + pr.Label() + " ready for review…"
 	}
-	return "Converting " + pr.label() + " back to draft…"
+	return "Converting " + pr.Label() + " back to draft…"
 }
 
 func (pr PullRequest) mergeNowConfirmation() string {
 	if pr.IsDraft {
-		return "Merge " + pr.label() + " now (squash)? It will be marked ready first. This cannot be undone."
+		return "Merge " + pr.Label() + " now (squash)? It will be marked ready first. This cannot be undone."
 	}
-	return "Merge " + pr.label() + " now (squash)? This cannot be undone."
+	return "Merge " + pr.Label() + " now (squash)? This cannot be undone."
 }
 
 func (pr PullRequest) mergeNowNotice() string {
 	if pr.IsDraft {
-		return "Marking " + pr.label() + " ready and merging…"
+		return "Marking " + pr.Label() + " ready and merging…"
 	}
-	return "Merging " + pr.label() + "…"
+	return "Merging " + pr.Label() + "…"
 }
 
 func (pr PullRequest) autoMergeNotice(enabled bool) string {
 	if enabled {
 		if pr.IsDraft {
-			return "Marking " + pr.label() + " ready and enabling auto-merge…"
+			return "Marking " + pr.Label() + " ready and enabling auto-merge…"
 		}
-		return "Enabling auto-merge on " + pr.label() + "…"
+		return "Enabling auto-merge on " + pr.Label() + "…"
 	}
-	return "Disabling auto-merge on " + pr.label() + "…"
+	return "Disabling auto-merge on " + pr.Label() + "…"
 }
 
 func (pr PullRequest) requestReviewNotice(reviewer string) string {
 	if pr.IsDraft {
-		return "Marking " + pr.label() + " ready and requesting review from " + reviewer + "…"
+		return "Marking " + pr.Label() + " ready and requesting review from " + reviewer + "…"
 	}
-	return "Requesting review from " + reviewer + " on " + pr.label() + "…"
+	return "Requesting review from " + reviewer + " on " + pr.Label() + "…"
 }
 
 // commandToOpenInEditor is for the screens. A failure shows on the selection's board as

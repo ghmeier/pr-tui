@@ -79,6 +79,12 @@ func TestFirstLineLeavesASingleLineErrorAlone(t *testing.T) {
 	}
 }
 
+func TestFirstLineOfTextSkipsBlankSpaceAroundTheText(t *testing.T) {
+	if line := FirstLineOfText("\n  first line  \nsecond\n"); line != "first line" {
+		t.Fatalf("first line = %q", line)
+	}
+}
+
 func wrappedText(lines [][]Segment) []string {
 	text := []string{}
 	for _, line := range lines {

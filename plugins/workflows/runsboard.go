@@ -33,14 +33,14 @@ func runsBoard(provider Provider, configured section) plugin.Board {
 			})
 		},
 		Columns: []plugin.Column{
-			textColumn("Status", 0, false, func(row plugin.Row) string { return runOf(row).Status.mark() }),
-			textColumn("Repo", 0, false, func(row plugin.Row) string { return runOf(row).Repository.Name }),
-			textColumn("Workflow", 24, false, func(row plugin.Row) string { return runOf(row).Workflow }),
-			textColumn("Title", 0, true, func(row plugin.Row) string { return runOf(row).Title }),
-			textColumn("Started", 0, false, func(row plugin.Row) string { return ageText(runOf(row).startedAt()) }),
-			textColumn("Duration", 0, false, func(row plugin.Row) string { return runDuration(runOf(row)) }),
-			textColumn("Branch", 30, false, func(row plugin.Row) string { return runOf(row).Branch }),
-			textColumn("Trigger", 0, false, func(row plugin.Row) string { return runOf(row).Trigger.word() }),
+			plugin.TextColumn("Status", 0, false, func(row plugin.Row) string { return runOf(row).Status.mark() }),
+			plugin.TextColumn("Repo", 0, false, func(row plugin.Row) string { return runOf(row).Repository.Name }),
+			plugin.TextColumn("Workflow", 24, false, func(row plugin.Row) string { return runOf(row).Workflow }),
+			plugin.TextColumn("Title", 0, true, func(row plugin.Row) string { return runOf(row).Title }),
+			plugin.TextColumn("Started", 0, false, func(row plugin.Row) string { return ageText(runOf(row).startedAt()) }),
+			plugin.TextColumn("Duration", 0, false, func(row plugin.Row) string { return runDuration(runOf(row)) }),
+			plugin.TextColumn("Branch", 30, false, func(row plugin.Row) string { return runOf(row).Branch }),
+			plugin.TextColumn("Trigger", 0, false, func(row plugin.Row) string { return runOf(row).Trigger.word() }),
 		},
 		Actions: []plugin.Action{
 			{Key: "enter", Label: "jobs", Run: func(selection plugin.Selection) plugin.Effect {

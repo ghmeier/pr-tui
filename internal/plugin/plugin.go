@@ -93,6 +93,14 @@ type Column struct {
 	Changes func(row Row, previous, current any) []Event
 }
 
+// TextColumn is a column that draws plain text from each row, such as one that only reads a
+// field. A maxWidth of zero means no limit.
+func TextColumn(header string, maxWidth int, flexible bool, text func(row Row) string) Column {
+	return Column{Header: header, MaxWidth: maxWidth, Flexible: flexible, Cell: func(row Row, _ any) []ui.Segment {
+		return ui.PlainSegments(text(row))
+	}}
+}
+
 // Fetch is one background lookup of column data. A fetch that fails leaves its cells unloaded.
 // Fetches run on background goroutines, several at once.
 type Fetch func() (map[string]any, error)

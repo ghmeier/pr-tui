@@ -203,7 +203,7 @@ func TestSavingAReplyWithNothingOfferedPostsItAtOnce(t *testing.T) {
 	press(t, model, "j", "c")
 
 	assertCalls(t, provider, postCommentCall(provider.pullRequest(1), replyTargetFor(provider.conversation[0]), "Thanks"))
-	assertShows(t, model, "Comment posted.")
+	assertShows(t, model, "Comment posted")
 }
 
 func TestPostingANewCommentUsesAConversationTargetWithoutAReply(t *testing.T) {

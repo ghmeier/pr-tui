@@ -16,6 +16,7 @@ import (
 	"unicode"
 
 	"github.com/ghmeier/pr-tui/internal/shell"
+	"github.com/ghmeier/pr-tui/internal/ui"
 	"github.com/ghmeier/pr-tui/plugins/agentsessions"
 )
 
@@ -183,7 +184,7 @@ func (relay provider) Send(session agentsessions.Session, message string) error 
 		Result  string `json:"result"`
 	}
 	if err := json.Unmarshal(output, &outcome); err != nil {
-		return fmt.Errorf("the relay printed something unexpected: %s", firstLine(output))
+		return fmt.Errorf("the relay printed something unexpected: %s", ui.FirstLineOfText(string(output)))
 	}
 	result := strings.TrimSpace(outcome.Result)
 	if outcome.IsError || !strings.EqualFold(strings.TrimRightFunc(result, unicode.IsPunct), "sent") {
@@ -193,9 +194,4 @@ func (relay provider) Send(session agentsessions.Session, message string) error 
 		return errors.New(result)
 	}
 	return nil
-}
-
-func firstLine(output []byte) string {
-	line, _, _ := strings.Cut(strings.TrimSpace(string(output)), "\n")
-	return line
 }

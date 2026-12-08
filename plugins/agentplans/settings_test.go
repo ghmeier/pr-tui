@@ -27,7 +27,7 @@ func loadSettingsFor(t *testing.T, repositories ...string) (settings, error) {
 		quoted[index] = fmt.Sprintf("%q", repository)
 	}
 	text := "[agent_plans]\nrepositories = [" + strings.Join(quoted, ", ") + "]\n"
-	return loadSettings(configtest.Load(t, text).Section)
+	return loadSettings(configtest.Load(t, text).Section, configtest.ResolveIn(t.TempDir()))
 }
 
 func assertRejected(t *testing.T, err error, fragments ...string) {
@@ -66,8 +66,19 @@ func TestSettingsExpandALeadingTildeInACheckoutPath(t *testing.T) {
 	}
 }
 
+func TestSettingsFindARelativeCheckoutFromTheConfigurationDirectory(t *testing.T) {
+	directory := t.TempDir()
+	path := checkoutIn(t, directory, "storefront")
+
+	loaded, err := loadSettings(configtest.Load(t, "[agent_plans]\nrepositories = [\"storefront\"]\n").Section, configtest.ResolveIn(directory))
+
+	if err != nil || len(loaded.checkouts) != 1 || loaded.checkouts[0].path != path {
+		t.Fatalf("checkouts = %v, error = %v, expected %q", loaded.checkouts, err, path)
+	}
+}
+
 func TestSettingsRejectAMissingTable(t *testing.T) {
-	_, err := loadSettings(configtest.Load(t, "").Section)
+	_, err := loadSettings(configtest.Load(t, "").Section, configtest.ResolveIn(t.TempDir()))
 
 	assertRejected(t, err, "at least one")
 }
@@ -121,7 +132,7 @@ func TestSettingsRejectTwoCheckoutsWithTheSameBaseName(t *testing.T) {
 }
 
 func TestSettingsRejectAnUnknownKey(t *testing.T) {
-	_, err := loadSettings(configtest.Load(t, "[agent_plans]\nrepos = []\n").Section)
+	_, err := loadSettings(configtest.Load(t, "[agent_plans]\nrepos = []\n").Section, configtest.ResolveIn(t.TempDir()))
 
 	if err == nil || !strings.Contains(err.Error(), "repos") {
 		t.Fatalf("error = %v", err)
@@ -132,7 +143,7 @@ func TestSettingsDefaultTheProviderToGitHubAndReadAConfiguredOne(t *testing.T) {
 	checkout := checkoutIn(t, t.TempDir(), "storefront")
 
 	defaulted, defaultError := loadSettingsFor(t, checkout)
-	configured, configuredError := loadSettings(configtest.Load(t, fmt.Sprintf("[agent_plans]\nrepositories = [%q]\nprovider = \"gitea\"\n", checkout)).Section)
+	configured, configuredError := loadSettings(configtest.Load(t, fmt.Sprintf("[agent_plans]\nrepositories = [%q]\nprovider = \"gitea\"\n", checkout)).Section, configtest.ResolveIn(t.TempDir()))
 
 	if defaultError != nil || configuredError != nil {
 		t.Fatalf("errors = %v and %v", defaultError, configuredError)

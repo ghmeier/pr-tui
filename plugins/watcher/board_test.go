@@ -398,7 +398,7 @@ func TestSuggestAddsARowAndAMarkOnThePullRequestAndAnEventClearsBoth(t *testing.
 
 	text, failed := live.suggest("merge", "Approved and CI passed.")
 
-	if failed || text != "\"ok\"" {
+	if failed || !strings.Contains(text, "\"suggested\":true") {
 		t.Fatalf("text = %q, failed = %v", text, failed)
 	}
 	live.waitFor(suggestionMark)

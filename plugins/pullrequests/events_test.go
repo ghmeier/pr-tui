@@ -82,7 +82,7 @@ func TestPullRequestChangesSummaryNamesThePullRequestAndRowKey(t *testing.T) {
 
 	events := pullRequestChanges(previous, current)
 
-	if events[0].RowKey != current.Key() || !strings.HasPrefix(events[0].Summary, current.PullRequest.label()+": ") || events[0].Board != BoardName {
+	if events[0].RowKey != current.Key() || !strings.HasPrefix(events[0].Summary, current.PullRequest.Label()+": ") || events[0].Board != BoardName {
 		t.Fatalf("event = %+v", events[0])
 	}
 }
@@ -115,7 +115,7 @@ func TestCIStateChangesSummaryNamesThePullRequest(t *testing.T) {
 
 	events := ciStateChanges(row, CIStateRunning, CIStateFailing)
 
-	if events[0].RowKey != row.Key() || events[0].Summary != row.PullRequest.label()+": CI failed" {
+	if events[0].RowKey != row.Key() || events[0].Summary != row.PullRequest.Label()+": CI failed" {
 		t.Fatalf("event = %+v", events[0])
 	}
 }

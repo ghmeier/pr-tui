@@ -13,7 +13,7 @@ import (
 // from it.
 func settingsFrom(t *testing.T, text string) (boardSettings, error) {
 	t.Helper()
-	return loadSettings(configtest.Load(t, text).Section)
+	return loadSettings(configtest.Load(t, text).Section, configtest.ResolveIn(t.TempDir()))
 }
 
 func isolateHome(t *testing.T) string {
@@ -53,6 +53,16 @@ func TestSettingsExpandsALeadingTildeInCloneRoot(t *testing.T) {
 
 	if err != nil || settings.CloneRoot != filepath.Join(home, "code") {
 		t.Fatalf("clone root = %q, err = %v", settings.CloneRoot, err)
+	}
+}
+
+func TestSettingsFindsARelativeCloneRootFromTheConfigurationDirectory(t *testing.T) {
+	directory := t.TempDir()
+
+	settings, err := loadSettings(configtest.Load(t, "[pull_requests]\nclone_root = \"clones\"\n").Section, configtest.ResolveIn(directory))
+
+	if err != nil || settings.CloneRoot != filepath.Join(directory, "clones") {
+		t.Fatalf("clone root = %q, err = %v, expected it under %q", settings.CloneRoot, err, directory)
 	}
 }
 

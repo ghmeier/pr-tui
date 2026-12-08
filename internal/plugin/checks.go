@@ -119,19 +119,19 @@ func (host *Host) AddChecksOf(value any) {
 func (host *Host) addOwnChecks() {
 	editor := host.file.Editor
 	host.AddCheck(Check{Title: "[editor] command", Run: func() []Finding {
-		return []Finding{executableFinding("[editor] command", editor.Command[0])}
+		return []Finding{ExecutableFinding("[editor] command", editor.Command[0])}
 	}})
 	if len(editor.TextCommand) > 0 {
 		host.AddCheck(Check{Title: "[editor] text_command", Run: func() []Finding {
-			return []Finding{executableFinding("[editor] text_command", editor.TextCommand[0])}
+			return []Finding{ExecutableFinding("[editor] text_command", editor.TextCommand[0])}
 		}})
 	}
 	address := host.file.MCP.Address
 	host.AddCheck(Check{Title: "[mcp] address", Run: func() []Finding { return mcpAddressFindings(address) }})
 }
 
-// executableFinding says whether the executable that a setting names is on the PATH.
-func executableFinding(setting, executable string) Finding {
+// ExecutableFinding says whether the executable that a setting names is on the PATH.
+func ExecutableFinding(setting, executable string) Finding {
 	if _, err := shell.LookPath(executable); err != nil {
 		return Finding{
 			Severity: Warning,

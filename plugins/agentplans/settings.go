@@ -30,7 +30,7 @@ type settings struct {
 }
 
 // loadSettings reads the [agent_plans] table.
-func loadSettings(decodeSection func(name string, target any) error) (settings, error) {
+func loadSettings(decodeSection func(name string, target any) error, resolvePath func(path string) (string, error)) (settings, error) {
 	var section struct {
 		Repositories []string `toml:"repositories"`
 		Provider     string   `toml:"provider"`
@@ -43,9 +43,9 @@ func loadSettings(decodeSection func(name string, target any) error) (settings, 
 	}
 	loaded := settings{providerName: cmp.Or(section.Provider, defaultProviderName)}
 	for _, configured := range section.Repositories {
-		path, err := config.ExpandHome(configured)
+		path, err := resolvePath(configured)
 		if err != nil {
-			return settings{}, fmt.Errorf("[%s] repositories: cannot expand %q: %w", pluginName, configured, err)
+			return settings{}, fmt.Errorf("[%s] repositories: cannot resolve %q: %w", pluginName, configured, err)
 		}
 		if _, err := os.Stat(filepath.Join(path, ".apl")); err != nil {
 			return settings{}, fmt.Errorf("[%s] repositories: %q has no .apl directory (%v)", pluginName, configured, err)

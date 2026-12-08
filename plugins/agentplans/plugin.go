@@ -31,7 +31,7 @@ func (*agentPlansPlugin) Description() string {
 func (*agentPlansPlugin) Flags(*flag.FlagSet) {}
 
 func (*agentPlansPlugin) Setup(host *plugin.Host) error {
-	settings, err := loadSettings(host.Section)
+	settings, err := loadSettings(host.Section, host.ResolvePath)
 	if err != nil {
 		return err
 	}

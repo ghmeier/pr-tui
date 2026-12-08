@@ -64,7 +64,7 @@ func TestDescriptionHeaderShowsTheStateMarksOfTheBoardOnceTheyHaveLoaded(t *test
 	press(t, model, "p")
 
 	header := strings.Split(view(model), "\n")[0]
-	if !strings.Contains(header, selected.label()+"  "+marks+"  "+selected.Title) {
+	if !strings.Contains(header, selected.Label()+"  "+marks+"  "+selected.Title) {
 		t.Fatalf("header %q should show %q between the label and the title", header, marks)
 	}
 }

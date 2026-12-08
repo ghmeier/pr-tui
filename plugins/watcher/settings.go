@@ -4,11 +4,9 @@ import (
 	"cmp"
 	"fmt"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 
-	"github.com/ghmeier/pr-tui/internal/config"
 	"github.com/ghmeier/pr-tui/internal/plugin"
 	"github.com/ghmeier/pr-tui/plugins/pullrequests"
 )
@@ -41,8 +39,9 @@ var defaultIgnoredEvents = []ignoredEvent{
 // efforts are the values that [watcher] effort accepts besides leaving it out.
 var efforts = []string{"low", "medium", "high", "xhigh", "max"}
 
-// defaultTiers are the tiers of the viewer's own pull requests.
-var defaultTiers = []string{"my_drafts", "my_awaiting_review", "my_reviewed"}
+// defaultTiers are the tiers the watcher acts on until the table sets them, which are the ones agents
+// may change by default.
+var defaultTiers = pullrequests.DefaultAgentTierNames()
 
 type settings struct {
 	providerName    string
@@ -60,7 +59,7 @@ type settings struct {
 
 // loadSettings reads the [watcher] table. The table is optional. A relative instructions_file is
 // found from the directory of the configuration file.
-func loadSettings(decodeSection func(name string, target any) error, configDirectory string) (settings, error) {
+func loadSettings(decodeSection func(name string, target any) error, resolvePath func(path string) (string, error)) (settings, error) {
 	var section struct {
 		Provider        string    `toml:"provider"`
 		Model           *string   `toml:"model"`
@@ -117,7 +116,7 @@ func loadSettings(decodeSection func(name string, target any) error, configDirec
 		}
 	}
 	if section.InstructionsFile != "" {
-		path, err := instructionsPath(section.InstructionsFile, configDirectory)
+		path, err := instructionsPath(section.InstructionsFile, resolvePath)
 		if err != nil {
 			return settings{}, err
 		}
@@ -126,15 +125,11 @@ func loadSettings(decodeSection func(name string, target any) error, configDirec
 	return loaded, nil
 }
 
-// instructionsPath expands a leading ~, resolves a relative path against the directory of the
-// configuration file, and checks that the file is there.
-func instructionsPath(path, configDirectory string) (string, error) {
-	expanded, err := config.ExpandHome(path)
+// instructionsPath resolves the path and checks that the file is there.
+func instructionsPath(path string, resolvePath func(path string) (string, error)) (string, error) {
+	expanded, err := resolvePath(path)
 	if err != nil {
 		return "", fmt.Errorf("[%s] instructions_file: %w", pluginName, err)
-	}
-	if !filepath.IsAbs(expanded) {
-		expanded = filepath.Join(configDirectory, expanded)
 	}
 	info, err := os.Stat(expanded)
 	if err != nil {

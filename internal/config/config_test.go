@@ -413,6 +413,29 @@ func TestResolvePathFallsBackToTheConfigDirectoryInHome(t *testing.T) {
 	}
 }
 
+func TestResolveInDirectoryMakesARelativePathRelativeToTheDirectory(t *testing.T) {
+	isolateEnvironment(t)
+	directory := t.TempDir()
+
+	resolved, err := ResolveInDirectory("clones/main", directory)
+
+	if expected := filepath.Join(directory, "clones", "main"); err != nil || resolved != expected {
+		t.Fatalf("path = %q, err = %v, expected %q", resolved, err, expected)
+	}
+}
+
+func TestResolveInDirectoryExpandsATildeAndLeavesAnAbsolutePathAlone(t *testing.T) {
+	home := isolateEnvironment(t)
+	absolute := t.TempDir()
+
+	fromHome, homeErr := ResolveInDirectory("~/code", t.TempDir())
+	unchanged, absoluteErr := ResolveInDirectory(absolute, t.TempDir())
+
+	if homeErr != nil || absoluteErr != nil || fromHome != filepath.Join(home, "code") || unchanged != absolute {
+		t.Fatalf("paths = %q and %q, errors = %v and %v", fromHome, unchanged, homeErr, absoluteErr)
+	}
+}
+
 func TestExpandHomeReplacesALeadingTilde(t *testing.T) {
 	home := isolateEnvironment(t)
 

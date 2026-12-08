@@ -5,11 +5,9 @@ package agentsessions
 
 import (
 	"flag"
-	"fmt"
 	"time"
 
 	"github.com/ghmeier/pr-tui/internal/plugin"
-	"github.com/ghmeier/pr-tui/internal/shell"
 	"github.com/ghmeier/pr-tui/plugins/pullrequests"
 )
 
@@ -44,14 +42,7 @@ func (*agentSessionsPlugin) Advice() []plugin.Finding { return adviceSources.Adv
 // windowCommandCheck says whether the program that opens a window for start_session is installed.
 func windowCommandCheck(windowCommand []string) plugin.Check {
 	return plugin.Check{Title: "[agent_sessions] window_command", Run: func() []plugin.Finding {
-		if _, err := shell.LookPath(windowCommand[0]); err != nil {
-			return []plugin.Finding{{
-				Severity: plugin.Warning,
-				Text:     fmt.Sprintf("[agent_sessions] window_command runs %q, which is not on the PATH, so start_session cannot open a window.", windowCommand[0]),
-				Fix:      fmt.Sprintf("Install %s, or set [agent_sessions] window_command to a program that is installed, or remove the key to turn start_session off.", windowCommand[0]),
-			}}
-		}
-		return []plugin.Finding{{Severity: plugin.Passed, Text: fmt.Sprintf("[agent_sessions] window_command runs %q, which is on the PATH.", windowCommand[0])}}
+		return []plugin.Finding{plugin.ExecutableFinding("[agent_sessions] window_command", windowCommand[0])}
 	}}
 }
 

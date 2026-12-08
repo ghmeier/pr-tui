@@ -35,7 +35,7 @@ func TestDiffHeaderNamesThePullRequestAndShowsItsLoadedLineCount(t *testing.T) {
 	press(t, model, "enter")
 
 	header := strings.Split(view(model), "\n")[0]
-	for _, expected := range []string{selected.label(), selected.Title, expectedLines(provider)} {
+	for _, expected := range []string{selected.Label(), selected.Title, expectedLines(provider)} {
 		if !strings.Contains(header, expected) {
 			t.Fatalf("header %q should contain %q", header, expected)
 		}
@@ -51,7 +51,7 @@ func TestDiffHeaderShowsTheStateMarksOfTheBoardOnceTheyHaveLoaded(t *testing.T) 
 	press(t, model, "enter")
 
 	header := strings.Split(view(model), "\n")[0]
-	if !strings.Contains(header, selected.label()+"  "+marks+"  "+selected.Title) {
+	if !strings.Contains(header, selected.Label()+"  "+marks+"  "+selected.Title) {
 		t.Fatalf("header %q should show %q between the label and the title", header, marks)
 	}
 }
@@ -804,7 +804,7 @@ func TestMergeKeyOnAScreenOffersTheMergeChoices(t *testing.T) {
 			asked := view(model)
 			press(t, model, "2")
 
-			if !strings.Contains(asked, "Merge "+selected.label()) || !strings.Contains(asked, enableAutoMergeOption) {
+			if !strings.Contains(asked, "Merge "+selected.Label()) || !strings.Contains(asked, enableAutoMergeOption) {
 				t.Fatalf("view while asking:\n%s", asked)
 			}
 			assertCalls(t, provider, draftCall(selected, false), autoMergeCall(selected, true))

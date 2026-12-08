@@ -13,7 +13,6 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/ghmeier/pr-tui/internal/plugin"
-	"github.com/ghmeier/pr-tui/internal/ui"
 )
 
 const pluginName = "events"
@@ -43,7 +42,7 @@ func (*eventsPlugin) Description() string {
 func (*eventsPlugin) Flags(*flag.FlagSet) {}
 
 func (owner *eventsPlugin) Setup(host *plugin.Host) error {
-	loaded, err := loadSettings(host.Section, host.ConfigDirectory())
+	loaded, err := loadSettings(host.Section, host.ResolvePath)
 	if err != nil {
 		return err
 	}
@@ -89,15 +88,9 @@ func (owner *eventsPlugin) Setup(host *plugin.Host) error {
 			return rows, nil
 		},
 		Columns: []plugin.Column{
-			{Header: "Time", Cell: func(row plugin.Row, _ any) []ui.Segment {
-				return ui.PlainSegments(row.(eventRow).Time.Local().Format("15:04:05"))
-			}},
-			{Header: "Board", Cell: func(row plugin.Row, _ any) []ui.Segment {
-				return ui.PlainSegments(row.(eventRow).Board)
-			}},
-			{Header: "Summary", Flexible: true, Cell: func(row plugin.Row, _ any) []ui.Segment {
-				return ui.PlainSegments(row.(eventRow).Summary)
-			}},
+			plugin.TextColumn("Time", 0, false, func(row plugin.Row) string { return row.(eventRow).Time.Local().Format("15:04:05") }),
+			plugin.TextColumn("Board", 0, false, func(row plugin.Row) string { return row.(eventRow).Board }),
+			plugin.TextColumn("Summary", 0, true, func(row plugin.Row) string { return row.(eventRow).Summary }),
 		},
 	})
 	return nil

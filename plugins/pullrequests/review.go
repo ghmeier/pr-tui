@@ -33,7 +33,7 @@ func (board *pullRequestBoard) review(selection plugin.Selection) plugin.Effect 
 		options[index] = event.label()
 	}
 	return plugin.Effect{Choice: &plugin.Choice{
-		Question: "Review " + pr.label(),
+		Question: "Review " + pr.Label(),
 		Options:  options,
 		Pick: func(option string) plugin.Effect {
 			for _, event := range reviewEvents {
@@ -80,10 +80,10 @@ func (board *pullRequestBoard) submitReview(selection plugin.Selection, review R
 	pr := pullRequestOf(selection)
 	return plugin.Effect{
 		Confirm: review.question(pr),
-		Notice:  "Submitting review of " + pr.label() + "…",
+		Notice:  "Submitting review of " + pr.Label() + "…",
 		Command: func() error {
 			if !board.reviews.beginSubmission(pr.URL) {
-				return fmt.Errorf("a review of %s is already being submitted", pr.label())
+				return fmt.Errorf("a review of %s is already being submitted", pr.Label())
 			}
 			defer board.reviews.endSubmission(pr.URL)
 			if err := board.provider.SubmitReview(pr, review); err != nil {
@@ -98,7 +98,7 @@ func (board *pullRequestBoard) submitReview(selection plugin.Selection, review R
 }
 
 func (review Review) question(pr PullRequest) string {
-	question := "Submit review of " + pr.label() + ": " + review.Event.label()
+	question := "Submit review of " + pr.Label() + ": " + review.Event.label()
 	switch len(review.Comments) {
 	case 0:
 	case 1:

@@ -1,6 +1,10 @@
 package watcher
 
-import "time"
+import (
+	"time"
+
+	"github.com/ghmeier/pr-tui/internal/ui"
+)
 
 // turn is one finished turn: what the person said to start it, and what came back.
 type turn struct {
@@ -18,9 +22,9 @@ type turn struct {
 // summary is the one line the board shows for the turn.
 func (finished turn) summary() string {
 	if finished.failure != "" {
-		return "Failed: " + firstLine(finished.failure)
+		return "Failed: " + ui.FirstLineOfText(finished.failure)
 	}
-	if summary := firstLine(finished.reply); summary != "" {
+	if summary := ui.FirstLineOfText(finished.reply); summary != "" {
 		return summary
 	}
 	return "no reply"

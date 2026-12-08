@@ -7,11 +7,12 @@ import (
 	"time"
 
 	"github.com/ghmeier/pr-tui/internal/plugin"
+	"github.com/ghmeier/pr-tui/internal/ui"
 )
 
-// ReplyKind is the kind of the event that the reply tool publishes, which a session sends to answer
+// EventSessionReply is the kind of the event that the reply tool publishes, which a session sends to answer
 // a message it got from prs.
-const ReplyKind = "session_reply"
+const EventSessionReply = "session_reply"
 
 // replyLineProvider ends every message it sends with how the session can answer, for the case that
 // prs serves tools and the session has them added.
@@ -126,11 +127,10 @@ func publishReply(host *plugin.Host, input replyInput) plugin.ToolResult {
 	if input.Session == "" || message == "" {
 		return plugin.ToolError(fmt.Errorf("a reply needs a session and a message"))
 	}
-	firstLine, _, _ := strings.Cut(message, "\n")
 	detail := message
 	if input.PullRequest != "" {
 		detail += "\n\nPull request: " + input.PullRequest
 	}
-	host.Publish(plugin.Event{Board: pluginName, Kind: ReplyKind, Summary: input.Session + ": " + firstLine, Detail: detail})
+	host.Publish(plugin.Event{Board: pluginName, Kind: EventSessionReply, Summary: input.Session + ": " + ui.FirstLineOfText(message), Detail: detail})
 	return plugin.ToolResult{Value: map[string]any{"published": true}}
 }
