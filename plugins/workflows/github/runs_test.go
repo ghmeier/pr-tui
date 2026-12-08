@@ -8,11 +8,11 @@ import (
 )
 
 const runsResponse = `{"workflow_runs": [
-  {"id": 11, "name": "Deploy CI", "path": ".github/workflows/deploy.yaml", "display_title": "Ship the cart",
+  {"id": 11, "run_attempt": 2, "name": "Deploy CI", "path": ".github/workflows/deploy.yaml", "display_title": "Ship the cart",
    "head_branch": "main", "event": "push", "status": "completed", "conclusion": "success",
    "created_at": "2026-11-10T12:00:00Z", "run_started_at": "2026-11-10T12:00:05Z", "updated_at": "2026-11-10T12:12:05Z",
    "html_url": "https://github.com/acme/storefront/actions/runs/11", "actor": {"login": "person"}},
-  {"id": 12, "name": "Checks", "path": ".github/workflows/checks.yml@refs/pull/9/merge", "display_title": "Fix the footer",
+  {"id": 12, "run_attempt": 1, "name": "Checks", "path": ".github/workflows/checks.yml@refs/pull/9/merge", "display_title": "Fix the footer",
    "head_branch": "footer-fix", "event": "pull_request", "status": "in_progress", "conclusion": null,
    "created_at": "2026-11-10T13:00:00Z", "run_started_at": "2026-11-10T13:00:00Z", "updated_at": "2026-11-10T13:01:00Z",
    "html_url": "https://github.com/acme/storefront/actions/runs/12", "actor": {"login": "other"}}
@@ -51,14 +51,14 @@ func TestRunsParsesEveryFieldTheBoardUses(t *testing.T) {
 
 	expected := []workflows.Run{
 		{
-			Repository: storefront, ID: 11, URL: "https://github.com/acme/storefront/actions/runs/11", Workflow: "Deploy CI",
+			Repository: storefront, ID: 11, Attempt: 2, URL: "https://github.com/acme/storefront/actions/runs/11", Workflow: "Deploy CI",
 			WorkflowFile: "deploy.yaml", Title: "Ship the cart", Branch: "main", Trigger: workflows.TriggerPush,
 			Status: workflows.RunStatusSucceeded, Actor: "person",
 			CreatedAt: time.Date(2026, 11, 10, 12, 0, 0, 0, time.UTC), StartedAt: time.Date(2026, 11, 10, 12, 0, 5, 0, time.UTC),
 			UpdatedAt: time.Date(2026, 11, 10, 12, 12, 5, 0, time.UTC),
 		},
 		{
-			Repository: storefront, ID: 12, URL: "https://github.com/acme/storefront/actions/runs/12", Workflow: "Checks",
+			Repository: storefront, ID: 12, Attempt: 1, URL: "https://github.com/acme/storefront/actions/runs/12", Workflow: "Checks",
 			WorkflowFile: "checks.yml", Title: "Fix the footer", Branch: "footer-fix", Trigger: workflows.TriggerPullRequest,
 			Status: workflows.RunStatusRunning, Actor: "other",
 			CreatedAt: time.Date(2026, 11, 10, 13, 0, 0, 0, time.UTC), StartedAt: time.Date(2026, 11, 10, 13, 0, 0, 0, time.UTC),

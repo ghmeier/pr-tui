@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ghmeier/pr-tui/internal/config/configtest"
 	"github.com/ghmeier/pr-tui/internal/plugin"
@@ -403,6 +404,36 @@ func TestLastRunColumnAsksForRecentRunsOncePerRepositoryAndForAWorkflowOnlyWhenI
 	slices.Sort(expected)
 	if !slices.Equal(lookups, expected) {
 		t.Fatalf("latest runs were asked for %v, expected %v", lookups, expected)
+	}
+}
+
+func TestLastRunColumnDoesNotAskAgainWithinTheHourForAWorkflowThatNeverRan(t *testing.T) {
+	provider := newFakeProvider()
+	model := startedModel(t, provider, allWorkflowsSection)
+	firstLookups := len(provider.latestRunWorkflows())
+
+	plugintest.Press(t, model, "r")
+
+	if firstLookups == 0 || len(provider.latestRunWorkflows()) != firstLookups {
+		t.Fatalf("latest runs were asked for %d times, then %d", firstLookups, len(provider.latestRunWorkflows()))
+	}
+}
+
+func TestLatestRunFallbacksAskAgainOnceAnAnswerIsAnHourOld(t *testing.T) {
+	provider := newFakeProvider()
+	workflow := provider.workflows[billingRepository][1]
+	fallbacks := newLatestRunFallbacks(provider)
+	now := time.Now()
+	fallbacks.now = func() time.Time { return now }
+
+	fallbacks.latestRun(workflow)
+	now = now.Add(latestRunAnswerLifetime - time.Second)
+	fallbacks.latestRun(workflow)
+	now = now.Add(time.Second)
+	fallbacks.latestRun(workflow)
+
+	if lookups := provider.latestRunWorkflows(); len(lookups) != 2 {
+		t.Fatalf("latest runs were asked for %v", lookups)
 	}
 }
 

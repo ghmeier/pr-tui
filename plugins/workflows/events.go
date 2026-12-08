@@ -1,11 +1,16 @@
 package workflows
 
 import (
+	"fmt"
+	"slices"
+
 	"github.com/ghmeier/pr-tui/internal/plugin"
 )
 
 // The kinds of event the runs and workflows sections report, for plugins that subscribe to
-// them. A run that is skipped reports nothing, because it never did anything.
+// them. Every run that a runs or workflows section covers reports them, whatever the section's
+// status filter and limit are, under the board name of the plugin. A run that is skipped reports
+// nothing, because it never did anything.
 const (
 	EventRunStarted   = "run_started"
 	EventRunSucceeded = "run_succeeded"
@@ -13,59 +18,83 @@ const (
 	EventRunCancelled = "run_cancelled"
 )
 
-// runChanges reports what happened to a workflow between two looks at the same row. A nil
-// previous is a row that had no run before. A run that was already finished when first seen
-// reports only how it ended, because the board never saw it start. A re-run keeps its URL, so a
-// finished run that is queued or running again has started again.
-func runChanges(board string, row plugin.Row, previous *Run, current Run) []plugin.Event {
-	sameRun := previous != nil && previous.URL == current.URL
-	switch {
-	case !current.Status.finished():
-		if sameRun && !previous.Status.finished() {
-			return nil
+// runFeedLimit is how many recent runs of each repository the feed asks for. It is not a
+// section's limit, because a section that filters by status or lists few runs would otherwise
+// miss runs that start and finish between two polls.
+const runFeedLimit = 50
+
+// runFeed reports what happens to the runs that the runs and workflows sections cover. It is
+// one feed for all of them, so that a run that two sections cover is reported once, and a run
+// that leaves a section's rows is still reported finishing. It has none when no section lists
+// runs or workflows.
+func runFeed(provider Provider, sections []section) (plugin.Feed, bool) {
+	var covering []section
+	var repositories []Repository
+	for _, configured := range sections {
+		if configured.kind == sectionKindMergeQueue {
+			continue
 		}
-		return []plugin.Event{eventAboutRun(board, row, current, EventRunStarted, "started on "+current.Branch)}
-	case sameRun && previous.Status.finished():
-		return nil
+		covering = append(covering, configured)
+		for _, repository := range configured.repositories {
+			if !slices.Contains(repositories, repository) {
+				repositories = append(repositories, repository)
+			}
+		}
 	}
-	var kind, text string
-	switch current.Status {
-	case RunStatusSucceeded:
-		kind, text = EventRunSucceeded, "succeeded"
-	case RunStatusFailed:
-		kind, text = EventRunFailed, "failed"
-	case RunStatusCancelled:
-		kind, text = EventRunCancelled, "cancelled"
-	default:
-		return nil
+	if len(covering) == 0 {
+		return plugin.Feed{}, false
 	}
-	return []plugin.Event{eventAboutRun(board, row, current, kind, text)}
+	return plugin.Feed{Name: pluginName, Poll: func() ([]plugin.Event, error) {
+		return pollRuns(provider, covering, repositories)
+	}}, true
 }
 
-func eventAboutRun(board string, row plugin.Row, run Run, kind, text string) plugin.Event {
-	return plugin.Event{
-		Board:   board,
+// pollRuns lists the recent runs of every repository and turns the covered ones into events. A
+// repository that cannot be listed fails the poll, which the host skips.
+func pollRuns(provider Provider, covering []section, repositories []Repository) ([]plugin.Event, error) {
+	runs, err := inEach(repositories, func(repository Repository) ([]Run, error) {
+		return provider.Runs(RunQuery{Repository: repository, Limit: runFeedLimit})
+	})
+	if err != nil {
+		return nil, err
+	}
+	var events []plugin.Event
+	for _, run := range runs {
+		if slices.ContainsFunc(covering, func(configured section) bool { return configured.coversRun(run) }) {
+			events = append(events, eventsOfRun(run)...)
+		}
+	}
+	return events, nil
+}
+
+// eventsOfRun is the event for the state the run is in. A run that is already finished when
+// first seen reports only how it ended, because the earlier state is never listed. The attempt
+// is part of the ID, so that a re-run reports its own start and end.
+func eventsOfRun(run Run) []plugin.Event {
+	kind, text, happenedAt := EventRunStarted, "started on "+run.Branch, run.startedAt()
+	if run.Status.finished() {
+		happenedAt = run.UpdatedAt
+		switch run.Status {
+		case RunStatusSucceeded:
+			kind, text = EventRunSucceeded, "succeeded"
+		case RunStatusFailed:
+			kind, text = EventRunFailed, "failed"
+		case RunStatusCancelled:
+			kind, text = EventRunCancelled, "cancelled"
+		default:
+			return nil
+		}
+	}
+	row := RunRow{Run: run}
+	return []plugin.Event{{
+		ID:      fmt.Sprintf("%s#%d/%d/%s", run.Repository.FullName(), run.ID, run.Attempt, kind),
+		Board:   pluginName,
 		RowKey:  row.Key(),
 		Row:     row,
 		Kind:    kind,
 		Actor:   run.Actor,
 		Detail:  run.URL,
 		Summary: run.Repository.Name + " " + run.Workflow + ": " + text + " (" + run.Title + ")",
-	}
-}
-
-// lastRunChanges is the Changes of the Last run column. A workflow that has never run has no
-// previous run to compare with.
-func lastRunChanges(board string) func(row plugin.Row, previous, current any) []plugin.Event {
-	return func(row plugin.Row, previous, current any) []plugin.Event {
-		after, loaded := current.(lastRun)
-		if !loaded || !after.exists {
-			return nil
-		}
-		var previousRun *Run
-		if before, _ := previous.(lastRun); before.exists {
-			previousRun = &before.run
-		}
-		return runChanges(board, row, previousRun, after.run)
-	}
+		Time:    happenedAt,
+	}}
 }

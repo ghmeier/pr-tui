@@ -22,22 +22,22 @@ const workflowFilesQuery = `query($owner: String!, $name: String!) {
   }
 }`
 
-// Workflows lists the repository's active workflows. The answer is kept, because workflow
-// files rarely change, and each caller gets its own copy, because callers filter what they get
-// in place.
+// Workflows lists the repository's active workflows. The answer is kept for a while, because
+// workflow files rarely change, and each caller gets its own copy, because callers filter what
+// they get in place.
 func (github *provider) Workflows(repository workflows.Repository) ([]workflows.Workflow, error) {
 	github.mutex.Lock()
 	known, cached := github.workflowsByRepository[repository]
 	github.mutex.Unlock()
-	if cached {
-		return slices.Clone(known), nil
+	if cached && github.now().Sub(known.listedAt) < workflowsLifetime {
+		return slices.Clone(known.workflows), nil
 	}
 	listed, err := fetchWorkflows(repository)
 	if err != nil {
 		return nil, err
 	}
 	github.mutex.Lock()
-	github.workflowsByRepository[repository] = listed
+	github.workflowsByRepository[repository] = cachedWorkflows{workflows: listed, listedAt: github.now()}
 	github.mutex.Unlock()
 	return slices.Clone(listed), nil
 }

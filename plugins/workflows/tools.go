@@ -2,6 +2,7 @@ package workflows
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 
@@ -135,10 +136,26 @@ func startAllowedWorkflow(provider Provider, settings boardSettings, repository 
 	if branch == "" {
 		branch = workflow.DefaultBranch
 	}
-	if err := provider.StartWorkflow(workflow, branch, request.Inputs); err != nil {
+	if err := provider.StartWorkflow(workflow, branch, withDefaults(workflow, request.Inputs)); err != nil {
 		return nil, err
 	}
 	return map[string]any{"repository": repository.FullName(), "workflow": workflow.Name, "branch": branch, "started": true}, nil
+}
+
+// withDefaults adds the default of each input the caller left out. The provider passes a
+// required input even when it is empty, so without this a required input that has a default
+// would be sent blank instead of getting that default.
+func withDefaults(workflow Workflow, values map[string]string) map[string]string {
+	filled := maps.Clone(values)
+	if filled == nil {
+		filled = map[string]string{}
+	}
+	for _, input := range workflow.Inputs {
+		if _, given := filled[input.Name]; !given && input.Default != "" {
+			filled[input.Name] = input.Default
+		}
+	}
+	return filled
 }
 
 // checkInputs rejects values the workflow does not accept, with the same rules as the form for a

@@ -59,6 +59,14 @@ func (configured section) matchesRun(run Run) bool {
 		(len(configured.triggers) == 0 || slices.Contains(configured.triggers, run.Trigger))
 }
 
+// coversRun says whether the section lists runs like this one, whatever the run's status is and
+// however many runs the section keeps, so that it can tell when a run leaves the section's rows.
+func (configured section) coversRun(run Run) bool {
+	return slices.Contains(configured.repositories, run.Repository) &&
+		matchesWorkflow(configured.workflows, run.Workflow, run.WorkflowFile) &&
+		(len(configured.triggers) == 0 || slices.Contains(configured.triggers, run.Trigger))
+}
+
 func (configured section) matchesWorkflow(workflow Workflow) bool {
 	if !matchesWorkflow(configured.workflows, workflow.Name, workflow.File) {
 		return false

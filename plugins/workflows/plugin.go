@@ -23,7 +23,7 @@ type workflowsPlugin struct{}
 func (*workflowsPlugin) Name() string { return pluginName }
 
 func (*workflowsPlugin) Description() string {
-	return "boards of GitHub Actions runs, workflows, and the merge queue; needs [workflows] repositories."
+	return "boards of CI workflow runs, workflows, and the merge queue; needs [workflows] repositories."
 }
 
 var adviceSources plugin.AdviceSources
@@ -52,6 +52,9 @@ func (*workflowsPlugin) Setup(host *plugin.Host) error {
 	host.AddChecksOf(provider)
 	host.AddTool(listWorkflowsTool(provider, settings))
 	host.AddTool(startWorkflowTool(provider, settings))
+	if feed, reported := runFeed(provider, settings.sections); reported {
+		host.AddFeed(feed)
+	}
 	for _, configured := range settings.sections {
 		var board plugin.Board
 		switch configured.kind {

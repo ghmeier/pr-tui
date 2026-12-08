@@ -6,6 +6,7 @@ import (
 	"path"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/ghmeier/pr-tui/plugins/workflows"
 )
@@ -19,15 +20,31 @@ func init() {
 type provider struct {
 	// repositories are the ones the plugin shows runs of, which prs --setup reads.
 	repositories []workflows.Repository
-	// workflowsByRepository keeps each repository's workflows for the life of the process,
-	// because their files rarely change and listing them takes two requests. Loads of
-	// several repositories run at the same time, so the map is guarded.
+	// workflowsByRepository keeps each repository's workflows for workflowsLifetime, because
+	// their files rarely change and listing them takes two requests. Loads of several
+	// repositories run at the same time, so the map is guarded.
 	mutex                 sync.Mutex
-	workflowsByRepository map[workflows.Repository][]workflows.Workflow
+	workflowsByRepository map[workflows.Repository]cachedWorkflows
+	// now tells the time that an entry's age is measured against.
+	now func() time.Time
+}
+
+// workflowsLifetime is how long a repository's workflows are kept, so that a workflow that is
+// added, removed, or changed shows up without restarting the program.
+const workflowsLifetime = 15 * time.Minute
+
+// cachedWorkflows is what was listed for a repository, and when.
+type cachedWorkflows struct {
+	workflows []workflows.Workflow
+	listedAt  time.Time
 }
 
 func newProvider(repositories []workflows.Repository) *provider {
-	return &provider{repositories: repositories, workflowsByRepository: map[workflows.Repository][]workflows.Workflow{}}
+	return &provider{
+		repositories:          repositories,
+		workflowsByRepository: map[workflows.Repository]cachedWorkflows{},
+		now:                   time.Now,
+	}
 }
 
 // baseName is the last element of a workflow's path. A run of a pull request names the

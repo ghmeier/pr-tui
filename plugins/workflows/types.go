@@ -72,7 +72,9 @@ const (
 type Run struct {
 	Repository Repository
 	ID         int64
-	URL        string
+	// Attempt counts from 1, and a re-run of the same run is the next attempt.
+	Attempt int
+	URL     string
 	// Workflow is the workflow's name, and WorkflowFile the base name of its file, such as
 	// deploy.yaml.
 	Workflow     string

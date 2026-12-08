@@ -13,6 +13,7 @@ import (
 // apiRun is the part of GitHub's workflow run that the board uses.
 type apiRun struct {
 	ID           int64     `json:"id"`
+	Attempt      int       `json:"run_attempt"`
 	Name         string    `json:"name"`
 	Path         string    `json:"path"`
 	DisplayTitle string    `json:"display_title"`
@@ -31,7 +32,7 @@ type apiRun struct {
 
 func (run apiRun) neutral(repository workflows.Repository) workflows.Run {
 	return workflows.Run{
-		Repository: repository, ID: run.ID, URL: run.URL, Workflow: run.Name, WorkflowFile: baseName(run.Path),
+		Repository: repository, ID: run.ID, Attempt: run.Attempt, URL: run.URL, Workflow: run.Name, WorkflowFile: baseName(run.Path),
 		Title: run.DisplayTitle, Branch: run.HeadBranch, Trigger: triggerOfEvent(run.Event),
 		Status: statusOf(run.Status, run.Conclusion), Actor: run.Actor.Login,
 		CreatedAt: run.CreatedAt, StartedAt: run.RunStartedAt, UpdatedAt: run.UpdatedAt,

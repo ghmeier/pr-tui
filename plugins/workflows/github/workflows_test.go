@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/ghmeier/pr-tui/plugins/workflows"
 )
@@ -158,11 +159,14 @@ func TestWorkflowsOfARepositoryWithoutAnyAreNotFollowedByAFileRequest(t *testing
 	stub.assertCommands(t, apiCommand(workflowsEndpoint))
 }
 
-func TestWorkflowsAreFetchedOncePerRepositoryForTheLifeOfTheProvider(t *testing.T) {
+func TestWorkflowsAreFetchedOncePerRepositoryWithinTheirLifetime(t *testing.T) {
 	stub := stubShellWith(t, answerWorkflowCalls)
 	provider := newProvider(nil)
+	now := time.Now()
+	provider.now = func() time.Time { return now }
 
 	first, _ := provider.Workflows(storefront)
+	now = now.Add(workflowsLifetime - time.Second)
 	second, _ := provider.Workflows(storefront)
 
 	if !reflect.DeepEqual(first, second) {
@@ -171,6 +175,23 @@ func TestWorkflowsAreFetchedOncePerRepositoryForTheLifeOfTheProvider(t *testing.
 	stub.mutex.Lock()
 	defer stub.mutex.Unlock()
 	if len(stub.commands) != 2 {
+		t.Fatalf("commands = %v", stub.commands)
+	}
+}
+
+func TestWorkflowsAreFetchedAgainOnceTheirLifetimeHasPassed(t *testing.T) {
+	stub := stubShellWith(t, answerWorkflowCalls)
+	provider := newProvider(nil)
+	now := time.Now()
+	provider.now = func() time.Time { return now }
+
+	provider.Workflows(storefront)
+	now = now.Add(workflowsLifetime)
+	provider.Workflows(storefront)
+
+	stub.mutex.Lock()
+	defer stub.mutex.Unlock()
+	if len(stub.commands) != 4 {
 		t.Fatalf("commands = %v", stub.commands)
 	}
 }

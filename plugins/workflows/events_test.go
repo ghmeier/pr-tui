@@ -2,18 +2,41 @@ package workflows
 
 import (
 	"testing"
+	"time"
 
 	"github.com/ghmeier/pr-tui/internal/plugin"
 	"github.com/ghmeier/pr-tui/internal/plugin/plugintest"
 )
 
 // newWishlistRun is a manual deploy of the storefront that is running, which no fixture run is.
+// It started just now, because the host drops events about things that happened before it
+// began to watch.
 func newWishlistRun(branch string) Run {
+	now := time.Now()
 	return Run{
-		Repository: storefrontRepository, ID: 103, URL: "https://example.test/storefront/runs/103", Workflow: "Deploy",
+		Repository: storefrontRepository, ID: 103, Attempt: 1, URL: "https://example.test/storefront/runs/103", Workflow: "Deploy",
 		WorkflowFile: "deploy.yaml", Title: "Ship the wishlist", Branch: branch, Trigger: TriggerManual, Status: RunStatusRunning,
-		Actor: "operator", CreatedAt: at(13, 0), StartedAt: at(13, 0),
+		Actor: "operator", CreatedAt: now, StartedAt: now, UpdatedAt: now,
 	}
+}
+
+// startedFeed starts a host over the sections with a recorder of its events, and returns a function
+// that polls the feed of runs. The runs that the provider lists when it returns are the baseline,
+// which reports nothing.
+func startedFeed(t *testing.T, provider *fakeProvider, sections string) (poll func(), recorder *eventRecorder) {
+	t.Helper()
+	recorder = &eventRecorder{}
+	host, err := hostFor(t, provider, sections, recorder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	model := host.Model()
+	plugintest.Resize(t, model, 160, 40)
+	plugintest.Start(t, model)
+	poll = func() { plugintest.Settle(t, model, host.PollFeed(pluginName)) }
+	poll()
+	recorder.take()
+	return poll, recorder
 }
 
 func eventOf(t *testing.T, events []plugin.Event, kind string) plugin.Event {
@@ -27,25 +50,22 @@ func eventOf(t *testing.T, events []plugin.Event, kind string) plugin.Event {
 	return plugin.Event{}
 }
 
-func TestRunsSectionReportsNothingOnItsFirstLoad(t *testing.T) {
+func TestRunsFeedReportsNothingForTheRunsListedWhenItStarts(t *testing.T) {
 	recorder := &eventRecorder{}
 	startedModel(t, newFakeProvider(), deploysSection, recorder)
 
 	if events := recorder.take(); len(events) != 0 {
-		t.Fatalf("the first load reported %v", events)
+		t.Fatalf("the first poll reported %v", events)
 	}
 }
 
-func TestRunsSectionReportsARunThatAppearsRunningAsStartedWithItsActor(t *testing.T) {
+func TestRunsFeedReportsARunThatAppearsRunningAsStartedWithItsActor(t *testing.T) {
 	provider := newFakeProvider()
-	recorder := &eventRecorder{}
-	model := startedModel(t, provider, deploysSection, recorder)
+	poll, recorder := startedFeed(t, provider, deploysSection)
 	started := newWishlistRun("wishlist")
-	provider.mutex.Lock()
-	provider.runs[storefrontRepository] = append(provider.runs[storefrontRepository], started)
-	provider.mutex.Unlock()
+	provider.addRun(started)
 
-	plugintest.Press(t, model, "r")
+	poll()
 
 	events := recorder.take()
 	if len(events) != 1 {
@@ -58,91 +78,94 @@ func TestRunsSectionReportsARunThatAppearsRunningAsStartedWithItsActor(t *testin
 	if want := started.Repository.Name + " " + started.Workflow + ": started on " + started.Branch + " (" + started.Title + ")"; event.Summary != want {
 		t.Errorf("summary = %q, want %q", event.Summary, want)
 	}
-	if want := boardName("Deploys"); event.Board != want {
-		t.Errorf("board = %q, want %q", event.Board, want)
+	if event.Board != pluginName {
+		t.Errorf("board = %q, want %q", event.Board, pluginName)
 	}
 }
 
-func TestRunsSectionReportsARunThatFinishesFailedAsFailed(t *testing.T) {
+func TestRunsFeedReportsTheFinishOfARunThatNoLongerMatchesTheSectionsStatusFilter(t *testing.T) {
 	provider := newFakeProvider()
-	recorder := &eventRecorder{}
-	model := startedModel(t, provider, deploysSection, recorder)
 	running := provider.runs[storefrontRepository][1]
-	provider.changeRun(running.URL, func(run *Run) { run.Status = RunStatusFailed })
+	poll, recorder := startedFeed(t, provider, runsWithStatus(RunStatusRunning.name()))
+	provider.changeRun(running.URL, func(run *Run) {
+		run.Status = RunStatusSucceeded
+		run.UpdatedAt = time.Now()
+	})
 
-	plugintest.Press(t, model, "r")
+	poll()
 
-	events := recorder.take()
-	if len(events) != 1 {
-		t.Fatalf("expected one event, got %v", events)
+	finished := eventOf(t, recorder.take(), EventRunSucceeded)
+	if finished.RowKey != running.URL {
+		t.Errorf("unexpected event %+v", finished)
 	}
-	if events[0].Kind != EventRunFailed || events[0].RowKey != running.URL {
-		t.Errorf("unexpected event %+v", events[0])
+	// The section's own load asks with its status filter, and the feed asks for a bigger window
+	// with none.
+	feedQueries := 0
+	for _, query := range provider.recordedQueries() {
+		if query.Limit == runFeedLimit {
+			feedQueries++
+			if len(query.Statuses) != 0 {
+				t.Errorf("the feed narrowed its query to %v", query.Statuses)
+			}
+		}
 	}
-
-	plugintest.Press(t, model, "r")
-
-	if again := recorder.take(); len(again) != 0 {
-		t.Errorf("a refresh with no change reported %v", again)
+	if feedQueries == 0 {
+		t.Error("the feed asked for no runs")
 	}
 }
 
-func TestWorkflowsSectionReportsANewLastRunAsStartedAndThenItsOutcome(t *testing.T) {
+func TestRunsFeedReportsARunThatIsFinishedWhenFirstSeenOnlyByHowItEnded(t *testing.T) {
 	provider := newFakeProvider()
-	recorder := &eventRecorder{}
-	model := startedModel(t, provider, allWorkflowsSection, recorder)
-	deploy := provider.workflows[storefrontRepository][0]
-	next := newWishlistRun("main")
-	provider.mutex.Lock()
-	provider.latestRuns[latestRunKey(deploy)] = next
-	provider.mutex.Unlock()
+	poll, recorder := startedFeed(t, provider, deploysSection)
+	finished := newWishlistRun("main")
+	finished.Status = RunStatusCancelled
+	provider.addRun(finished)
 
-	plugintest.Press(t, model, "r")
-
-	started := eventOf(t, recorder.take(), EventRunStarted)
-	if started.Actor != next.Actor || started.RowKey != (WorkflowRow{Workflow: deploy}).Key() || started.Board != boardName("All") {
-		t.Errorf("unexpected event %+v", started)
-	}
-
-	provider.changeRun(next.URL, func(run *Run) { run.Status = RunStatusSucceeded })
-	plugintest.Press(t, model, "r")
+	poll()
 
 	events := recorder.take()
-	if len(events) != 1 || events[0].Kind != EventRunSucceeded {
-		t.Fatalf("expected one succeeded event, got %v", events)
-	}
-}
-
-func TestRunChangesReportsAFinishedRunThatIsNewAsItsOutcomeOnly(t *testing.T) {
-	row := RunRow{Run: Run{URL: "https://example.test/runs/1"}}
-	finished := Run{URL: row.Run.URL, Status: RunStatusCancelled}
-
-	events := runChanges("board", row, nil, finished)
-
 	if len(events) != 1 || events[0].Kind != EventRunCancelled {
 		t.Fatalf("expected only a cancelled event, got %v", events)
 	}
 }
 
-func TestRunChangesReportsARerunOfAFinishedRunAsStarted(t *testing.T) {
-	row := RunRow{}
-	before := Run{URL: "https://example.test/runs/1", Status: RunStatusFailed}
-	after := before
-	after.Status = RunStatusQueued
+func TestRunsFeedReportsARunOnceWhenTwoSectionsCoverIt(t *testing.T) {
+	provider := newFakeProvider()
+	poll, recorder := startedFeed(t, provider, deploysSection+runsWithStatus(RunStatusRunning.name()))
+	provider.addRun(newWishlistRun("main"))
 
-	events := runChanges("board", row, &before, after)
+	poll()
 
-	if len(events) != 1 || events[0].Kind != EventRunStarted {
-		t.Fatalf("expected a started event, got %v", events)
+	if events := recorder.take(); len(events) != 1 || events[0].Kind != EventRunStarted {
+		t.Fatalf("expected one started event, got %v", events)
 	}
 }
 
-func TestRunChangesReportsNothingForASkippedRun(t *testing.T) {
-	before := Run{URL: "https://example.test/runs/1", Status: RunStatusQueued}
-	after := before
-	after.Status = RunStatusSkipped
+func TestRunsFeedReportsARerunAsStartedAgain(t *testing.T) {
+	provider := newFakeProvider()
+	first := newWishlistRun("main")
+	provider.addRun(first)
+	poll, recorder := startedFeed(t, provider, deploysSection)
+	provider.changeRun(first.URL, func(run *Run) { run.Attempt = first.Attempt + 1 })
 
-	if events := runChanges("board", RunRow{}, &before, after); len(events) != 0 {
-		t.Fatalf("a skipped run reported %v", events)
+	poll()
+
+	started := eventOf(t, recorder.take(), EventRunStarted)
+	if attempt := started.Row.(RunRow).Run.Attempt; attempt != first.Attempt+1 {
+		t.Errorf("the event is about attempt %d, expected %d", attempt, first.Attempt+1)
+	}
+}
+
+func TestRunsFeedReportsNothingForARunNoSectionCovers(t *testing.T) {
+	provider := newFakeProvider()
+	poll, recorder := startedFeed(t, provider, deploysSection)
+	uncovered := newWishlistRun("main")
+	uncovered.Workflow, uncovered.WorkflowFile = "Checks", "checks.yml"
+	provider.addRun(uncovered)
+
+	poll()
+
+	if events := recorder.take(); len(events) != 0 {
+		t.Fatalf("a run of a workflow no section lists reported %v", events)
 	}
 }

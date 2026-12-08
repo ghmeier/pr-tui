@@ -169,6 +169,12 @@ func (fake *fakeProvider) recordedQueries() []RunQuery {
 	return append([]RunQuery(nil), fake.queries...)
 }
 
+func (fake *fakeProvider) addRun(run Run) {
+	fake.mutex.Lock()
+	defer fake.mutex.Unlock()
+	fake.runs[run.Repository] = append(fake.runs[run.Repository], run)
+}
+
 func (fake *fakeProvider) loadsOfJobs() int {
 	fake.mutex.Lock()
 	defer fake.mutex.Unlock()

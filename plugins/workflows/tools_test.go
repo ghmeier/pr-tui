@@ -89,13 +89,18 @@ func TestStartWorkflowStartsAnAllowedWorkflowOnTheGivenBranchWithTheGivenInputs(
 	deploy := provider.workflows[storefrontRepository][0]
 	client := servedTools(t, provider, deployAllowed)
 	inputs := map[string]string{"command": "migrate", "environment": "production", "replicas": "3"}
+	// The inputs that the caller leaves out get their defaults.
+	expected := map[string]string{
+		"command": "migrate", "environment": "production", "replicas": "3",
+		deploy.Inputs[1].Name: deploy.Inputs[1].Default, deploy.Inputs[3].Name: deploy.Inputs[3].Default,
+	}
 
 	text, failed := client.Call(t, "start_workflow", map[string]any{
 		"repository": storefrontRepository.FullName(), "workflow": deploy.Name, "branch": "release", "inputs": inputs,
 	})
 
 	started := provider.startedWorkflows()
-	if failed || len(started) != 1 || started[0].workflow.File != deploy.File || started[0].branch != "release" || fmt.Sprint(started[0].inputs) != fmt.Sprint(inputs) {
+	if failed || len(started) != 1 || started[0].workflow.File != deploy.File || started[0].branch != "release" || fmt.Sprint(started[0].inputs) != fmt.Sprint(expected) {
 		t.Fatalf("result = %q, failed = %v, started = %+v", text, failed, started)
 	}
 }
@@ -111,6 +116,25 @@ func TestStartWorkflowRunsOnTheDefaultBranchWhenNoneIsGiven(t *testing.T) {
 
 	started := provider.startedWorkflows()
 	if failed || len(started) != 1 || started[0].branch != deploy.DefaultBranch {
+		t.Fatalf("result = %q, failed = %v, started = %+v", text, failed, started)
+	}
+}
+
+func TestStartWorkflowPassesTheDefaultOfARequiredInputTheCallerLeavesOut(t *testing.T) {
+	provider := newFakeProvider()
+	deploy := provider.workflows[storefrontRepository][0]
+	requiredWithDefault := slices.Clone(deploy.Inputs)
+	size := &requiredWithDefault[1]
+	size.Required = true
+	provider.workflows[storefrontRepository][0].Inputs = requiredWithDefault
+	client := servedTools(t, provider, deployAllowed)
+
+	text, failed := client.Call(t, "start_workflow", map[string]any{
+		"repository": storefrontRepository.FullName(), "workflow": deploy.Name, "inputs": map[string]string{"command": "migrate"},
+	})
+
+	started := provider.startedWorkflows()
+	if failed || len(started) != 1 || started[0].inputs[size.Name] != size.Default {
 		t.Fatalf("result = %q, failed = %v, started = %+v", text, failed, started)
 	}
 }

@@ -20,18 +20,51 @@ func openedScreen(t *testing.T, provider *fakeProvider) *plugin.Model {
 	return model
 }
 
-func TestRunScreenHeaderNamesTheRepositoryWorkflowTitleAndStatus(t *testing.T) {
+func TestRunScreenHeaderNamesTheRepositoryWorkflowAndTitle(t *testing.T) {
 	provider := newFakeProvider()
 	run := provider.runs[storefrontRepository][1]
 
 	model := openedScreen(t, provider)
 
 	header := strings.Split(screen(model), "\n")[0]
-	for _, expected := range []string{run.Repository.FullName() + "  " + run.Workflow, run.Title, run.Status.mark() + " " + run.Status.name()} {
+	for _, expected := range []string{run.Repository.FullName() + "  " + run.Workflow, run.Title} {
 		if !strings.Contains(header, expected) {
 			t.Fatalf("header = %q, expected it to contain %q", header, expected)
 		}
 	}
+}
+
+func TestRunScreenHeaderShowsTheWorstConclusionOfTheJobsAfterAReload(t *testing.T) {
+	provider := newFakeProvider()
+	run := provider.runs[storefrontRepository][1]
+	jobs := provider.jobs[run.ID]
+	provider.mutex.Lock()
+	provider.jobs[run.ID] = []Job{jobs[0]}
+	provider.mutex.Unlock()
+	model := openedScreen(t, provider)
+	assertShows(t, model, RunStatusSucceeded.mark()+" "+RunStatusSucceeded.name())
+
+	provider.mutex.Lock()
+	provider.jobs[run.ID] = jobs
+	provider.mutex.Unlock()
+	plugintest.Press(t, model, "r")
+
+	header := strings.Split(screen(model), "\n")[0]
+	if want := RunStatusFailed.mark() + " " + RunStatusFailed.name(); !strings.Contains(header, want) {
+		t.Fatalf("header = %q, expected it to contain %q", header, want)
+	}
+}
+
+func TestRunScreenHeaderKeepsTheRunsStatusWhileAJobIsStillGoing(t *testing.T) {
+	provider := newFakeProvider()
+	run := provider.runs[storefrontRepository][1]
+	provider.mutex.Lock()
+	provider.jobs[run.ID] = []Job{{Name: "build", Status: RunStatusFailed}, {Name: "release", Status: RunStatusRunning}}
+	provider.mutex.Unlock()
+
+	model := openedScreen(t, provider)
+
+	assertShows(t, model, run.Status.mark()+" "+run.Status.name())
 }
 
 func TestRunScreenListsEveryJobWithItsMarkAndDuration(t *testing.T) {

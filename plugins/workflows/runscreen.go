@@ -128,6 +128,45 @@ func (screen *runScreen) handleKey(key string) (plugin.Screen, tea.Cmd) {
 	return screen, nil
 }
 
+// headerRun is the run as its jobs show it once they have all finished, which is more recent
+// than the run as it was when the screen opened: it has the worst conclusion of its jobs and ends
+// when the last job did. The provider has no way to ask for one run, so the jobs are what a
+// reload can learn from.
+func (screen *runScreen) headerRun() Run {
+	run := screen.run
+	if len(screen.jobs) == 0 || slices.ContainsFunc(screen.jobs, func(job Job) bool { return !job.Status.finished() }) {
+		return run
+	}
+	run.Status = RunStatusSkipped
+	var lastEnd time.Time
+	for _, job := range screen.jobs {
+		if conclusionRank(job.Status) > conclusionRank(run.Status) {
+			run.Status = job.Status
+		}
+		if job.CompletedAt.After(lastEnd) {
+			lastEnd = job.CompletedAt
+		}
+	}
+	if !lastEnd.IsZero() {
+		run.UpdatedAt = lastEnd
+	}
+	return run
+}
+
+// conclusionRank orders how a run ended by how much a person needs to know: failed, then
+// cancelled, then succeeded.
+func conclusionRank(status RunStatus) int {
+	switch status {
+	case RunStatusFailed:
+		return 3
+	case RunStatusCancelled:
+		return 2
+	case RunStatusSucceeded:
+		return 1
+	}
+	return 0
+}
+
 // urlToOpen is the selected job's page, or the run's when there is no job to select.
 func (screen *runScreen) urlToOpen() string {
 	if screen.cursor < len(screen.jobs) && screen.jobs[screen.cursor].URL != "" {
@@ -186,7 +225,7 @@ func (screen *runScreen) Help() []string {
 func (screen *runScreen) View(width, height int) string {
 	screen.height = height
 	now := time.Now()
-	run := screen.run
+	run := screen.headerRun()
 	status := run.Status.mark() + " " + run.Status.name()
 	if text := durationText(run.duration(now)); text != "" {
 		status += " · " + text

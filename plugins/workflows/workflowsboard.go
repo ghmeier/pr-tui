@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/ghmeier/pr-tui/internal/plugin"
 	"github.com/ghmeier/pr-tui/internal/ui"
@@ -30,10 +31,10 @@ type lastRun struct {
 }
 
 func workflowsBoard(provider Provider, configured section) plugin.Board {
-	name := boardName(configured.title)
+	fallbacks := newLatestRunFallbacks(provider)
 	workflowOf := func(row plugin.Row) Workflow { return row.(WorkflowRow).Workflow }
 	return plugin.Board{
-		Name:    name,
+		Name:    boardName(configured.title),
 		Title:   configured.title,
 		Tab:     tabTitle,
 		RowNoun: "workflows",
@@ -43,8 +44,7 @@ func workflowsBoard(provider Provider, configured section) plugin.Board {
 			textColumn("Workflow", 0, true, func(row plugin.Row) string { return workflowOf(row).Name }),
 			textColumn("Schedule", 30, false, func(row plugin.Row) string { return strings.Join(workflowOf(row).Schedules, ", ") }),
 			{Header: lastRunHeader, Cell: func(_ plugin.Row, data any) []ui.Segment { return lastRunSegments(data) },
-				Load:    func(rows []plugin.Row) []plugin.Fetch { return fetchLastRuns(provider, rows) },
-				Changes: lastRunChanges(name)},
+				Load: func(rows []plugin.Row) []plugin.Fetch { return fetchLastRuns(provider, fallbacks, rows) }},
 		},
 		Actions: []plugin.Action{
 			{Key: "enter", Label: "jobs", Run: func(selection plugin.Selection) plugin.Effect {
@@ -87,7 +87,7 @@ func loadWorkflows(provider Provider, configured section) ([]plugin.Row, error) 
 // fetchLastRuns makes one fetch for each repository, so that a slow repository leaves only its
 // own cells loading. A fetch asks for the repository's recent runs once, which answers for most
 // workflows, and asks for the latest run of only the workflows that had none among them.
-func fetchLastRuns(provider Provider, rows []plugin.Row) []plugin.Fetch {
+func fetchLastRuns(provider Provider, fallbacks *latestRunFallbacks, rows []plugin.Row) []plugin.Fetch {
 	var repositories []Repository
 	rowsByRepository := map[Repository][]plugin.Row{}
 	for _, row := range rows {
@@ -100,7 +100,7 @@ func fetchLastRuns(provider Provider, rows []plugin.Row) []plugin.Fetch {
 	fetches := make([]plugin.Fetch, len(repositories))
 	for index, repository := range repositories {
 		fetches[index] = func() (map[string]any, error) {
-			return lastRunsOf(provider, repository, rowsByRepository[repository])
+			return lastRunsOf(provider, fallbacks, repository, rowsByRepository[repository])
 		}
 	}
 	return fetches
@@ -108,7 +108,7 @@ func fetchLastRuns(provider Provider, rows []plugin.Row) []plugin.Fetch {
 
 // lastRunsOf loads the last run of the rows' workflows, which all belong to the repository. A
 // workflow whose own lookup fails is left out, so that it alone stays unloaded.
-func lastRunsOf(provider Provider, repository Repository, rows []plugin.Row) (map[string]any, error) {
+func lastRunsOf(provider Provider, fallbacks *latestRunFallbacks, repository Repository, rows []plugin.Row) (map[string]any, error) {
 	recent, err := provider.LatestRuns(repository)
 	if err != nil {
 		return nil, err
@@ -125,17 +125,74 @@ func lastRunsOf(provider Provider, repository Repository, rows []plugin.Row) (ma
 		group.Add(1)
 		go func() {
 			defer group.Done()
-			run, exists, err := provider.LatestRun(workflow)
-			if err != nil {
+			latest, answered := fallbacks.latestRun(workflow)
+			if !answered {
 				return
 			}
 			mutex.Lock()
 			defer mutex.Unlock()
-			values[row.Key()] = lastRun{run: run, exists: exists}
+			values[row.Key()] = latest
 		}()
 	}
 	group.Wait()
 	return values, nil
+}
+
+// latestRunFallbacks answers the Last run of a workflow that is missing from its repository's
+// recent runs, and remembers each answer, including that the workflow never ran, so that a
+// refresh does not ask again for a workflow that has not had a run in a long time.
+type latestRunFallbacks struct {
+	provider Provider
+	// now tells the time that an answer's age is measured against.
+	now func() time.Time
+	// slots bounds the lookups in flight across all repositories.
+	slots   chan struct{}
+	mutex   sync.Mutex
+	answers map[string]latestRunAnswer
+}
+
+// latestRunAnswerLifetime is how long an answer is reused before the provider is asked again.
+const latestRunAnswerLifetime = time.Hour
+
+// concurrentLatestRunLookups bounds the lookups of workflows that are missing from the recent
+// runs, because each one is a request and a repository can have many such workflows.
+const concurrentLatestRunLookups = 4
+
+type latestRunAnswer struct {
+	latest   lastRun
+	answered time.Time
+}
+
+func newLatestRunFallbacks(provider Provider) *latestRunFallbacks {
+	return &latestRunFallbacks{
+		provider: provider,
+		now:      time.Now,
+		slots:    make(chan struct{}, concurrentLatestRunLookups),
+		answers:  map[string]latestRunAnswer{},
+	}
+}
+
+// latestRun is the workflow's last run. It reports false when the lookup failed, which is not
+// remembered, so that the next refresh tries again.
+func (fallbacks *latestRunFallbacks) latestRun(workflow Workflow) (lastRun, bool) {
+	key := WorkflowRow{Workflow: workflow}.Key()
+	fallbacks.mutex.Lock()
+	known, remembered := fallbacks.answers[key]
+	fallbacks.mutex.Unlock()
+	if remembered && fallbacks.now().Sub(known.answered) < latestRunAnswerLifetime {
+		return known.latest, true
+	}
+	fallbacks.slots <- struct{}{}
+	run, exists, err := fallbacks.provider.LatestRun(workflow)
+	<-fallbacks.slots
+	if err != nil {
+		return lastRun{}, false
+	}
+	latest := lastRun{run: run, exists: exists}
+	fallbacks.mutex.Lock()
+	fallbacks.answers[key] = latestRunAnswer{latest: latest, answered: fallbacks.now()}
+	fallbacks.mutex.Unlock()
+	return latest, true
 }
 
 func lastRunSegments(data any) []ui.Segment {

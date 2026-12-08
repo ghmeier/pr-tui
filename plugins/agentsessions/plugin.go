@@ -27,7 +27,7 @@ type agentSessionsPlugin struct {
 func (*agentSessionsPlugin) Name() string { return pluginName }
 
 func (*agentSessionsPlugin) Description() string {
-	return "shows the Claude Code session working on each pull request and sends it messages; needs claude."
+	return "shows the agent session working on each pull request and sends it messages; needs the session provider's program on the PATH."
 }
 
 var adviceSources plugin.AdviceSources
@@ -68,9 +68,6 @@ func (sessions *agentSessionsPlugin) Setup(host *plugin.Host) error {
 		return err
 	}
 	host.AddChecksOf(provider)
-	if len(settings.windowCommand) > 0 {
-		host.AddCheck(windowCommandCheck(settings.windowCommand))
-	}
 	if host.ToolServerURL() != "" {
 		provider = replyLineProvider{Provider: provider}
 	}
@@ -78,6 +75,9 @@ func (sessions *agentSessionsPlugin) Setup(host *plugin.Host) error {
 		host.AddTool(tool)
 	}
 	if host.Enabled(pullrequests.BoardName) {
+		if len(settings.windowCommand) > 0 {
+			host.AddCheck(windowCommandCheck(settings.windowCommand))
+		}
 		host.AddTool(newSessionStarter(provider, settings.windowCommand, sessions.now).tool())
 		host.AddColumn(pullrequests.BoardName, pullRequestColumn(provider))
 		host.AddAction(pullrequests.BoardName, pullRequestMessageAction(provider))
