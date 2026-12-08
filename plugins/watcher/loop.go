@@ -36,7 +36,10 @@ const keptTurns = 200
 // isInteresting says whether the event is one the watcher should wake for: every event except the
 // watcher's own, which would wake it again in a loop, and those the person ignores.
 func (loop *turnLoop) isInteresting(event plugin.Event) bool {
-	return event.Board != pluginName && !slices.ContainsFunc(loop.ignoredEvents, func(ignored ignoredEvent) bool { return ignored.matches(event) })
+	if event.Board == pluginName {
+		return false
+	}
+	return !slices.ContainsFunc(loop.ignoredEvents, func(ignored ignoredEvent) bool { return ignored.matches(event) })
 }
 
 // turnLoop runs one turn at a time for the events and messages it is given. They arrive on the
@@ -50,8 +53,7 @@ type turnLoop struct {
 	wait            func(time.Duration) <-chan time.Time
 	settle          time.Duration
 	settleCeiling   time.Duration
-	// ignoredEvents never wake the loop.
-	ignoredEvents []ignoredEvent
+	ignoredEvents   []ignoredEvent
 	// inScope, when set, decides which events may wake the loop. It runs where receive is called.
 	inScope func(event plugin.Event) bool
 	// stop ends the goroutine, which tests need and the program never does.
@@ -84,9 +86,9 @@ type turnLoop struct {
 	pauseAnnounced bool
 }
 
-func newTurnLoop(provider Provider, maxTurnsPerHour int, publish func(events ...plugin.Event)) *turnLoop {
+func newTurnLoop(provider Provider, maxTurnsPerHour int, ignoredEvents []ignoredEvent, publish func(events ...plugin.Event)) *turnLoop {
 	return &turnLoop{
-		provider: provider, maxTurnsPerHour: maxTurnsPerHour, publish: publish,
+		provider: provider, maxTurnsPerHour: maxTurnsPerHour, ignoredEvents: ignoredEvents, publish: publish,
 		now: time.Now, wait: time.After, settle: settleDelay, settleCeiling: settleCeiling,
 		stop: make(chan struct{}), wake: make(chan struct{}, 1), urgent: make(chan struct{}, 1),
 	}

@@ -25,6 +25,7 @@ type ignoredEvent struct {
 	kind  string
 }
 
+// matches says whether the event is on the ignored board and of the ignored kind.
 func (ignored ignoredEvent) matches(event plugin.Event) bool {
 	return (ignored.board == "" || ignored.board == event.Board) && (ignored.kind == "" || ignored.kind == event.Kind)
 }

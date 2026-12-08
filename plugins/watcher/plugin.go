@@ -44,8 +44,7 @@ func (*watcherPlugin) Setup(host *plugin.Host) error {
 	if err != nil {
 		return err
 	}
-	loop := newTurnLoop(provider, loaded.maxTurnsPerHour, host.Publish)
-	loop.ignoredEvents = loaded.ignoredEvents
+	loop := newTurnLoop(provider, loaded.maxTurnsPerHour, loaded.ignoredEvents, host.Publish)
 	loop.inScope = func(event plugin.Event) bool { return inScope(host, loaded.tiers, event) }
 	suggestions := &suggestionBook{}
 	host.AddTool(suggestTool(suggestions, loaded.tiers, host.Publish, time.Now))
