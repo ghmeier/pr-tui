@@ -411,3 +411,17 @@ func TestCopyEffectThatFailsShowsFailedWithTheFirstLineOnly(t *testing.T) {
 		t.Fatalf("status = %q", status)
 	}
 }
+
+func TestConfirmedEffectWithoutACommandLeavesNoWorkingNotice(t *testing.T) {
+	model := modelForBoard(t, boardWithEffect(func(fakeRow) Effect {
+		return Effect{Confirm: "Really?", Then: func() tea.Msg { return nil }}
+	}))
+	plugintest.Press(t, model, "x")
+
+	_, command := model.Update(plugintest.KeyMessage("y"))
+
+	if strings.Contains(statusLine(model), "Working…") {
+		t.Fatalf("status = %q", statusLine(model))
+	}
+	plugintest.Settle(t, model, command)
+}

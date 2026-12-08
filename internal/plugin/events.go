@@ -64,7 +64,8 @@ func (host *Host) Subscribe(handler func(events []Event) tea.Cmd) {
 
 // Publish sends events to the subscribers. It is safe from any goroutine.
 func (host *Host) Publish(events ...Event) {
-	if len(events) == 0 {
+	// Nothing listens when no one subscribed, so a queued batch would never be taken.
+	if len(events) == 0 || len(host.events.handlers) == 0 {
 		return
 	}
 	events = stampTimes(slices.Clone(events), time.Now())

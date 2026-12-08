@@ -1,7 +1,9 @@
 package pullrequests
 
 import (
+	"errors"
 	"fmt"
+	"sync"
 
 	"github.com/ghmeier/pr-tui/internal/plugin"
 )
@@ -55,20 +57,31 @@ func reviewVerb(state ReviewState) string {
 
 // pollTimeline lists what happened on the open pull requests of every repository the board loads.
 // It runs on a background goroutine, so it reads nothing from the board. Bots comment on every
-// push, so what they do is left out. A repository that cannot be listed fails the poll, which the
-// host skips.
+// push, so what they do is left out. The repositories are listed at the same time, and the events
+// keep the order of the repositories. A repository that cannot be listed does not hold back the
+// others: its failure, named by the repository, comes back beside their events.
 func (board *pullRequestBoard) pollTimeline() ([]plugin.Event, error) {
+	repositories := board.provider.Repositories()
+	// Each goroutine writes only its own element, so no lock is needed before the wait.
+	listed := make([][]TimelineItem, len(repositories))
+	failures := make([]error, len(repositories))
+	var group sync.WaitGroup
+	for index, repository := range repositories {
+		group.Go(func() {
+			var err error
+			if listed[index], err = board.provider.Timeline(repository); err != nil {
+				failures[index] = fmt.Errorf("%s: %w", repository.FullName(), err)
+			}
+		})
+	}
+	group.Wait()
 	var events []plugin.Event
-	for _, repository := range board.provider.Repositories() {
-		items, err := board.provider.Timeline(repository)
-		if err != nil {
-			return nil, err
-		}
+	for _, items := range listed {
 		for _, item := range items {
 			if event, reported := timelineEvent(item); reported && !item.ActorIsBot {
 				events = append(events, event)
 			}
 		}
 	}
-	return events, nil
+	return events, errors.Join(failures...)
 }

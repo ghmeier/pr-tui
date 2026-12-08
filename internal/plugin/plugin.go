@@ -470,14 +470,19 @@ type Feed struct {
 	// Name tells feeds apart, and is what Host.PollFeed takes.
 	Name string
 	// Poll runs on a background goroutine, so state that it shares with the update loop needs a
-	// lock. The host never runs two polls of one feed at once. It returns everything the source lists now, in the order to deliver it; listing events
-	// that earlier polls returned is expected. An event whose ID an earlier poll returned is
-	// dropped. An event with no ID is never dropped, so every poll after the first delivers it.
-	// The first successful poll only records what the source lists and delivers nothing, and events
-	// that happened before the program started are never delivered: one dated more than a few
-	// minutes before the first poll is dropped even when its ID is new, such as that of a pull
-	// request that only now appears in the list. An error
-	// skips that poll, and the next one is tried at the Interval.
+	// lock. The host never runs two polls of one feed at once. It returns everything the source
+	// lists now, in the order to deliver it; listing events that earlier polls returned is
+	// expected. An event whose ID an earlier poll returned is dropped. An event with no ID is never
+	// dropped, so every poll after the first delivers it. The first poll only records what the
+	// source lists and delivers nothing, and events that happened before the program started are
+	// never delivered: one dated more than a few minutes before the first poll is dropped even
+	// when its ID is new, such as that of a pull request that only now appears in the list.
+	//
+	// Poll may return events together with an error, such as the events of the repositories that
+	// could be listed and the failure of the one that could not. The host delivers the events as
+	// usual and shows the error on the boards of the plugin that added the feed. An error with no
+	// events changes nothing else, so it never becomes the first poll, and the next poll is tried
+	// at the Interval.
 	Poll func() ([]Event, error)
 	// Interval is how often to poll. Zero means the configured refresh_interval.
 	Interval time.Duration

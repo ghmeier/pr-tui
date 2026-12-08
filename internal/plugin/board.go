@@ -37,6 +37,11 @@ type boardState struct {
 	// loading is true from the start of a load until the newest load's result arrives, so that
 	// a timer never starts a second load alongside it.
 	loading bool
+	// reloadAgain is true when a load was asked for while one was running, so that one more starts
+	// when it finishes and the board does not end up showing data older than the request.
+	reloadAgain bool
+	// owner is the name of the plugin that registered the board.
+	owner string
 	// finishedAt is when the newest load's result last arrived, whether or not it succeeded.
 	finishedAt time.Time
 	// timers numbers the refresh timers of this board.
@@ -230,7 +235,6 @@ func (board *boardState) cells() [][][]ui.Segment {
 	return cells
 }
 
-// rowHeights is how many lines each visible row takes when the table is drawn width cells wide.
 // rowHeights is how many lines each visible row takes. Only a wrapping column makes a row taller,
 // so a board without one skips building its cells, which the host does for every board on every
 // update.

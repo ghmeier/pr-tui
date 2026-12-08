@@ -291,3 +291,21 @@ func TestStatusLineShowsTheCurrentDelayOfABusyAndAQuietBoard(t *testing.T) {
 		t.Fatalf("quiet status line = %q", status)
 	}
 }
+
+func TestRefreshAskedForWhileTheBoardLoadsStartsOneMoreLoadWhenItFinishes(t *testing.T) {
+	source := newRowSource(groceries()...)
+	model := modelForBoard(t, groceryBoard(source))
+	before := source.loadCount()
+	_, first := model.Update(plugintest.KeyMessage("r"))
+
+	_, second := model.Update(plugintest.KeyMessage("r"))
+	_, third := model.Update(plugintest.KeyMessage("r"))
+
+	if second != nil || third != nil {
+		t.Fatalf("a refresh asked for during a load started another load")
+	}
+	plugintest.Settle(t, model, first)
+	if got := source.loadCount() - before; got != 2 {
+		t.Fatalf("loads = %d, expected the running load and exactly one more", got)
+	}
+}

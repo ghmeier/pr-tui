@@ -1,6 +1,7 @@
 package pullrequests
 
 import (
+	"cmp"
 	"errors"
 	"flag"
 	"fmt"
@@ -311,7 +312,7 @@ func (fake *fakeProvider) Timeline(source Repository) ([]TimelineItem, error) {
 	fake.mutex.Lock()
 	defer fake.mutex.Unlock()
 	fake.timelineRequests[source.FullName()]++
-	if err := fake.failures["Timeline"]; err != nil {
+	if err := cmp.Or(fake.failures["Timeline"], fake.failures["Timeline "+source.FullName()]); err != nil {
 		return nil, err
 	}
 	var items []TimelineItem

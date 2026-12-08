@@ -1,7 +1,11 @@
 package pullrequests
 
 import (
+	"slices"
+	"strings"
 	"testing"
+
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/ghmeier/pr-tui/internal/plugin"
 	"github.com/ghmeier/pr-tui/internal/plugin/plugintest"
@@ -148,5 +152,27 @@ func TestTimelineReportsAReviewRequestWithoutWhoWasAskedWithoutDanglingFrom(t *t
 	events := recorder.reported()
 	if len(events) != 1 || events[0].Summary != pr.label()+": person requested a review" {
 		t.Fatalf("events = %+v", events)
+	}
+}
+
+func TestTimelineStillReportsTheRepositoriesThatCanBeListedAndNamesTheOneThatCannot(t *testing.T) {
+	provider := newFakeProvider()
+	model, host, recorder := polledTimeline(t, provider)
+	provider.addToTimeline(PullRequest{Repository: reportsRepository, Number: 7}, TimelineItem{ID: "reports-comment", Kind: TimelineComment, Actor: "alice"})
+	provider.addToTimeline(PullRequest{Repository: billingRepository, Number: 3}, TimelineItem{ID: "billing-comment", Kind: TimelineComment, Actor: "alice"})
+	provider.addToTimeline(PullRequest{Repository: storefrontRepository, Number: 1}, TimelineItem{ID: "storefront-comment", Kind: TimelineComment, Actor: "alice"})
+	provider.fail("Timeline "+billingRepository.FullName(), errorForTests)
+
+	plugintest.Settle(t, model, host.PollFeed(BoardName))
+
+	var ids []string
+	for _, event := range recorder.reported() {
+		ids = append(ids, event.ID)
+	}
+	if expected := []string{"storefront-comment", "reports-comment"}; !slices.Equal(ids, expected) {
+		t.Fatalf("events = %v, expected %v in the order of the repositories", ids, expected)
+	}
+	if expected := "Events failed: " + billingRepository.FullName(); !strings.Contains(ansi.Strip(model.View()), expected) {
+		t.Fatalf("screen does not show %q", expected)
 	}
 }

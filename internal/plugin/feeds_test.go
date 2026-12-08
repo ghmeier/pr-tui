@@ -149,9 +149,10 @@ func TestFailedPollIsSkippedAndALaterPollStillDelivers(t *testing.T) {
 	source := &feedSource{events: []Event{known}}
 	model, host, recorder := feedModel(t, source)
 	plugintest.Settle(t, model, host.PollFeed("comments"))
-	source.set(known, added)
+	source.set()
 	source.fail(errorForTests)
 	plugintest.Settle(t, model, host.PollFeed("comments"))
+	source.set(known, added)
 	source.fail(nil)
 
 	plugintest.Settle(t, model, host.PollFeed("comments"))
@@ -344,5 +345,38 @@ func TestSetupRejectsAFeedThatCannotRun(t *testing.T) {
 				t.Fatalf("err = %v, expected one that names the plugin", err)
 			}
 		})
+	}
+}
+
+func TestFeedPollThatReturnsEventsAndAnErrorDeliversTheEventsAndShowsTheErrorOnTheOwnersBoard(t *testing.T) {
+	known, added := commentEvent("first"), commentEvent("second")
+	source := &feedSource{events: []Event{known}}
+	model, host, recorder := feedModel(t, source)
+	plugintest.Settle(t, model, host.PollFeed("comments"))
+	source.set(known, added)
+	source.fail(errorWithTwoLines)
+
+	plugintest.Settle(t, model, host.PollFeed("comments"))
+
+	if got := deliveredIDs(recorder); !slices.Equal(got, []string{added.ID}) {
+		t.Fatalf("delivered = %v, expected only %q", got, added.ID)
+	}
+	if expected := "Events failed: first line"; !strings.Contains(statusLine(model), expected) {
+		t.Fatalf("status = %q, expected %q", statusLine(model), expected)
+	}
+}
+
+func TestFeedPollThatFailsWithoutEventsDoesNotBecomeTheBaseline(t *testing.T) {
+	existing := commentEvent("existing")
+	source := &feedSource{err: errorForTests}
+	model, host, recorder := feedModel(t, source)
+	plugintest.Settle(t, model, host.PollFeed("comments"))
+	source.set(existing)
+	source.fail(nil)
+
+	plugintest.Settle(t, model, host.PollFeed("comments"))
+
+	if len(recorder.batches) != 0 {
+		t.Fatalf("delivered = %v, expected the first successful poll to be the baseline", deliveredIDs(recorder))
 	}
 }

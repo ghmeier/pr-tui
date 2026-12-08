@@ -5,6 +5,8 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/ghmeier/pr-tui/internal/ui"
 )
 
 // seenEventLimit is how many event IDs a feed remembers at least. A source lists only its recent
@@ -62,7 +64,9 @@ type feedTickMessage struct {
 
 // feedState is what the model keeps for a feed. It is only used on the update loop.
 type feedState struct {
-	spec      Feed
+	spec Feed
+	// plugin is the plugin that added the feed, whose boards show a failed poll.
+	plugin    string
 	seen      seenEvents
 	baselined bool
 	// baselineStart is when the poll that became the baseline started. Events dated before it are
@@ -144,8 +148,9 @@ func (m *Model) requestPoll(index int) tea.Cmd {
 	}
 }
 
-// feedPolled delivers the events of a poll that the feed has not returned before, and starts what
-// comes next: the poll that was asked for meanwhile, or else the feed's next timer.
+// feedPolled delivers the events of a poll that the feed has not returned before, reports the poll's
+// error on the boards of the plugin that added the feed, and starts what comes next: the poll that
+// was asked for meanwhile, or else the feed's next timer.
 func (m *Model) feedPolled(message feedPolledMessage) tea.Cmd {
 	feed := m.feeds[message.feed]
 	feed.polling = false
@@ -155,7 +160,11 @@ func (m *Model) feedPolled(message feedPolledMessage) tea.Cmd {
 		next = m.requestPoll(message.feed)
 	}
 	if message.err != nil {
-		return next
+		m.reportFeedFailure(feed, message.err)
+		if len(message.events) == 0 {
+			// Recording nothing as the baseline would deliver the whole history at the next poll.
+			return next
+		}
 	}
 	if !feed.baselined {
 		feed.baselineStart = feed.pollStarted
@@ -176,6 +185,15 @@ func (m *Model) feedPolled(message feedPolledMessage) tea.Cmd {
 	feed.seen.trim(polled)
 	feed.baselined = true
 	return tea.Batch(m.deliver(stampTimes(fresh, m.now())), next)
+}
+
+// reportFeedFailure shows a failed poll on every board of the plugin that added the feed.
+func (m *Model) reportFeedFailure(feed *feedState, err error) {
+	for _, board := range m.boards {
+		if board.owner == feed.plugin {
+			board.reportFailure("Events failed: " + ui.FirstLine(err))
+		}
+	}
 }
 
 func (m *Model) scheduleFeedPoll(index int) tea.Cmd {

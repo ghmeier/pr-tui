@@ -151,6 +151,7 @@ func (host *Host) Model() *Model {
 	for index, spec := range host.boards {
 		next := &boardState{
 			spec:            spec,
+			owner:           host.boardOwners[index],
 			index:           index,
 			offerable:       offerableActions(spec),
 			data:            make([]map[string]any, len(spec.Columns)),
@@ -167,7 +168,7 @@ func (host *Host) Model() *Model {
 		model.boards = append(model.boards, next)
 	}
 	for _, added := range host.feeds {
-		model.feeds = append(model.feeds, &feedState{spec: added.feed})
+		model.feeds = append(model.feeds, &feedState{spec: added.feed, plugin: added.plugin})
 	}
 	host.model = model
 	return model
@@ -340,6 +341,18 @@ func (m *Model) loadWhenDue(index int) tea.Cmd {
 	return m.load(index)
 }
 
+// requestLoad loads the board, unless a load is running, in which case it asks for one more when
+// that load finishes. So a board never has two loads at once, and what was asked for after the
+// running load started is still fetched.
+func (m *Model) requestLoad(index int) tea.Cmd {
+	board := m.boards[index]
+	if board.loading {
+		board.reloadAgain = true
+		return nil
+	}
+	return m.load(index)
+}
+
 func (m *Model) load(index int) tea.Cmd {
 	board := m.boards[index]
 	if board.spec.Screen != nil {
@@ -393,7 +406,7 @@ func (m *Model) finishLoad(index int, rows []Row, generation int) []tea.Cmd {
 	board.baselined = true
 	board.loaded = rows
 	board.rowsGeneration = generation
-	board.loadedAt = time.Now()
+	board.loadedAt = m.now()
 	// Values for rows that are gone would only pile up.
 	keys := map[string]bool{}
 	for _, row := range rows {
@@ -492,7 +505,12 @@ func (m *Model) update(message tea.Msg) tea.Cmd {
 		if message.generation == board.loadGeneration {
 			board.loading = false
 			board.finishedAt = m.now()
-			commands = append(commands, m.scheduleRefresh(message.board, m.delayOf(board)))
+			if board.reloadAgain {
+				board.reloadAgain = false
+				commands = append(commands, m.load(message.board))
+			} else {
+				commands = append(commands, m.scheduleRefresh(message.board, m.delayOf(board)))
+			}
 		}
 		return tea.Batch(commands...)
 	case rowReloadedMessage:
@@ -534,7 +552,7 @@ func (m *Model) update(message tea.Msg) tea.Cmd {
 	case toolFinishedMessage:
 		return m.finishToolCall(message)
 	case refreshBoardMessage:
-		return m.load(message.board)
+		return m.requestLoad(message.board)
 	case tea.MouseMsg:
 		if len(m.screens) > 0 {
 			if m.asking() {
@@ -603,7 +621,7 @@ func (m *Model) reloadAfterEffect(index int, row Row, keepNotice bool) tea.Cmd {
 	if row != nil && m.boards[index].spec.Reload != nil {
 		return m.reloadRow(index, row, keepNotice)
 	}
-	return m.load(index)
+	return m.requestLoad(index)
 }
 
 // applyLoaded shows a load's rows, or its failure, unless a newer load's rows are already
@@ -746,7 +764,7 @@ func (m *Model) handleKey(key string) tea.Cmd {
 		}
 	case "r":
 		board.notice = "Refreshing…"
-		return m.load(m.active)
+		return m.requestLoad(m.active)
 	case "left", "h":
 		m.moveFocus(-1)
 	case "right", "l":
@@ -920,7 +938,7 @@ func (m *Model) handleConfirmKey(key string) tea.Cmd {
 	case "y", "enter":
 		effect, index := m.pending, m.pendingBoard
 		m.mode, m.question, m.pending = boardMode, "", Effect{}
-		if effect.Notice == "" && effect.Edit == nil {
+		if effect.Notice == "" && effect.Edit == nil && effect.Command != nil {
 			effect.Notice = "Working…"
 		}
 		return m.execute(index, effect)

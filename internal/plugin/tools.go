@@ -231,7 +231,7 @@ func (m *Model) finishToolCall(message toolFinishedMessage) tea.Cmd {
 func (m *Model) reloadBoards(indexes []int) tea.Cmd {
 	commands := make([]tea.Cmd, len(indexes))
 	for position, index := range indexes {
-		commands[position] = m.load(index)
+		commands[position] = m.requestLoad(index)
 	}
 	return tea.Batch(commands...)
 }
