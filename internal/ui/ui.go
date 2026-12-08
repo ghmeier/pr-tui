@@ -132,5 +132,5 @@ func FirstLine(err error) string {
 // output that can run to many lines.
 func FirstLineOfText(text string) string {
 	line, _, _ := strings.Cut(strings.TrimSpace(text), "\n")
-	return line
+	return strings.TrimSpace(line)
 }
