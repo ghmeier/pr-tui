@@ -471,9 +471,9 @@ The watcher wakes on every event that boards and plugins report, such as workflo
 reply, except its own and those `ignored_events` lists. Each entry is a table with a `board`, a `kind`,
 or both; a missing one matches everything. By default it ignores a pull request opening, leaving, and
 closing without a merge. Setting `ignored_events` replaces that list, and an empty list ignores nothing.
-A pull request event wakes the watcher only while its pull request is in `tiers`. A merged pull request wakes it when it was in `tiers` before it merged; one that
-was closed without merging does not. A session's reply and your own messages always wake it. It
-waits for 30 seconds without a new event, then starts one turn with everything that arrived. If events
+A pull request event wakes the watcher only while its pull request is in `tiers`. A merged pull
+request wakes it when it was in `tiers` before it merged; one that was closed without merging does
+not. Your own messages always wake it. It waits for 30 seconds without a new event, then starts one turn with everything that arrived. If events
 keep arriving, it starts the turn after 2 minutes anyway. It runs one turn at a time and holds events
 that arrive during a turn for the next. `max_turns_per_hour` limits how many turns start in an hour; at the
 limit it says on the Events board when the next turn may run. Each turn's result appears there too, as a
