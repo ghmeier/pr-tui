@@ -53,7 +53,8 @@ func isNoSuchCommit(err error) bool {
 
 // Logins asks GitHub who authored each email's commit. A commit whose author GitHub cannot match
 // to an account has a null login, and a commit GitHub does not have is answered with 404 or 422;
-// neither is an error. A call that fails leaves only its own email unanswered, and the logins found by the other calls are returned beside the error.
+// neither is an error. A call that fails leaves only its own email unanswered, and the logins
+// found by the other calls are returned beside the error.
 func (provider) Logins(directory string, commitByEmail map[string]string) (map[string]string, error) {
 	repository, err := repositoryOf(directory)
 	if err != nil {
