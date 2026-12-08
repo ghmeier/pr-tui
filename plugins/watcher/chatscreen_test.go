@@ -2,6 +2,7 @@ package watcher
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/ghmeier/pr-tui/internal/plugin"
@@ -11,47 +12,54 @@ func chatOf(fixture *harness) *chatScreen {
 	return newChatScreen(plugin.Selection{}, fixture.loop, func(string) bool { return true })
 }
 
-func TestChatDoesNotWrapTheConversationAgainWhenNothingChanged(t *testing.T) {
+// cacheSentinel replaces the cached reply of the newest turn, so that a View shows it only when the
+// reply was served from the cache, which a redraw of the lines does.
+func cacheSentinel(screen *chatScreen, fixture *harness) string {
+	sentinel := "cached sentinel"
+	screen.replies[fixture.loop.conversation().turns[0].sequence] = []string{sentinel}
+	return sentinel
+}
+
+func TestChatDoesNotDrawTheConversationAgainWhenNothingChanged(t *testing.T) {
 	fixture := newHarness(t, 30)
-	fixture.loop.record(turn{reply: "All done."})
+	fixture.loop.record(turn{reply: "Finished"})
 	screen := chatOf(fixture)
 	screen.View(80, 20)
-	drawn := screen.rebuilds
+	sentinel := cacheSentinel(screen, fixture)
 
-	screen.View(80, 20)
+	view := screen.View(80, 20)
 
-	if screen.rebuilds != drawn {
-		t.Fatalf("the chat was wrapped %d more times", screen.rebuilds-drawn)
+	if strings.Contains(view, sentinel) {
+		t.Fatalf("the conversation was drawn again: %q", view)
 	}
 }
 
-func TestChatWrapsTheConversationAgainWhenTheConversationOrTheWidthChanges(t *testing.T) {
+func TestChatDrawsTheConversationAgainWhenTheLoopChanges(t *testing.T) {
 	fixture := newHarness(t, 30)
 	screen := chatOf(fixture)
 	screen.View(80, 20)
-	drawn := screen.rebuilds
 
-	fixture.loop.record(turn{reply: "All done."})
-	screen.View(80, 20)
-	afterConversation := screen.rebuilds
-	screen.View(60, 20)
-
-	if afterConversation != drawn+1 || screen.rebuilds != afterConversation+1 {
-		t.Fatalf("rebuilds were %d, then %d, then %d", drawn, afterConversation, screen.rebuilds)
-	}
-}
-
-func TestChatWrapsTheConversationAgainWhenWakingIsPaused(t *testing.T) {
-	fixture := newHarness(t, 30)
-	screen := chatOf(fixture)
-	screen.View(80, 20)
-	drawn := screen.rebuilds
-
+	fixture.loop.record(turn{reply: "Finished"})
+	afterTurn := screen.View(80, 20)
 	fixture.loop.togglePause()
-	screen.View(80, 20)
+	afterPause := screen.View(80, 20)
 
-	if screen.rebuilds != drawn+1 {
-		t.Fatalf("rebuilds were %d, then %d", drawn, screen.rebuilds)
+	if !strings.Contains(afterTurn, "Finished") || !strings.Contains(afterPause, "Paused") {
+		t.Fatalf("after a turn: %q, after pausing: %q", afterTurn, afterPause)
+	}
+}
+
+func TestChatWrapsTheConversationAgainWhenTheWidthChanges(t *testing.T) {
+	fixture := newHarness(t, 30)
+	fixture.loop.record(turn{reply: "Finished"})
+	screen := chatOf(fixture)
+	screen.View(80, 20)
+	sentinel := cacheSentinel(screen, fixture)
+
+	view := screen.View(60, 20)
+
+	if strings.Contains(view, sentinel) || !strings.Contains(view, "Finished") {
+		t.Fatalf("the conversation was not wrapped again: %q", view)
 	}
 }
 

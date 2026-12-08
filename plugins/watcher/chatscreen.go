@@ -1,7 +1,6 @@
 package watcher
 
 import (
-	"slices"
 	"strings"
 	"time"
 
@@ -37,13 +36,10 @@ type chatScreen struct {
 	// replies are the rendered replies of finished turns by sequence, because rendering markdown
 	// is slow and a finished turn never changes. They are for builtWidth.
 	replies map[int][]string
-	// built says whether the lines were drawn at least once, and builtVersion and builtWidth are the
-	// loop's version and the width they were drawn at, so that nothing is wrapped again until one changes.
-	built        bool
+	// builtVersion and builtWidth are the loop's version and the width the lines were drawn at, so that
+	// nothing is wrapped again until one changes. A version of -1 means they were not drawn yet.
 	builtVersion int
 	builtWidth   int
-	// rebuilds counts how often the lines were drawn again.
-	rebuilds int
 }
 
 func newChatScreen(selection plugin.Selection, loop *turnLoop, readOnly func(name string) bool) *chatScreen {
@@ -54,7 +50,7 @@ func newChatScreen(selection plugin.Selection, loop *turnLoop, readOnly func(nam
 	input.Cursor.SetMode(cursor.CursorStatic)
 	screen := &chatScreen{
 		selection: selection, loop: loop, readOnly: readOnly, input: input,
-		scrollBody: scrollBody{width: 120, height: 30}, following: true, replies: map[int][]string{}, builtWidth: 120,
+		scrollBody: scrollBody{width: 120, height: 30}, following: true, replies: map[int][]string{}, builtVersion: -1, builtWidth: 120,
 	}
 	screen.refresh()
 	return screen
@@ -126,7 +122,7 @@ func (screen *chatScreen) handleKey(message tea.KeyMsg) (plugin.Screen, tea.Cmd)
 // drawn, and stays at the bottom while following. Replies of turns that the loop no longer keeps
 // are forgotten, so the cache does not outgrow the conversation.
 func (screen *chatScreen) refresh() {
-	if screen.built && screen.builtVersion == screen.loop.currentVersion() && screen.builtWidth == screen.width {
+	if screen.builtVersion == screen.loop.currentVersion() && screen.builtWidth == screen.width {
 		return
 	}
 	if screen.builtWidth != screen.width {
@@ -136,8 +132,7 @@ func (screen *chatScreen) refresh() {
 	state := screen.loop.conversation()
 	screen.lines = screen.conversationLines(state)
 	screen.dropRepliesOfForgottenTurns(state.turns)
-	screen.built, screen.builtVersion, screen.builtWidth = true, state.version, screen.width
-	screen.rebuilds++
+	screen.builtVersion, screen.builtWidth = state.version, screen.width
 	if screen.following {
 		screen.viewport.Offset = max(len(screen.lines)-screen.rows(), 0)
 	}
@@ -156,8 +151,12 @@ func (screen *chatScreen) View(width, height int) string {
 }
 
 func (screen *chatScreen) dropRepliesOfForgottenTurns(kept []turn) {
+	keptSequences := make(map[int]bool, len(kept))
+	for _, finished := range kept {
+		keptSequences[finished.sequence] = true
+	}
 	for sequence := range screen.replies {
-		if !slices.ContainsFunc(kept, func(finished turn) bool { return finished.sequence == sequence }) {
+		if !keptSequences[sequence] {
 			delete(screen.replies, sequence)
 		}
 	}

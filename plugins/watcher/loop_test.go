@@ -312,7 +312,7 @@ func TestQuittingDuringATurnCancelsItAndReportsNothing(t *testing.T) {
 	}
 }
 
-func TestQueueKeepsTheNewestEventsAndThePromptSaysHowManyWereDropped(t *testing.T) {
+func TestQueueKeepsTheNewestEventsAndCountsTheDroppedOnes(t *testing.T) {
 	fixture := newHarness(t, 30)
 	fixture.loop.paused = true
 	extra := 5
@@ -331,11 +331,19 @@ func TestQueueKeepsTheNewestEventsAndThePromptSaysHowManyWereDropped(t *testing.
 	if !slices.Equal(messages, []string{"a message that must survive"}) {
 		t.Fatalf("messages = %q", messages)
 	}
-	prompt := promptFor(fixture.start, events, messages, dropped)
-	if !strings.Contains(prompt, fmt.Sprintf("%d older events were dropped", extra)) {
-		t.Fatalf("prompt = %q", prompt)
+}
+
+func TestPromptSaysHowManyEventsWereDroppedOnlyWhenSomeWere(t *testing.T) {
+	fixture := newHarness(t, 30)
+	events := []plugin.Event{replyEvent("a reply.")}
+
+	withDropped := promptFor(fixture.start, events, nil, 5)
+	withoutDropped := promptFor(fixture.start, events, nil, 0)
+
+	if !strings.Contains(withDropped, "5 older events were dropped") {
+		t.Fatalf("prompt = %q", withDropped)
 	}
-	if strings.Contains(promptFor(fixture.start, events, messages, 0), "were dropped") {
-		t.Fatal("the prompt mentions dropped events when none were")
+	if strings.Contains(withoutDropped, "were dropped") {
+		t.Fatalf("prompt = %q", withoutDropped)
 	}
 }

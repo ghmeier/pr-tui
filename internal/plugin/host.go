@@ -250,8 +250,9 @@ func (host *Host) Enabled(pluginName string) bool {
 	return slices.Contains(host.file.Plugins, pluginName)
 }
 
-// OnShutdown registers a function that Model.Shutdown calls when the program quits, such as to
-// stop work that runs beside the interface. Functions run in the order they were registered.
+// OnShutdown registers a function that Model.Shutdown calls once the interface has ended, on the
+// goroutine that ran the program, such as to stop work that runs beside the interface. Functions run
+// in the order they were registered, so they must return quickly.
 func (host *Host) OnShutdown(shutdown func()) {
 	host.shutdowns = append(host.shutdowns, shutdown)
 }
