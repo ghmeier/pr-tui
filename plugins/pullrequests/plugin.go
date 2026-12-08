@@ -74,17 +74,13 @@ func (pullRequests *pullRequestsPlugin) Setup(host *plugin.Host) error {
 	if err != nil {
 		return plugin.UsageError(err)
 	}
-	clock := pullRequests.now
-	if clock == nil {
-		clock = time.Now
-	}
 	board := &pullRequestBoard{
 		provider:   provider,
 		settings:   settings,
 		editor:     host.Editor(),
 		reviewTeam: provider.ReviewTeam(),
 		diffs:      newDiffCache(),
-		members:    newTeamMemberCache(clock),
+		members:    newTeamMemberCache(pullRequests.now),
 		reviews:    newPendingReviews(),
 		host:       host,
 	}
@@ -188,7 +184,7 @@ func (board *pullRequestBoard) loadTeamMembers() func() map[string][]string {
 	var group sync.WaitGroup
 	for index, repository := range repositories {
 		group.Go(func() {
-			owner := strings.ToLower(repository.Owner)
+			owner := owners[index]
 			if logins, remembered := board.members.lookup(owner); remembered {
 				listed[index] = logins
 			} else if logins, err := board.provider.TeamMembers(repository); err == nil {

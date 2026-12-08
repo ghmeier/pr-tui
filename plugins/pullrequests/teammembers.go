@@ -22,7 +22,11 @@ type rememberedMembers struct {
 	listedAt time.Time
 }
 
+// newTeamMemberCache reads the time from now, or from the system clock when now is nil.
 func newTeamMemberCache(now func() time.Time) *teamMemberCache {
+	if now == nil {
+		now = time.Now
+	}
 	return &teamMemberCache{now: now, entries: map[string]rememberedMembers{}}
 }
 

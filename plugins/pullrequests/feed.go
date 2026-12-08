@@ -49,8 +49,8 @@ func timelineEvent(item TimelineItem) (plugin.Event, bool) {
 
 // pollTimeline lists what happened on the open pull requests of every repository the board loads.
 // It runs on a background goroutine, so it reads nothing from the board. Bots comment on every
-// push, so what they do on the timeline is left out. The repositories are listed at the same time, and the events
-// keep the order of the repositories. A repository that cannot be listed does not hold back the
+// push, so what they do on the timeline is left out. The repositories are listed at the same
+// time, and the events keep the order of the repositories. A repository that cannot be listed does not hold back the
 // others: its failure, named by the repository, comes back beside their events.
 func (board *pullRequestBoard) pollTimeline() ([]plugin.Event, error) {
 	repositories := board.provider.Repositories()
