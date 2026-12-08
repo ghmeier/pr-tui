@@ -1,10 +1,10 @@
 ---
 title: Setup command
-status: active
+status: completed
 tags: [configuration, host]
 created: 2026-12-08
 updated: 2026-12-08
-next_step: Get the plan approved, then dispatch step 1 (the host's checks and prs --setup).
+next_step: Done. See handoff/2026-12-08-setup-command.
 ---
 # Setup command
 
@@ -47,6 +47,9 @@ Problems
 Warnings
   [pull_requests] wt is not on the PATH, so the v key cannot check out a branch.
     Fix: install worktrunk (https://worktrunk.dev).
+Suggestions
+  [mcp] address is not set, so agents cannot read the board.
+    Fix: set [mcp] address = "127.0.0.1:7341" and run claude mcp add --transport http prs http://127.0.0.1:7341/mcp
 Passed
   gh is signed in as someone.
   [editor] code is on the PATH.
@@ -80,8 +83,9 @@ type Severity int
 
 const (
 	Passed Severity = iota
-	Warning  // a feature will not work, but prs starts
-	Problem  // prs will not start or its main board will not load
+	Suggestion // nothing is wrong, but a setting or plugin would help on this machine
+	Warning    // a feature will not work, but prs starts
+	Problem    // prs will not start or its main board will not load
 )
 
 type Finding struct {
@@ -107,7 +111,19 @@ type Described interface {
 }
 ```
 
-The host adds its own checks for the settings it owns: the `[editor]` command and `text_command`
+A plugin that is off can also look at the machine and suggest turning itself on, through a second
+optional interface whose real uses arrive in step 2 (for example, claude is on the PATH and
+`agent_sessions` is off):
+
+```go
+// Advising is a plugin that, while it is off, can suggest turning it on. Advice runs on a
+// background goroutine, only for prs --setup.
+type Advising interface {
+	Advice() []Finding
+}
+```
+
+The host adds its own checks for the settings it owns, including a suggestion to set `[mcp] address` when it is empty: the `[editor]` command and `text_command`
 executables are on the PATH, and the `[mcp] address` port is free (a warning, since a running prs
 holds it).
 
@@ -128,7 +144,7 @@ No configuration keys are added.
 
 ## Steps
 
-### 1. Host checks and `prs --setup`
+### 1. Host checks and `prs --setup` — done, fast-forwarded to `main` at `74c2436`
 
 Branch `setup-command` from `main`. `Check`, `Finding`, `Severity`, `AddCheck`, `Described`, the
 report, `--setup` and `--reference` in `main.go`, writing the starter when the file is missing, the
@@ -139,9 +155,9 @@ README: a "Setting up" section that says to run `prs --setup` after installing a
 upgrade, including a sentence an agent can be given. Verify with `go run . --setup --config <temporary
 file>` against a missing file, the starter, and a real configuration.
 
-### 2. Plugin checks and descriptions
+### 2. Plugin checks, descriptions, and advice — done, fast-forwarded to `main` at `fa2114f`
 
-Branch `setup-checks` from step 1. The checks in the table above, with provider tests that replace
+Branch `setup-checks` from step 1. The checks in the table above, `Advising` and its uses for plugins that are off, with provider tests that replace
 `shell.Run` and assert the exact command lines and the parsing of canned output, and a
 `Description` for every plugin, including `plugins/tickets` and its guide blocks. Verify with
 `go run . --setup` against a real configuration and against the starter.
@@ -156,6 +172,21 @@ Branch `setup-checks` from step 1. The checks in the table above, with provider 
   of them would change every plugin's `Setup`; the agent's loop of fix and run again covers it.
 
 ## Notes and decisions
+
+- 2026-12-08: Step 2 landed. The `claude mcp get prs` check lives with agent sessions, not the watcher,
+  because the watcher passes its own `--mcp-config`; the entry is what lets a person's own sessions
+  read the boards and answer through `reply`. Identical findings are reported once. The workflows
+  `ProviderFactory` now takes the repositories so its provider implements `plugin.Checker` like the
+  others. Left alone: the two GitHub packages repeat a small "can gh read each repository" loop,
+  because sharing it would need a GitHub-aware package outside the provider packages.
+
+- 2026-12-08: Step 1 put the whole setup report in the host as `plugin.WriteSetup`; `main.go` only
+  prints the version and wires the flags. Providers will hand checks to the host through an optional
+  `plugin.Checker` interface rather than a method on each Provider, so fakes need no change. Providers
+  register advice with their plugin from init, so plugin packages stay free of gh and claude.
+
+- 2026-12-08: Approved. A flag, not a subcommand. The report gains a Suggestions group alongside
+  the fixes. Each step is verified locally and fast-forwarded into `main`; no pull requests.
 
 - 2026-12-08: The command reports and the agent edits, so the hand-written comments in the file
   survive. Writing the starter when the file is missing is the one exception.
