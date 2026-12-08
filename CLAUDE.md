@@ -12,7 +12,7 @@ Everything a person can vary lives in a configuration file, and features are plu
 ## Commands
 
 ```bash
-make test                          # go test ./...
+make test                          # go test -race ./...
 make install                       # builds to ~/.local/bin/prs
 go vet ./... && gofmt -l .         # both must be clean before a commit
 go test ./internal/plugin/ -run TestName   # one package or one test while iterating

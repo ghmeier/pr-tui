@@ -66,10 +66,9 @@ func (provider) Logins(directory string, commitByEmail map[string]string) (map[s
 	}
 	slices.Sort(emails)
 
-	var mutex sync.Mutex
 	var waiting sync.WaitGroup
 	slots := make(chan struct{}, concurrentLookups)
-	logins := map[string]string{}
+	logins := make([]string, len(emails))
 	failures := make([]error, len(emails))
 	for index, email := range emails {
 		waiting.Add(1)
@@ -85,14 +84,17 @@ func (provider) Logins(directory string, commitByEmail map[string]string) (map[s
 				return
 			}
 			login := strings.TrimSpace(string(output))
-			if login == "" || login == "null" {
-				return
+			if login != "null" {
+				logins[index] = login
 			}
-			mutex.Lock()
-			logins[email] = login
-			mutex.Unlock()
 		}()
 	}
 	waiting.Wait()
-	return logins, errors.Join(failures...)
+	loginByEmail := map[string]string{}
+	for index, email := range emails {
+		if logins[index] != "" {
+			loginByEmail[email] = logins[index]
+		}
+	}
+	return loginByEmail, errors.Join(failures...)
 }

@@ -113,30 +113,24 @@ func lastRunsOf(provider Provider, fallbacks *latestRunFallbacks, repository Rep
 	if err != nil {
 		return nil, err
 	}
-	values := map[string]any{}
-	var mutex sync.Mutex
+	latest := make([]lastRun, len(rows))
+	answered := make([]bool, len(rows))
 	var group sync.WaitGroup
-	for _, row := range rows {
+	for index, row := range rows {
 		workflow := row.(WorkflowRow).Workflow
 		if run, found := recent[workflow.File]; found {
-			mutex.Lock()
-			values[row.Key()] = lastRun{run: run, exists: true}
-			mutex.Unlock()
+			latest[index], answered[index] = lastRun{run: run, exists: true}, true
 			continue
 		}
-		group.Add(1)
-		go func() {
-			defer group.Done()
-			latest, answered := fallbacks.latestRun(workflow)
-			if !answered {
-				return
-			}
-			mutex.Lock()
-			defer mutex.Unlock()
-			values[row.Key()] = latest
-		}()
+		group.Go(func() { latest[index], answered[index] = fallbacks.latestRun(workflow) })
 	}
 	group.Wait()
+	values := map[string]any{}
+	for index, row := range rows {
+		if answered[index] {
+			values[row.Key()] = latest[index]
+		}
+	}
 	return values, nil
 }
 
