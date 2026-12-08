@@ -40,7 +40,7 @@ func answerWorkflowCalls(arguments []string) ([]byte, error) {
 func TestWorkflowsListsTheEndpointAndThenFetchesTheFilesWithTheOwnerAndNameAsVariables(t *testing.T) {
 	stub := stubShellWith(t, answerWorkflowCalls)
 
-	_, err := newProvider().Workflows(storefront)
+	_, err := newProvider(nil).Workflows(storefront)
 
 	if err != nil {
 		t.Fatal(err)
@@ -58,7 +58,7 @@ func TestWorkflowsListsTheEndpointAndThenFetchesTheFilesWithTheOwnerAndNameAsVar
 func TestWorkflowsJoinsEachActiveWorkflowWithTheTriggersOfItsFile(t *testing.T) {
 	stubShellWith(t, answerWorkflowCalls)
 
-	found, err := newProvider().Workflows(storefront)
+	found, err := newProvider(nil).Workflows(storefront)
 
 	expected := []workflows.Workflow{
 		{
@@ -83,7 +83,7 @@ func TestWorkflowsJoinsEachActiveWorkflowWithTheTriggersOfItsFile(t *testing.T) 
 func TestWorkflowsSkipsFilesTheEndpointDoesNotListAndWorkflowsThatAreNotActive(t *testing.T) {
 	stubShellWith(t, answerWorkflowCalls)
 
-	found, _ := newProvider().Workflows(storefront)
+	found, _ := newProvider(nil).Workflows(storefront)
 
 	for _, workflow := range found {
 		if workflow.File == "actions.lock" || workflow.File == "retired.yaml" {
@@ -140,7 +140,7 @@ func TestWorkflowsKeepsAWorkflowWhoseFileIsMissingFromTheDirectoryWithoutTrigger
 		return []byte(listedWorkflows), nil
 	})
 
-	found, err := newProvider().Workflows(storefront)
+	found, err := newProvider(nil).Workflows(storefront)
 
 	if err != nil || len(found) != 3 || len(found[0].Triggers) != 0 {
 		t.Fatalf("workflows = %+v, error = %v", found, err)
@@ -150,7 +150,7 @@ func TestWorkflowsKeepsAWorkflowWhoseFileIsMissingFromTheDirectoryWithoutTrigger
 func TestWorkflowsOfARepositoryWithoutAnyAreNotFollowedByAFileRequest(t *testing.T) {
 	stub := stubShell(t, `{"workflows": []}`)
 
-	found, err := newProvider().Workflows(storefront)
+	found, err := newProvider(nil).Workflows(storefront)
 
 	if err != nil || len(found) != 0 {
 		t.Fatalf("workflows = %+v, error = %v", found, err)
@@ -160,7 +160,7 @@ func TestWorkflowsOfARepositoryWithoutAnyAreNotFollowedByAFileRequest(t *testing
 
 func TestWorkflowsAreFetchedOncePerRepositoryForTheLifeOfTheProvider(t *testing.T) {
 	stub := stubShellWith(t, answerWorkflowCalls)
-	provider := newProvider()
+	provider := newProvider(nil)
 
 	first, _ := provider.Workflows(storefront)
 	second, _ := provider.Workflows(storefront)
@@ -177,7 +177,7 @@ func TestWorkflowsAreFetchedOncePerRepositoryForTheLifeOfTheProvider(t *testing.
 
 func TestFilteringTheWorkflowsInPlaceLeavesTheNextAnswerWhole(t *testing.T) {
 	stubShellWith(t, answerWorkflowCalls)
-	provider := newProvider()
+	provider := newProvider(nil)
 	first, _ := provider.Workflows(storefront)
 	expected := slices.Clone(first)
 
@@ -191,7 +191,7 @@ func TestFilteringTheWorkflowsInPlaceLeavesTheNextAnswerWhole(t *testing.T) {
 
 func TestWorkflowsOfDifferentRepositoriesAreCachedSeparately(t *testing.T) {
 	stub := stubShellWith(t, answerWorkflowCalls)
-	provider := newProvider()
+	provider := newProvider(nil)
 
 	provider.Workflows(storefront)
 	provider.Workflows(billing)
@@ -211,7 +211,7 @@ func TestAFailedListingIsNotCached(t *testing.T) {
 		}
 		return answerWorkflowCalls(arguments)
 	})
-	provider := newProvider()
+	provider := newProvider(nil)
 
 	_, failure := provider.Workflows(storefront)
 	failing = false
@@ -224,7 +224,7 @@ func TestAFailedListingIsNotCached(t *testing.T) {
 
 func TestWorkflowsCanBeLoadedForSeveralRepositoriesAtTheSameTime(t *testing.T) {
 	stubShellWith(t, answerWorkflowCalls)
-	provider := newProvider()
+	provider := newProvider(nil)
 
 	var group sync.WaitGroup
 	for range 8 {

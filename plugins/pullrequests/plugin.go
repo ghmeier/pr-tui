@@ -83,9 +83,7 @@ func (pullRequests *pullRequestsPlugin) Setup(host *plugin.Host) error {
 		host.AddTool(tool)
 	}
 	host.AddChecksOf(provider)
-	for _, check := range board.checks() {
-		host.AddCheck(check)
-	}
+	host.AddChecksOf(board)
 	host.AddBoard(plugin.Board{
 		Name:    BoardName,
 		Title:   "Pull requests",

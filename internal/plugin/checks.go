@@ -7,12 +7,12 @@ import (
 	"io/fs"
 	"net"
 	"os"
-	"os/exec"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/ghmeier/pr-tui/internal/config"
+	"github.com/ghmeier/pr-tui/internal/shell"
 )
 
 // Check tests something a plugin needs from the machine or an account, such as a command on the
@@ -56,6 +56,35 @@ type Advising interface {
 	Advice() []Finding
 }
 
+// AdviceSources collects the advice that providers register for the plugin they belong to, so
+// that each plugin with providers does not keep its own list.
+type AdviceSources struct {
+	sources []func() []Finding
+}
+
+// Register adds a function that looks at the machine and suggests turning the plugin on.
+func (advice *AdviceSources) Register(source func() []Finding) {
+	advice.sources = append(advice.sources, source)
+}
+
+// Advice is what every registered source suggests.
+func (advice *AdviceSources) Advice() []Finding {
+	var findings []Finding
+	for _, source := range advice.sources {
+		findings = append(findings, source()...)
+	}
+	return findings
+}
+
+// ProgramFinding says whether the program is on the PATH. It is the passed finding when it is, and
+// the finding for a missing program otherwise, so each caller says what a missing program costs.
+func ProgramFinding(program string, missing Finding) Finding {
+	if _, err := shell.LookPath(program); err != nil {
+		return missing
+	}
+	return Finding{Severity: Passed, Text: program + " is on the PATH."}
+}
+
 // Described is a plugin that can say what it adds and what it needs, for prs --setup's list of
 // plugins that are off.
 type Described interface {
@@ -65,11 +94,8 @@ type Described interface {
 // checkTimeLimit is how long a check may run before the report gives up on it. Tests shorten it.
 var checkTimeLimit = 15 * time.Second
 
-// lookPath and listen are what the host's own checks ask of the machine. Tests replace them.
-var (
-	lookPath = exec.LookPath
-	listen   = net.Listen
-)
+// listen is what the host's own check of [mcp] address asks of the machine. Tests replace it.
+var listen = net.Listen
 
 // recommendedMCPAddress is the address the report suggests when none is set.
 const recommendedMCPAddress = "127.0.0.1:7341"
@@ -106,7 +132,7 @@ func (host *Host) addOwnChecks() {
 
 // executableFinding says whether the executable that a setting names is on the PATH.
 func executableFinding(setting, executable string) Finding {
-	if _, err := lookPath(executable); err != nil {
+	if _, err := shell.LookPath(executable); err != nil {
 		return Finding{
 			Severity: Warning,
 			Text:     fmt.Sprintf("%s runs %q, which is not on the PATH.", setting, executable),
@@ -150,8 +176,8 @@ func (host *Host) adviceChecks() []Check {
 }
 
 // runChecks runs every check, and the advice of the plugins that are off, at once and returns their
-// findings in the order they were registered. A check that is still running at the time limit becomes a warning, and the findings
-// of the checks that finished are kept.
+// findings in the order they were registered, each identical finding once. A check that is still
+// running at the time limit becomes a warning, and the findings of the checks that finished are kept.
 func (host *Host) runChecks() []Finding {
 	checks := append(slices.Clone(host.checks), host.adviceChecks()...)
 	results := make([]chan []Finding, len(checks))
@@ -173,7 +199,11 @@ func (host *Host) runChecks() []Finding {
 				Fix:      "Run prs --setup again; if it keeps timing out, check the network and the tools the check uses.",
 			}}
 		}
-		findings = append(findings, checked...)
+		for _, finding := range checked {
+			if !slices.Contains(findings, finding) {
+				findings = append(findings, finding)
+			}
+		}
 	}
 	return findings
 }

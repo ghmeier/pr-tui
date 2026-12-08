@@ -20,7 +20,7 @@ import (
 
 func init() {
 	agentsessions.RegisterProvider("claude", func(settings agentsessions.ProviderSettings) (agentsessions.Provider, error) {
-		return provider{relayModel: settings.RelayModel}, nil
+		return provider{relayModel: settings.RelayModel, toolServerURL: settings.ToolServerURL}, nil
 	})
 }
 
@@ -28,7 +28,8 @@ func init() {
 var homeDirectory = os.UserHomeDir
 
 type provider struct {
-	relayModel string
+	relayModel    string
+	toolServerURL string
 }
 
 // agent is one entry of what "claude agents --json" prints. A session that runs in the

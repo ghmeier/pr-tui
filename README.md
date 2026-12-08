@@ -25,10 +25,10 @@ install `gh` yourself.
 ## Setting up
 
 Run `prs --setup` after installing and after every upgrade. It writes the starter configuration
-file when there is none, checks the file and what the enabled plugins need from the machine and your accounts, such as a
-signed-in gh, readable repositories, clones, and claude, and says what to fix. It lists the plugins
-that are off with what each needs, suggests the ones this machine is ready for, and exits with status 1 when it finds a
-problem. It changes nothing else: you or an agent edit the file. To hand the job to an agent: "Run
+file when there is none, checks the file and what the enabled plugins need from the machine and
+your accounts, such as a signed-in gh, readable repositories, clones, and claude, and says what to
+fix. It lists the plugins that are off with what each needs, suggests the ones this machine is
+ready for, and exits with status 1 when it finds a problem. It changes nothing else: you or an agent edit the file. To hand the job to an agent: "Run
 prs --setup, fix every problem it reports by editing the configuration file it names, consult
 prs --reference for settings, and run it again until it reports no problems."
 

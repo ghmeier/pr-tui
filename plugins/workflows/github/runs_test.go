@@ -21,7 +21,7 @@ const runsResponse = `{"workflow_runs": [
 func TestRunsAsksForTheMostRecentRunsOfTheRepository(t *testing.T) {
 	stub := stubShell(t, `{"workflow_runs": []}`)
 
-	_, err := newProvider().Runs(workflows.RunQuery{Repository: storefront, Limit: 20})
+	_, err := newProvider(nil).Runs(workflows.RunQuery{Repository: storefront, Limit: 20})
 
 	if err != nil {
 		t.Fatal(err)
@@ -32,11 +32,11 @@ func TestRunsAsksForTheMostRecentRunsOfTheRepository(t *testing.T) {
 func TestRunsOfOneWorkflowUseTheWorkflowsEndpointWithTheSameParameters(t *testing.T) {
 	stub := stubShell(t, `{"workflow_runs": []}`)
 
-	newProvider().Runs(workflows.RunQuery{
+	newProvider(nil).Runs(workflows.RunQuery{
 		Repository: storefront, WorkflowFile: "deploy.yaml", Limit: 20,
 		Statuses: []workflows.RunStatus{workflows.RunStatusRunning}, Triggers: []workflows.Trigger{workflows.TriggerPush},
 	})
-	newProvider().Runs(workflows.RunQuery{Repository: billing, WorkflowFile: "checks.yml", Limit: 5})
+	newProvider(nil).Runs(workflows.RunQuery{Repository: billing, WorkflowFile: "checks.yml", Limit: 5})
 
 	stub.assertCommands(t,
 		apiCommand("repos/acme/storefront/actions/workflows/deploy.yaml/runs?per_page=20&status=in_progress&event=push"),
@@ -47,7 +47,7 @@ func TestRunsOfOneWorkflowUseTheWorkflowsEndpointWithTheSameParameters(t *testin
 func TestRunsParsesEveryFieldTheBoardUses(t *testing.T) {
 	stubShell(t, runsResponse)
 
-	runs, err := newProvider().Runs(workflows.RunQuery{Repository: storefront, Limit: 20})
+	runs, err := newProvider(nil).Runs(workflows.RunQuery{Repository: storefront, Limit: 20})
 
 	expected := []workflows.Run{
 		{
@@ -131,7 +131,7 @@ func TestRunsAsksGitHubToNarrowByAStatusOnlyWhenOneValueSelectsExactlyIt(t *test
 	for _, example := range cases {
 		stub := stubShell(t, `{"workflow_runs": []}`)
 
-		newProvider().Runs(workflows.RunQuery{Repository: storefront, Statuses: example.statuses, Limit: 20})
+		newProvider(nil).Runs(workflows.RunQuery{Repository: storefront, Statuses: example.statuses, Limit: 20})
 
 		stub.assertCommands(t, apiCommand(example.endpoint))
 	}
@@ -153,7 +153,7 @@ func TestRunsAsksGitHubToNarrowByAnEventOnlyWhenOneTriggerIsAskedForAndOneEventS
 	for _, example := range cases {
 		stub := stubShell(t, `{"workflow_runs": []}`)
 
-		newProvider().Runs(workflows.RunQuery{Repository: storefront, Triggers: example.triggers, Limit: 20})
+		newProvider(nil).Runs(workflows.RunQuery{Repository: storefront, Triggers: example.triggers, Limit: 20})
 
 		stub.assertCommands(t, apiCommand(example.endpoint))
 	}
@@ -162,7 +162,7 @@ func TestRunsAsksGitHubToNarrowByAnEventOnlyWhenOneTriggerIsAskedForAndOneEventS
 func TestRunsCombinesTheStatusAndTheEventInOneRequest(t *testing.T) {
 	stub := stubShell(t, `{"workflow_runs": []}`)
 
-	newProvider().Runs(workflows.RunQuery{
+	newProvider(nil).Runs(workflows.RunQuery{
 		Repository: billing, Statuses: []workflows.RunStatus{workflows.RunStatusRunning}, Triggers: []workflows.Trigger{workflows.TriggerPush}, Limit: 5,
 	})
 
@@ -172,10 +172,10 @@ func TestRunsCombinesTheStatusAndTheEventInOneRequest(t *testing.T) {
 func TestRunsFiltersByTheStatusesAndTriggersGitHubCouldNotNarrow(t *testing.T) {
 	stubShell(t, runsResponse)
 
-	kept, err := newProvider().Runs(workflows.RunQuery{
+	kept, err := newProvider(nil).Runs(workflows.RunQuery{
 		Repository: storefront, Statuses: []workflows.RunStatus{workflows.RunStatusSucceeded, workflows.RunStatusQueued}, Limit: 20,
 	})
-	dropped, _ := newProvider().Runs(workflows.RunQuery{
+	dropped, _ := newProvider(nil).Runs(workflows.RunQuery{
 		Repository: storefront, Statuses: []workflows.RunStatus{workflows.RunStatusFailed}, Triggers: []workflows.Trigger{workflows.TriggerPush, workflows.TriggerSchedule}, Limit: 20,
 	})
 
@@ -190,7 +190,7 @@ func TestRunsFiltersByTheStatusesAndTriggersGitHubCouldNotNarrow(t *testing.T) {
 func TestRunsReturnsTheErrorOfGh(t *testing.T) {
 	stubShellWith(t, func([]string) ([]byte, error) { return nil, errorFromGh })
 
-	runs, err := newProvider().Runs(workflows.RunQuery{Repository: storefront, Limit: 20})
+	runs, err := newProvider(nil).Runs(workflows.RunQuery{Repository: storefront, Limit: 20})
 
 	if err != errorFromGh || runs != nil {
 		t.Fatalf("runs = %v, error = %v", runs, err)
@@ -201,7 +201,7 @@ func TestLatestRunAsksForTheNewestRunOfTheWorkflowsFile(t *testing.T) {
 	stub := stubShell(t, runsResponse)
 	workflow := workflows.Workflow{Repository: storefront, Name: "Deploy CI", File: "deploy.yaml"}
 
-	run, exists, err := newProvider().LatestRun(workflow)
+	run, exists, err := newProvider(nil).LatestRun(workflow)
 
 	if err != nil || !exists || run.ID != 11 || run.Repository != storefront {
 		t.Fatalf("run = %+v, exists = %v, error = %v", run, exists, err)
@@ -212,7 +212,7 @@ func TestLatestRunAsksForTheNewestRunOfTheWorkflowsFile(t *testing.T) {
 func TestLatestRunReportsAWorkflowThatNeverRan(t *testing.T) {
 	stubShell(t, `{"workflow_runs": []}`)
 
-	_, exists, err := newProvider().LatestRun(workflows.Workflow{Repository: storefront, File: "deploy.yaml"})
+	_, exists, err := newProvider(nil).LatestRun(workflows.Workflow{Repository: storefront, File: "deploy.yaml"})
 
 	if err != nil || exists {
 		t.Fatalf("exists = %v, error = %v", exists, err)
@@ -229,7 +229,7 @@ func TestLatestRunsAsksForTheRepositorysRecentRunsOnceAndKeepsTheNewestOfEachWor
    "status": "completed", "conclusion": "failure", "created_at": "2026-11-10T12:00:00Z"}
 ]}`)
 
-	latest, err := newProvider().LatestRuns(storefront)
+	latest, err := newProvider(nil).LatestRuns(storefront)
 
 	if err != nil || len(latest) != 2 {
 		t.Fatalf("latest = %+v, error = %v", latest, err)
@@ -243,7 +243,7 @@ func TestLatestRunsAsksForTheRepositorysRecentRunsOnceAndKeepsTheNewestOfEachWor
 func TestLatestRunsFailsWhenGhFails(t *testing.T) {
 	stubShellWith(t, func([]string) ([]byte, error) { return nil, errorFromGh })
 
-	latest, err := newProvider().LatestRuns(storefront)
+	latest, err := newProvider(nil).LatestRuns(storefront)
 
 	if err != errorFromGh || latest != nil {
 		t.Fatalf("latest = %v, error = %v", latest, err)
@@ -261,7 +261,7 @@ func TestJobsAsksForTheRunsJobsAndParsesTheirSteps(t *testing.T) {
    "html_url": "https://github.com/acme/storefront/actions/runs/11/job/2", "steps": []}
 ]}`)
 
-	jobs, err := newProvider().Jobs(workflows.Run{Repository: storefront, ID: 11})
+	jobs, err := newProvider(nil).Jobs(workflows.Run{Repository: storefront, ID: 11})
 
 	if err != nil || len(jobs) != 2 {
 		t.Fatalf("jobs = %+v, error = %v", jobs, err)
@@ -284,7 +284,7 @@ func TestJobsAsksForTheRunsJobsAndParsesTheirSteps(t *testing.T) {
 func TestJobsReturnsTheErrorOfGh(t *testing.T) {
 	stubShellWith(t, func([]string) ([]byte, error) { return nil, errorFromGh })
 
-	jobs, err := newProvider().Jobs(workflows.Run{Repository: storefront, ID: 11})
+	jobs, err := newProvider(nil).Jobs(workflows.Run{Repository: storefront, ID: 11})
 
 	if err != errorFromGh || jobs != nil {
 		t.Fatalf("jobs = %v, error = %v", jobs, err)

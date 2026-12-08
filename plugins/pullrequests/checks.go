@@ -7,12 +7,11 @@ import (
 	"strings"
 
 	"github.com/ghmeier/pr-tui/internal/plugin"
-	"github.com/ghmeier/pr-tui/internal/shell"
 )
 
-// checks tests what the diff views and the checkout key need from the machine: the clones of the
+// Checks tests what the diff views and the checkout key need from the machine: the clones of the
 // repositories, and wt to check out a branch.
-func (board *pullRequestBoard) checks() []plugin.Check {
+func (board *pullRequestBoard) Checks() []plugin.Check {
 	return []plugin.Check{
 		{Title: "[pull_requests] clone_root", Run: board.checkClones},
 		{Title: "wt", Run: checkWorktrunk},
@@ -48,12 +47,9 @@ func (board *pullRequestBoard) checkClones() []plugin.Finding {
 }
 
 func checkWorktrunk() []plugin.Finding {
-	if _, err := shell.LookPath("wt"); err != nil {
-		return []plugin.Finding{{
-			Severity: plugin.Warning,
-			Text:     "wt is not on the PATH, so the v key cannot check out a branch.",
-			Fix:      "Install worktrunk from https://worktrunk.dev.",
-		}}
-	}
-	return []plugin.Finding{{Severity: plugin.Passed, Text: "wt is on the PATH."}}
+	return []plugin.Finding{plugin.ProgramFinding("wt", plugin.Finding{
+		Severity: plugin.Warning,
+		Text:     "wt is not on the PATH, so the v key cannot check out a branch.",
+		Fix:      "Install worktrunk from https://worktrunk.dev.",
+	})}
 }

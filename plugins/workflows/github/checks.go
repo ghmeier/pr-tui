@@ -16,17 +16,17 @@ func init() {
 	workflows.RegisterAdvice(suggestWorkflows)
 }
 
-// RepositoryChecks is one check that reads every repository the plugin shows runs of.
-func (*provider) RepositoryChecks(repositories []workflows.Repository) []plugin.Check {
-	return []plugin.Check{{Title: "[workflows] repositories", Run: func() []plugin.Finding { return checkRepositories(repositories) }}}
+// Checks is one check that reads every repository the plugin shows runs of.
+func (github *provider) Checks() []plugin.Check {
+	return []plugin.Check{{Title: "[workflows] repositories", Run: github.checkRepositories}}
 }
 
 // checkRepositories reads every repository at once. A gh that is not installed is one problem
 // instead of one for each repository.
-func checkRepositories(repositories []workflows.Repository) []plugin.Finding {
-	failures := make([]error, len(repositories))
+func (github *provider) checkRepositories() []plugin.Finding {
+	failures := make([]error, len(github.repositories))
 	var group sync.WaitGroup
-	for index, repository := range repositories {
+	for index, repository := range github.repositories {
 		group.Go(func() {
 			_, failures[index] = shell.Run("gh", "api", "repos/"+repository.FullName(), "--jq", ".full_name")
 		})
@@ -35,7 +35,7 @@ func checkRepositories(repositories []workflows.Repository) []plugin.Finding {
 
 	var findings []plugin.Finding
 	var readable []string
-	for index, repository := range repositories {
+	for index, repository := range github.repositories {
 		switch {
 		case failures[index] == nil:
 			readable = append(readable, repository.FullName())

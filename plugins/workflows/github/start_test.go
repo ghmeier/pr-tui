@@ -18,7 +18,7 @@ var deployWorkflow = workflows.Workflow{
 func TestStartWorkflowPassesTheBranchAndTheInputsInDeclaredOrder(t *testing.T) {
 	stub := stubShell(t, "")
 
-	err := newProvider().StartWorkflow(deployWorkflow, "release", map[string]string{"command": "make all", "size": "M", "environment": "staging"})
+	err := newProvider(nil).StartWorkflow(deployWorkflow, "release", map[string]string{"command": "make all", "size": "M", "environment": "staging"})
 
 	if err != nil {
 		t.Fatal(err)
@@ -32,7 +32,7 @@ func TestStartWorkflowPassesTheBranchAndTheInputsInDeclaredOrder(t *testing.T) {
 func TestStartWorkflowSkipsEmptyInputsUnlessTheyAreRequired(t *testing.T) {
 	stub := stubShell(t, "")
 
-	newProvider().StartWorkflow(deployWorkflow, "main", map[string]string{"size": "", "command": "ls"})
+	newProvider(nil).StartWorkflow(deployWorkflow, "main", map[string]string{"size": "", "command": "ls"})
 
 	stub.assertCommands(t, []string{
 		"gh", "workflow", "run", "deploy.yaml", "-R", "acme/storefront", "--ref", "main",
@@ -43,7 +43,7 @@ func TestStartWorkflowSkipsEmptyInputsUnlessTheyAreRequired(t *testing.T) {
 func TestStartWorkflowReturnsTheFailureOfGh(t *testing.T) {
 	stubShellWith(t, func([]string) ([]byte, error) { return nil, errorFromGh })
 
-	err := newProvider().StartWorkflow(deployWorkflow, "main", nil)
+	err := newProvider(nil).StartWorkflow(deployWorkflow, "main", nil)
 
 	if err != errorFromGh {
 		t.Fatalf("error = %v", err)
@@ -53,7 +53,7 @@ func TestStartWorkflowReturnsTheFailureOfGh(t *testing.T) {
 func TestRerunRunsAllJobsOfTheRunByItsID(t *testing.T) {
 	stub := stubShell(t, "")
 
-	err := newProvider().Rerun(workflows.Run{Repository: storefront, ID: 4417}, false)
+	err := newProvider(nil).Rerun(workflows.Run{Repository: storefront, ID: 4417}, false)
 
 	if err != nil {
 		t.Fatal(err)
@@ -64,7 +64,7 @@ func TestRerunRunsAllJobsOfTheRunByItsID(t *testing.T) {
 func TestRerunRunsOnlyTheFailedJobsWhenAsked(t *testing.T) {
 	stub := stubShell(t, "")
 
-	newProvider().Rerun(workflows.Run{Repository: storefront, ID: 4417}, true)
+	newProvider(nil).Rerun(workflows.Run{Repository: storefront, ID: 4417}, true)
 
 	stub.assertCommands(t, []string{"gh", "run", "rerun", "4417", "-R", "acme/storefront", "--failed"})
 }

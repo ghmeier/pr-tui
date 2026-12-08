@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/ghmeier/pr-tui/internal/config"
+	"github.com/ghmeier/pr-tui/internal/shell"
 )
 
 // describedPlugin is a fake plugin that says what it adds.
@@ -50,9 +51,9 @@ func setupReport(t *testing.T, text string, plugins ...Plugin) (string, bool) {
 // withMachine replaces what the host's own checks ask of the machine, for one test.
 func withMachine(t *testing.T, found func(executable string) bool, listenError error) {
 	t.Helper()
-	previousLookPath, previousListen := lookPath, listen
-	t.Cleanup(func() { lookPath, listen = previousLookPath, previousListen })
-	lookPath = func(executable string) (string, error) {
+	previousLookPath, previousListen := shell.LookPath, listen
+	t.Cleanup(func() { shell.LookPath, listen = previousLookPath, previousListen })
+	shell.LookPath = func(executable string) (string, error) {
 		if found(executable) {
 			return "/bin/" + executable, nil
 		}
@@ -191,6 +192,17 @@ func TestSetupReportDoesNotAskAnEnabledPluginForAdvice(t *testing.T) {
 
 	if asked != 0 || strings.Contains(output, "fruit is ripe") {
 		t.Fatalf("asked %d times, output:\n%s", asked, output)
+	}
+}
+
+func TestSetupReportShowsAFindingThatSeveralChecksShareOnce(t *testing.T) {
+	withMachine(t, func(string) bool { return true }, nil)
+	shared := finding(Warning, "pears are missing", "buy pears")
+
+	output, _ := setupReport(t, "plugins = [\"first\", \"second\"]\n", checkPlugin("first", shared), checkPlugin("second", shared))
+
+	if count := strings.Count(output, "pears are missing"); count != 1 {
+		t.Fatalf("the finding appears %d times, expected once:\n%s", count, output)
 	}
 }
 

@@ -30,23 +30,16 @@ func (*agentSessionsPlugin) Description() string {
 	return "shows the Claude Code session working on each pull request and sends it messages; needs claude."
 }
 
-// adviceSources are the functions that providers register to suggest this plugin.
-var adviceSources []func() []plugin.Finding
+var adviceSources plugin.AdviceSources
 
 // RegisterAdvice adds a function that looks at the machine and suggests turning this plugin on.
 // Providers call it from init, because only a provider knows which tools make the plugin usable.
 func RegisterAdvice(advice func() []plugin.Finding) {
-	adviceSources = append(adviceSources, advice)
+	adviceSources.Register(advice)
 }
 
 // Advice is what the registered providers suggest while the plugin is off.
-func (*agentSessionsPlugin) Advice() []plugin.Finding {
-	var findings []plugin.Finding
-	for _, advice := range adviceSources {
-		findings = append(findings, advice()...)
-	}
-	return findings
-}
+func (*agentSessionsPlugin) Advice() []plugin.Finding { return adviceSources.Advice() }
 
 // windowCommandCheck says whether the program that opens a window for start_session is installed.
 func windowCommandCheck(windowCommand []string) plugin.Check {
@@ -70,7 +63,7 @@ func (sessions *agentSessionsPlugin) Setup(host *plugin.Host) error {
 	if err != nil {
 		return err
 	}
-	provider, err := newProvider(settings.providerName, ProviderSettings{RelayModel: settings.relayModel})
+	provider, err := newProvider(settings.providerName, ProviderSettings{RelayModel: settings.relayModel, ToolServerURL: host.ToolServerURL()})
 	if err != nil {
 		return err
 	}

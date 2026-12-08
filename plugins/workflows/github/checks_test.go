@@ -17,7 +17,7 @@ func TestRepositoryChecksReportAnUnreadableRepositoryAsAProblemAndPassTheReadabl
 		return []byte(storefront.FullName() + "\n"), nil
 	})
 
-	checks := newProvider().RepositoryChecks([]workflows.Repository{storefront, billing})
+	checks := newProvider([]workflows.Repository{storefront, billing}).Checks()
 	var findings []plugin.Finding
 	for _, check := range checks {
 		findings = append(findings, check.Run()...)

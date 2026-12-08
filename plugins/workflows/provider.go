@@ -1,9 +1,6 @@
 package workflows
 
-import (
-	"github.com/ghmeier/pr-tui/internal/plugin"
-	"github.com/ghmeier/pr-tui/internal/registry"
-)
+import "github.com/ghmeier/pr-tui/internal/registry"
 
 // Provider is where workflow runs come from. Every method that takes a repository, a workflow
 // or a run is given the values the provider itself returned, and may block on the network.
@@ -28,16 +25,10 @@ type Provider interface {
 	Rerun(run Run, failedOnly bool) error
 }
 
-// RepositoryChecker is a provider that can test whether it reads the repositories the plugin is set
-// up with, for prs --setup. The provider is made before the settings are read, so it is given them
-// here.
-type RepositoryChecker interface {
-	RepositoryChecks(repositories []Repository) []plugin.Check
-}
-
 // ProviderFactory makes a provider. A provider reads nothing from the configuration file: the
-// repositories are the plugin's setting, and the login of the tool it calls is its credential.
-type ProviderFactory func() (Provider, error)
+// repositories are the plugin's setting, given to the provider so that it can check them, and the
+// login of the tool it calls is its credential.
+type ProviderFactory func(repositories []Repository) (Provider, error)
 
 var providers = registry.New[ProviderFactory](pluginName, "workflow provider")
 
@@ -47,10 +38,10 @@ func RegisterProvider(name string, factory ProviderFactory) {
 	providers.Register(name, factory)
 }
 
-func newProvider(name string) (Provider, error) {
+func newProvider(name string, repositories []Repository) (Provider, error) {
 	factory, err := providers.Lookup(name)
 	if err != nil {
 		return nil, err
 	}
-	return factory()
+	return factory(repositories)
 }

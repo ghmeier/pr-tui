@@ -24,7 +24,7 @@ const queuedPullRequests = `{"data": {"repository": {"mergeQueue": {"entries": {
 func TestMergeQueueAsksForTheQueueWithTheOwnerAndNameAsVariables(t *testing.T) {
 	stub := stubShell(t, queuedPullRequests)
 
-	_, err := newProvider().MergeQueue(storefront)
+	_, err := newProvider(nil).MergeQueue(storefront)
 
 	if err != nil {
 		t.Fatal(err)
@@ -38,7 +38,7 @@ func TestMergeQueueAsksForTheQueueWithTheOwnerAndNameAsVariables(t *testing.T) {
 func TestMergeQueueParsesEveryFieldTheBoardUses(t *testing.T) {
 	stubShell(t, queuedPullRequests)
 
-	entries, err := newProvider().MergeQueue(storefront)
+	entries, err := newProvider(nil).MergeQueue(storefront)
 
 	if err != nil || len(entries) != 3 {
 		t.Fatalf("entries = %+v, error = %v", entries, err)
@@ -56,7 +56,7 @@ func TestMergeQueueParsesEveryFieldTheBoardUses(t *testing.T) {
 func TestMergeQueueNamesAnUnknownAuthorGhostAndLeavesAMissingEstimateZero(t *testing.T) {
 	stubShell(t, queuedPullRequests)
 
-	entries, _ := newProvider().MergeQueue(storefront)
+	entries, _ := newProvider(nil).MergeQueue(storefront)
 
 	if entries[1].Author != "ghost" || entries[1].EstimatedTimeToMerge != 0 {
 		t.Fatalf("entry = %+v", entries[1])
@@ -97,7 +97,7 @@ func TestMergeQueueCheckStatesMapLikeThePullRequestCheckStates(t *testing.T) {
 func TestMergeQueueChecksAreQueuedWhenTheCommitHasNoRollup(t *testing.T) {
 	stubShell(t, queuedPullRequests)
 
-	entries, _ := newProvider().MergeQueue(storefront)
+	entries, _ := newProvider(nil).MergeQueue(storefront)
 
 	if entries[2].Checks != workflows.RunStatusQueued {
 		t.Fatalf("checks = %v", entries[2].Checks)
@@ -110,7 +110,7 @@ func TestMergeQueueChecksAreQueuedWhenTheCommitHasNoRollup(t *testing.T) {
 func TestMergeQueueOfAnEmptyQueueIsEmpty(t *testing.T) {
 	stubShell(t, `{"data": {"repository": {"mergeQueue": {"entries": {"nodes": []}}}}}`)
 
-	entries, err := newProvider().MergeQueue(storefront)
+	entries, err := newProvider(nil).MergeQueue(storefront)
 
 	if err != nil || len(entries) != 0 {
 		t.Fatalf("entries = %+v, error = %v", entries, err)
@@ -120,7 +120,7 @@ func TestMergeQueueOfAnEmptyQueueIsEmpty(t *testing.T) {
 func TestMergeQueueOfARepositoryWithoutOneIsEmptyAndNotAnError(t *testing.T) {
 	stubShell(t, `{"data": {"repository": {"mergeQueue": null}}}`)
 
-	entries, err := newProvider().MergeQueue(storefront)
+	entries, err := newProvider(nil).MergeQueue(storefront)
 
 	if err != nil || len(entries) != 0 {
 		t.Fatalf("entries = %+v, error = %v", entries, err)
@@ -130,7 +130,7 @@ func TestMergeQueueOfARepositoryWithoutOneIsEmptyAndNotAnError(t *testing.T) {
 func TestMergeQueueReturnsTheErrorOfGh(t *testing.T) {
 	stubShellWith(t, func([]string) ([]byte, error) { return nil, errorFromGh })
 
-	_, err := newProvider().MergeQueue(storefront)
+	_, err := newProvider(nil).MergeQueue(storefront)
 
 	if err != errorFromGh {
 		t.Fatalf("error = %v", err)

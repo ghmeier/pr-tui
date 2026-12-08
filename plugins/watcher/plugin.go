@@ -30,23 +30,16 @@ func (*watcherPlugin) Description() string {
 	return "an agent that acts on board events, such as comments and failing checks; needs [mcp] address and claude."
 }
 
-// adviceSources are the functions that providers register to suggest this plugin.
-var adviceSources []func() []plugin.Finding
+var adviceSources plugin.AdviceSources
 
 // RegisterAdvice adds a function that looks at the machine and suggests turning this plugin on.
 // Providers call it from init, because only a provider knows which tools make the plugin usable.
 func RegisterAdvice(advice func() []plugin.Finding) {
-	adviceSources = append(adviceSources, advice)
+	adviceSources.Register(advice)
 }
 
 // Advice is what the registered providers suggest while the plugin is off.
-func (*watcherPlugin) Advice() []plugin.Finding {
-	var findings []plugin.Finding
-	for _, advice := range adviceSources {
-		findings = append(findings, advice()...)
-	}
-	return findings
-}
+func (*watcherPlugin) Advice() []plugin.Finding { return adviceSources.Advice() }
 
 // Flags has nothing to register, because this plugin takes no command-line flags.
 func (*watcherPlugin) Flags(*flag.FlagSet) {}

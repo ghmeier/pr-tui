@@ -17,6 +17,8 @@ type Provider interface {
 type ProviderSettings struct {
 	// RelayModel is the model that relays a message, for a provider that needs one.
 	RelayModel string
+	// ToolServerURL is where prs serves its tools, or empty when [mcp] address is not set.
+	ToolServerURL string
 }
 
 // ProviderFactory makes a provider. A provider reads nothing else from the configuration file:

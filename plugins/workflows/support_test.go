@@ -282,7 +282,7 @@ const bothRepositories = `repositories = ["acme/storefront", "acme/billing"]`
 // sections, over the provider, with other plugins enabled beside the workflows plugin.
 func hostFor(t *testing.T, provider *fakeProvider, sections string, others ...plugin.Plugin) (*plugin.Host, error) {
 	t.Helper()
-	registerTestProvider(t, "fake", func() (Provider, error) { return provider, nil })
+	registerTestProvider(t, "fake", func([]Repository) (Provider, error) { return provider, nil })
 	names := []string{strconv.Quote(pluginName)}
 	for _, other := range others {
 		names = append(names, strconv.Quote(other.Name()))
