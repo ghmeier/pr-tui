@@ -64,6 +64,11 @@ model = "sonnet"                   # the model that runs each turn; default "son
 effort = ""                        # low, medium, high, xhigh or max; default "", which passes no flag
 max_turns_per_hour = 30            # default 30, at least 1
 tiers = ["my_drafts", "my_awaiting_review", "my_reviewed"]   # the watcher's scope; this is the default
+ignored_events = [                 # events that never wake it; this is the default
+  { board = "pull_requests", kind = "opened" },
+  { board = "pull_requests", kind = "left" },
+  { board = "pull_requests", kind = "closed" },
+]
 instructions_file = ""             # more instructions, read again every turn; default ""
 instructions = ""                  # added to the watcher's own instructions; default ""
 
@@ -462,8 +467,10 @@ is your home directory and a relative path is from the directory of the configur
 exist at startup and is read again at the start of every turn, so an edit applies to the next turn, and
 a turn fails if the file cannot be read then.
 
-The events it reacts to are every pull request event except one opening, one leaving, and one closing
-without a merge, and a session's reply. A pull request event wakes the watcher only while its pull
+The watcher wakes on every event that boards and plugins report, such as workflow runs and a session's
+reply, except its own and those `ignored_events` lists. Each entry is a table with a `board`, a `kind`,
+or both; a missing one matches everything. By default it ignores a pull request opening, leaving, and
+closing without a merge. Setting `ignored_events` replaces that list, and an empty list ignores nothing. A pull request event wakes the watcher only while its pull
 request is in `tiers`. A merged pull request wakes it when it was in `tiers` before it merged; one that
 was closed without merging does not. A session's reply and your own messages always wake it. It
 waits for 30 seconds without a new event, then starts one turn with everything that arrived. If events

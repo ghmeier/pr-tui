@@ -384,6 +384,15 @@ repositories = ["your-organization/your-repository"]
 # pull request outside them is only read, and its events do not wake the watcher. Agents are held to
 # agent_tiers whatever this says, so a tier here that agent_tiers lacks cannot be acted on.
 # tiers = ["my_drafts", "my_awaiting_review", "my_reviewed"]
+# The watcher wakes for every event that boards and plugins report, except its own and those listed
+# here. Each entry is a table with a board, a kind, or both; a missing one matches everything. The
+# default ignores a pull request opening, leaving, and closing. Setting it replaces the default, and an
+# empty list ignores nothing.
+# ignored_events = [
+#   { board = "pull_requests", kind = "opened" },
+#   { board = "pull_requests", kind = "left" },
+#   { board = "pull_requests", kind = "closed" },
+# ]
 # At most this many turns start in an hour, at least 1. Events wait for the next turn after that.
 # max_turns_per_hour = 30
 # A file of more instructions, after the watcher's own and before instructions below. A leading ~ is

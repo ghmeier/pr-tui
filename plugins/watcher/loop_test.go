@@ -117,17 +117,36 @@ func TestEventsThatKeepArrivingDoNotDelayTheTurnPastTheCeiling(t *testing.T) {
 	}
 }
 
-func TestEventsThatAreNotOfInterestNeverWakeTheWatcher(t *testing.T) {
+func TestWatcherNeverWakesForItsOwnEventsOrIgnoredOnes(t *testing.T) {
 	fixture := newHarness(t, 30)
+	fixture.loop.ignoredEvents = append(fixture.loop.ignoredEvents,
+		ignoredEvent{board: "workflows:CI", kind: "run_started"}, ignoredEvent{board: "workflows:Lint"})
 
 	fixture.loop.receive([]plugin.Event{
 		pullRequestEvent(pullrequests.EventOpened, "acme/storefront#3: opened"),
 		{Board: pluginName, Kind: eventTurn, Summary: "Nothing to do"},
-		{Board: "workflows", Kind: "run_failed", Summary: "Deploy failed"},
+		{Board: pluginName, Kind: eventSuggested, Summary: "Suggested a merge"},
+		{Board: "workflows:CI", Kind: "run_started", Summary: "CI started"},
+		{Board: "workflows:Lint", Kind: "run_failed", Summary: "Lint failed"},
 	})
 
 	if fixture.loop.hasQueued() || len(fixture.requestedWaits()) != 0 {
 		t.Fatalf("queued = %v, waits = %v", fixture.loop.queued, fixture.requestedWaits())
+	}
+}
+
+func TestEventFromAnotherBoardWakesTheWatcherUnlessAnIgnoredEntryMatchesItsKind(t *testing.T) {
+	fixture := newHarness(t, 30)
+	fixture.loop.ignoredEvents = append(fixture.loop.ignoredEvents, ignoredEvent{board: "workflows:CI", kind: "run_started"})
+	failed := plugin.Event{Board: "workflows:Deploys", Kind: "run_failed", Summary: "Deploy failed"}
+	otherKind := plugin.Event{Board: "workflows:CI", Kind: "run_failed", Summary: "CI failed"}
+
+	fixture.loop.receive([]plugin.Event{failed, otherKind})
+	fixture.tick()
+
+	prompt := fixture.nextPrompt()
+	if !strings.Contains(prompt, failed.Summary) || !strings.Contains(prompt, otherKind.Summary) {
+		t.Fatalf("prompt = %q", prompt)
 	}
 }
 

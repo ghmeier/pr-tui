@@ -133,6 +133,7 @@ func newHarness(t *testing.T, maxTurnsPerHour int) *harness {
 	loop := newTurnLoop(provider, maxTurnsPerHour, events.publish)
 	start := time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC)
 	fixture := &harness{t: t, loop: loop, provider: provider, events: events, start: start, current: start}
+	loop.ignoredEvents = defaultIgnoredEvents
 	loop.now = fixture.now
 	loop.wait = fixture.wait
 	t.Cleanup(func() { close(loop.stop) })

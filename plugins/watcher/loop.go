@@ -8,8 +8,6 @@ import (
 	"time"
 
 	"github.com/ghmeier/pr-tui/internal/plugin"
-	"github.com/ghmeier/pr-tui/plugins/agentsessions"
-	"github.com/ghmeier/pr-tui/plugins/pullrequests"
 )
 
 // The kinds of event the watcher reports, which the Events board shows. The Watcher board also
@@ -35,17 +33,10 @@ const capWindow = time.Hour
 // keptTurns is how many finished turns the loop remembers for the Watcher board.
 const keptTurns = 200
 
-// isInteresting says whether the event is one the watcher should wake for: everything that
-// happens to a pull request except one appearing, one leaving before it is known whether it was
-// merged or closed, one closed without merging, and a session's reply.
-func isInteresting(event plugin.Event) bool {
-	switch {
-	case event.Board == pullrequests.BoardName:
-		return event.Kind != pullrequests.EventOpened && event.Kind != pullrequests.EventLeft && event.Kind != pullrequests.EventClosed
-	case event.Kind == agentsessions.ReplyKind:
-		return true
-	}
-	return false
+// isInteresting says whether the event is one the watcher should wake for: every event except the
+// watcher's own, which would wake it again in a loop, and those the person ignores.
+func (loop *turnLoop) isInteresting(event plugin.Event) bool {
+	return event.Board != pluginName && !slices.ContainsFunc(loop.ignoredEvents, func(ignored ignoredEvent) bool { return ignored.matches(event) })
 }
 
 // turnLoop runs one turn at a time for the events and messages it is given. They arrive on the
@@ -59,6 +50,8 @@ type turnLoop struct {
 	wait            func(time.Duration) <-chan time.Time
 	settle          time.Duration
 	settleCeiling   time.Duration
+	// ignoredEvents never wake the loop.
+	ignoredEvents []ignoredEvent
 	// inScope, when set, decides which events may wake the loop. It runs where receive is called.
 	inScope func(event plugin.Event) bool
 	// stop ends the goroutine, which tests need and the program never does.
@@ -104,7 +97,7 @@ func newTurnLoop(provider Provider, maxTurnsPerHour int, publish func(events ...
 func (loop *turnLoop) receive(events []plugin.Event) {
 	var interesting []plugin.Event
 	for _, event := range events {
-		if isInteresting(event) && (loop.inScope == nil || loop.inScope(event)) {
+		if loop.isInteresting(event) && (loop.inScope == nil || loop.inScope(event)) {
 			interesting = append(interesting, event)
 		}
 	}

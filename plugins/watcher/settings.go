@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/ghmeier/pr-tui/internal/config"
+	"github.com/ghmeier/pr-tui/internal/plugin"
 	"github.com/ghmeier/pr-tui/plugins/pullrequests"
 )
 
@@ -17,6 +18,24 @@ const (
 	defaultModel           = "sonnet"
 	defaultMaxTurnsPerHour = 30
 )
+
+// ignoredEvent matches events by board and kind. An empty field matches every value.
+type ignoredEvent struct {
+	board string
+	kind  string
+}
+
+func (ignored ignoredEvent) matches(event plugin.Event) bool {
+	return (ignored.board == "" || ignored.board == event.Board) && (ignored.kind == "" || ignored.kind == event.Kind)
+}
+
+// defaultIgnoredEvents are a pull request appearing, leaving before it is known whether it was
+// merged or closed, and being closed without merging.
+var defaultIgnoredEvents = []ignoredEvent{
+	{board: pullrequests.BoardName, kind: pullrequests.EventOpened},
+	{board: pullrequests.BoardName, kind: pullrequests.EventLeft},
+	{board: pullrequests.BoardName, kind: pullrequests.EventClosed},
+}
 
 // efforts are the values that [watcher] effort accepts besides leaving it out.
 var efforts = []string{"low", "medium", "high", "xhigh", "max"}
@@ -31,6 +50,8 @@ type settings struct {
 	maxTurnsPerHour int
 	// tiers are the pull request tiers the watcher acts on and wakes for.
 	tiers []string
+	// ignoredEvents are the events that never wake the watcher.
+	ignoredEvents []ignoredEvent
 	// instructionsFile is the absolute path of the file with more instructions, or empty.
 	instructionsFile string
 	instructions     string
@@ -40,13 +61,17 @@ type settings struct {
 // found from the directory of the configuration file.
 func loadSettings(decodeSection func(name string, target any) error, configDirectory string) (settings, error) {
 	var section struct {
-		Provider         string    `toml:"provider"`
-		Model            *string   `toml:"model"`
-		Effort           string    `toml:"effort"`
-		MaxTurnsPerHour  *int      `toml:"max_turns_per_hour"`
-		Tiers            *[]string `toml:"tiers"`
-		InstructionsFile string    `toml:"instructions_file"`
-		Instructions     string    `toml:"instructions"`
+		Provider        string    `toml:"provider"`
+		Model           *string   `toml:"model"`
+		Effort          string    `toml:"effort"`
+		MaxTurnsPerHour *int      `toml:"max_turns_per_hour"`
+		Tiers           *[]string `toml:"tiers"`
+		IgnoredEvents   *[]struct {
+			Board string `toml:"board"`
+			Kind  string `toml:"kind"`
+		} `toml:"ignored_events"`
+		InstructionsFile string `toml:"instructions_file"`
+		Instructions     string `toml:"instructions"`
 	}
 	if err := decodeSection(pluginName, &section); err != nil {
 		return settings{}, err
@@ -57,6 +82,7 @@ func loadSettings(decodeSection func(name string, target any) error, configDirec
 		effort:          section.Effort,
 		maxTurnsPerHour: defaultMaxTurnsPerHour,
 		tiers:           slices.Clone(defaultTiers),
+		ignoredEvents:   slices.Clone(defaultIgnoredEvents),
 		instructions:    section.Instructions,
 	}
 	if section.Model != nil {
@@ -79,6 +105,15 @@ func loadSettings(decodeSection func(name string, target any) error, configDirec
 	}
 	if err := pullrequests.CheckTierNames(pluginName, "tiers", loaded.tiers); err != nil {
 		return settings{}, err
+	}
+	if section.IgnoredEvents != nil {
+		loaded.ignoredEvents = []ignoredEvent{}
+		for index, entry := range *section.IgnoredEvents {
+			if entry.Board == "" && entry.Kind == "" {
+				return settings{}, fmt.Errorf("[%s] ignored_events entry %d needs a board, a kind, or both", pluginName, index+1)
+			}
+			loaded.ignoredEvents = append(loaded.ignoredEvents, ignoredEvent{board: entry.Board, kind: entry.Kind})
+		}
 	}
 	if section.InstructionsFile != "" {
 		path, err := instructionsPath(section.InstructionsFile, configDirectory)
