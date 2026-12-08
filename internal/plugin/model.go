@@ -242,7 +242,6 @@ func (m *Model) startScreens(tabIndex int) tea.Cmd {
 	return tea.Batch(commands...)
 }
 
-// Init loads every board. Each board then schedules its own next load when its load finishes.
 // Shutdown runs the functions that plugins registered with Host.OnShutdown. Call it once, on the
 // goroutine that ran the program, after the interface has ended.
 func (m *Model) Shutdown() {
@@ -251,6 +250,7 @@ func (m *Model) Shutdown() {
 	}
 }
 
+// Init loads every board. Each board then schedules its own next load when its load finishes.
 func (m *Model) Init() tea.Cmd {
 	if m.startTimer == nil {
 		m.startTimer = startRefreshTimer
