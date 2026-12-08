@@ -150,7 +150,7 @@ func (board *pullRequestBoard) openInEditor(selection plugin.Selection) plugin.E
 // runEditor still opens the worktree when the changed files cannot be listed.
 func (board *pullRequestBoard) runEditor(pr PullRequest) error {
 	files, _ := board.provider.ChangedFiles(pr)
-	_, err := shell.Run(pr.openInEditorCommand(board.editor.Command, board.settings.CloneRoot, files)...)
+	_, err := shell.RunUntilExit(pr.openInEditorCommand(board.editor.Command, board.settings.CloneRoot, files)...)
 	if errors.Is(err, exec.ErrNotFound) {
 		return errWorktrunkMissing
 	}

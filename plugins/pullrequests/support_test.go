@@ -640,19 +640,21 @@ func assertShown(t *testing.T, model *plugin.Model, provider *fakeProvider, show
 	}
 }
 
-// recordShell replaces shell.Run so that no test opens the browser or an editor, and
-// returns the commands it was asked to run. It fixes the operating system so that the opener
+// recordShell replaces shell.Run and shell.RunUntilExit so that no test opens the browser or an
+// editor, and returns the commands it was asked to run. It fixes the operating system so that the opener
 // is the same everywhere.
 func recordShell(t *testing.T) *[][]string {
 	t.Helper()
 	recorded := &[][]string{}
-	originalRun, originalSystem := shell.Run, shell.OperatingSystem
-	shell.Run = func(arguments ...string) ([]byte, error) {
+	originalRun, originalRunUntilExit, originalSystem := shell.Run, shell.RunUntilExit, shell.OperatingSystem
+	record := func(arguments ...string) ([]byte, error) {
 		*recorded = append(*recorded, arguments)
 		return nil, nil
 	}
-	shell.OperatingSystem = "darwin"
-	t.Cleanup(func() { shell.Run, shell.OperatingSystem = originalRun, originalSystem })
+	shell.Run, shell.RunUntilExit, shell.OperatingSystem = record, record, "darwin"
+	t.Cleanup(func() {
+		shell.Run, shell.RunUntilExit, shell.OperatingSystem = originalRun, originalRunUntilExit, originalSystem
+	})
 	return recorded
 }
 
@@ -712,10 +714,11 @@ func providerWithRepositories(repositories ...Repository) *fakeProvider {
 
 var errorForTests = errors.New("cannot do that")
 
-// failShell replaces shell.Run with one that always fails.
+// failShell replaces shell.Run and shell.RunUntilExit with ones that always fail.
 func failShell(t *testing.T, err error) {
 	t.Helper()
-	original := shell.Run
-	shell.Run = func(...string) ([]byte, error) { return nil, err }
-	t.Cleanup(func() { shell.Run = original })
+	originalRun, originalRunUntilExit := shell.Run, shell.RunUntilExit
+	fail := func(...string) ([]byte, error) { return nil, err }
+	shell.Run, shell.RunUntilExit = fail, fail
+	t.Cleanup(func() { shell.Run, shell.RunUntilExit = originalRun, originalRunUntilExit })
 }

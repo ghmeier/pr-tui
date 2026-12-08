@@ -173,9 +173,9 @@ func textCommandRuns(t *testing.T, model *Model, text string, failure error) *[]
 	t.Setenv("TMPDIR", t.TempDir())
 	model.textCommand = []string{"split-editor", "--wait"}
 	var commandLines [][]string
-	original := shell.Run
-	t.Cleanup(func() { shell.Run = original })
-	shell.Run = func(arguments ...string) ([]byte, error) {
+	original := shell.RunUntilExit
+	t.Cleanup(func() { shell.RunUntilExit = original })
+	shell.RunUntilExit = func(arguments ...string) ([]byte, error) {
 		commandLines = append(commandLines, arguments)
 		if failure != nil {
 			return nil, failure

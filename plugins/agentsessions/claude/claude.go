@@ -4,6 +4,7 @@ package claude
 
 import (
 	"cmp"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -153,7 +154,7 @@ func (relay provider) Send(session agentsessions.Session, message string) error 
 	if sharing > 1 {
 		return fmt.Errorf("Two Claude sessions are named %s; rename one with /rename", session.Name)
 	}
-	output, err := shell.RunWithInput("Recipient: "+session.Name+"\nMessage:\n"+message,
+	output, err := shell.RunInWithInputContext(context.Background(), "", "Recipient: "+session.Name+"\nMessage:\n"+message,
 		"claude", "-p", "--safe-mode", "--model", relay.relayModel, "--effort", "low", "--no-session-persistence",
 		"--name", relayName, "--strict-mcp-config", "--tools=SendMessage", "--allowed-tools=SendMessage",
 		"--output-format", "json", "--system-prompt", relayInstructions)

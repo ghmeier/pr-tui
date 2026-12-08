@@ -13,7 +13,10 @@ import (
 )
 
 // CommandTimeout is how long Run, RunIn, RunWithInput, and RunInWithInput wait for a command, so
-// that a program that hangs cannot block a board's refresh or a feed's polling forever. Tests
+// that a program that hangs cannot block a board's refresh or a feed's polling forever. It suits
+// the commands of a data source, such as gh, git, and apl, and the ones that hand a window or a
+// link to the system. A command that is meant to run as long as the person or a model takes, such
+// as an editor or a claude turn, uses RunUntilExit or RunInWithInputContext instead. Tests
 // shorten it.
 var CommandTimeout = 2 * time.Minute
 
@@ -65,6 +68,12 @@ var RunInWithInput = func(directory, input string, arguments ...string) ([]byte,
 // applies no time limit of its own, so the caller chooses one. Tests replace it.
 var RunInWithInputContext = func(ctx context.Context, directory, input string, arguments ...string) ([]byte, error) {
 	return run(ctx, directory, input, arguments)
+}
+
+// RunUntilExit is Run with no time limit, for a command that waits for the person, such as an
+// editor that runs until it is closed. Tests replace it.
+var RunUntilExit = func(arguments ...string) ([]byte, error) {
+	return run(context.Background(), "", "", arguments)
 }
 
 // OpenURL opens an address in the default browser. It goes through Run, which tests replace.

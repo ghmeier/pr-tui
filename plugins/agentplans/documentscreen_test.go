@@ -33,15 +33,15 @@ func framedDoc() doc {
 	return doc{file: "plan/framed.md", kind: "plan", title: "Framed plan", status: "active", updated: "2026-11-12", body: framedBody}
 }
 
-// recordEditor replaces shell.Run so that no test starts an editor, and returns what it was
+// recordEditor replaces shell.RunUntilExit so that no test starts an editor, and returns what it was
 // asked to run.
 func recordEditor(t *testing.T) func() [][]string {
 	t.Helper()
 	var mutex sync.Mutex
 	var recorded [][]string
-	original := shell.Run
-	t.Cleanup(func() { shell.Run = original })
-	shell.Run = func(arguments ...string) ([]byte, error) {
+	original := shell.RunUntilExit
+	t.Cleanup(func() { shell.RunUntilExit = original })
+	shell.RunUntilExit = func(arguments ...string) ([]byte, error) {
 		mutex.Lock()
 		defer mutex.Unlock()
 		recorded = append(recorded, arguments)

@@ -4,6 +4,7 @@ package claude
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"encoding/json"
 	"errors"
@@ -107,7 +108,7 @@ func (provider *provider) run(prompt, sessionFlag string) (watcher.Reply, error)
 	arguments = append(arguments,
 		"--setting-sources=project", "--strict-mcp-config", "--mcp-config="+string(servers), "--allowed-tools=mcp__prs", "--disallowed-tools=mcp__prs__reply", "--tools=",
 		"--output-format", "stream-json", "--verbose", "--append-system-prompt", instructions, "--name", "prs-watcher")
-	output, err := shell.RunInWithInput(directory, prompt, arguments...)
+	output, err := shell.RunInWithInputContext(context.Background(), directory, prompt, arguments...)
 	if err != nil {
 		return watcher.Reply{}, err
 	}

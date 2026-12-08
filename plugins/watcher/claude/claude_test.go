@@ -1,6 +1,7 @@
 package claude
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -31,9 +32,9 @@ type outcome struct {
 func installFakeShell(t *testing.T, outcomes ...outcome) *fakeShell {
 	t.Helper()
 	fake := &fakeShell{outcomes: outcomes, cache: t.TempDir()}
-	originalRun, originalSessionID, originalCache := shell.RunInWithInput, newSessionID, cacheDirectory
+	originalRun, originalSessionID, originalCache := shell.RunInWithInputContext, newSessionID, cacheDirectory
 	t.Cleanup(func() {
-		shell.RunInWithInput, newSessionID, cacheDirectory = originalRun, originalSessionID, originalCache
+		shell.RunInWithInputContext, newSessionID, cacheDirectory = originalRun, originalSessionID, originalCache
 	})
 	cacheDirectory = func() (string, error) { return fake.cache, nil }
 	issued := 0
@@ -41,7 +42,7 @@ func installFakeShell(t *testing.T, outcomes ...outcome) *fakeShell {
 		issued++
 		return "session-" + string(rune('0'+issued))
 	}
-	shell.RunInWithInput = func(directory, input string, arguments ...string) ([]byte, error) {
+	shell.RunInWithInputContext = func(_ context.Context, directory, input string, arguments ...string) ([]byte, error) {
 		fake.directories = append(fake.directories, directory)
 		fake.prompts = append(fake.prompts, input)
 		fake.commands = append(fake.commands, arguments)

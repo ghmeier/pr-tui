@@ -1,6 +1,7 @@
 package claude
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -35,9 +36,9 @@ type fakeClaude struct {
 func installFakeClaude(t *testing.T) *fakeClaude {
 	t.Helper()
 	fake := &fakeClaude{home: t.TempDir(), commonDirectories: map[string]string{}, relayOutput: `{"is_error":false,"result":"sent"}`}
-	originalRun, originalRunIn, originalRunWithInput, originalHome := shell.Run, shell.RunIn, shell.RunWithInput, homeDirectory
+	originalRun, originalRunIn, originalRunWithInput, originalHome := shell.Run, shell.RunIn, shell.RunInWithInputContext, homeDirectory
 	t.Cleanup(func() {
-		shell.Run, shell.RunIn, shell.RunWithInput, homeDirectory = originalRun, originalRunIn, originalRunWithInput, originalHome
+		shell.Run, shell.RunIn, shell.RunInWithInputContext, homeDirectory = originalRun, originalRunIn, originalRunWithInput, originalHome
 	})
 	homeDirectory = func() (string, error) { return fake.home, nil }
 	shell.Run = func(arguments ...string) ([]byte, error) {
@@ -61,7 +62,7 @@ func installFakeClaude(t *testing.T) *fakeClaude {
 		}
 		return []byte(common + "\n"), nil
 	}
-	shell.RunWithInput = func(input string, arguments ...string) ([]byte, error) {
+	shell.RunInWithInputContext = func(_ context.Context, _, input string, arguments ...string) ([]byte, error) {
 		fake.mutex.Lock()
 		defer fake.mutex.Unlock()
 		fake.relayRuns = append(fake.relayRuns, arguments)

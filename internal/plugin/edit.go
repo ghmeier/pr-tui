@@ -27,7 +27,7 @@ const writingNotice = "Writing in your editor…"
 // screen keeps updating until the command exits.
 func runTextCommand(command []string, path string, finished func(error) tea.Msg) tea.Cmd {
 	return func() tea.Msg {
-		_, err := shell.Run(append(slices.Clone(command), path)...)
+		_, err := shell.RunUntilExit(append(slices.Clone(command), path)...)
 		return finished(err)
 	}
 }

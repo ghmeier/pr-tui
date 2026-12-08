@@ -12,7 +12,7 @@ func (settings settings) openInEditor(row Row) plugin.Effect {
 	return plugin.Effect{
 		Notice: "Opening " + row.Doc.File + " in " + settings.editor.Name + "…",
 		Command: func() error {
-			_, err := shell.Run(command...)
+			_, err := shell.RunUntilExit(command...)
 			return err
 		},
 	}
