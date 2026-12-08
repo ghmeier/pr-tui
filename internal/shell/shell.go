@@ -3,9 +3,26 @@ package shell
 
 import (
 	"bytes"
+	"context"
+	"errors"
+	"fmt"
 	"os/exec"
+	"runtime"
 	"strings"
+	"time"
 )
+
+// CommandTimeout is how long Run, RunIn, RunWithInput, and RunInWithInput wait for a command, so
+// that a program that hangs cannot block a board's refresh or a feed's polling forever. Tests
+// shorten it.
+var CommandTimeout = 2 * time.Minute
+
+// killedCommandGrace is how long to wait for a command's output to close after the command is
+// killed, because a child the command started can keep the pipes open.
+const killedCommandGrace = time.Second
+
+// OperatingSystem names the system the program runs on. Tests set it.
+var OperatingSystem = runtime.GOOS
 
 // commandError reports a failed command by what the command printed to standard error, and
 // keeps the original error so callers can still ask what kind of failure it was, such as
@@ -24,29 +41,57 @@ var LookPath = exec.LookPath
 
 // Run runs an external command and returns its standard output. Tests replace it.
 var Run = func(arguments ...string) ([]byte, error) {
-	return run("", "", arguments)
+	return runWithTimeout("", "", arguments)
 }
 
 // RunIn is Run with the command's working directory set, for a program that acts on the
 // directory it is started in. Tests replace it.
 var RunIn = func(directory string, arguments ...string) ([]byte, error) {
-	return run(directory, "", arguments)
+	return runWithTimeout(directory, "", arguments)
 }
 
 // RunWithInput is Run with the text written to the command's standard input, for a program that
 // reads its prompt there. Tests replace it.
 var RunWithInput = func(input string, arguments ...string) ([]byte, error) {
-	return run("", input, arguments)
+	return runWithTimeout("", input, arguments)
 }
 
 // RunInWithInput is RunIn with the text written to the command's standard input. Tests replace it.
 var RunInWithInput = func(directory, input string, arguments ...string) ([]byte, error) {
-	return run(directory, input, arguments)
+	return runWithTimeout(directory, input, arguments)
 }
 
-func run(directory, input string, arguments []string) ([]byte, error) {
+// RunInWithInputContext is RunInWithInput that stops the command when the context ends, and
+// applies no time limit of its own, so the caller chooses one. Tests replace it.
+var RunInWithInputContext = func(ctx context.Context, directory, input string, arguments ...string) ([]byte, error) {
+	return run(ctx, directory, input, arguments)
+}
+
+// OpenURL opens an address in the default browser. It goes through Run, which tests replace.
+func OpenURL(url string) error {
+	opener := "xdg-open"
+	if OperatingSystem == "darwin" {
+		opener = "open"
+	}
+	_, err := Run(opener, url)
+	return err
+}
+
+func runWithTimeout(directory, input string, arguments []string) ([]byte, error) {
+	limit := CommandTimeout
+	ctx, cancel := context.WithTimeout(context.Background(), limit)
+	defer cancel()
+	output, err := run(ctx, directory, input, arguments)
+	if errors.Is(err, context.DeadlineExceeded) {
+		return nil, commandError{message: fmt.Sprintf("%s did not finish within %s", arguments[0], limit), cause: err}
+	}
+	return output, err
+}
+
+func run(ctx context.Context, directory, input string, arguments []string) ([]byte, error) {
 	var standardError bytes.Buffer
-	command := exec.Command(arguments[0], arguments[1:]...)
+	command := exec.CommandContext(ctx, arguments[0], arguments[1:]...)
+	command.WaitDelay = killedCommandGrace
 	command.Dir = directory
 	if input != "" {
 		command.Stdin = strings.NewReader(input)
@@ -54,6 +99,9 @@ func run(directory, input string, arguments []string) ([]byte, error) {
 	command.Stderr = &standardError
 	output, err := command.Output()
 	if err != nil {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return nil, commandError{message: arguments[0] + " stopped: " + ctxErr.Error(), cause: ctxErr}
+		}
 		message := strings.TrimSpace(standardError.String())
 		if message == "" {
 			message = err.Error()

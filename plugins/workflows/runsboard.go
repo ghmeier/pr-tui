@@ -150,7 +150,6 @@ func rerunEffect(provider Provider, run Run) plugin.Effect {
 // openInBrowser is the effect of the o key, on the board and on the screens.
 func openInBrowser(url string) plugin.Effect {
 	return plugin.Effect{Command: func() error {
-		_, err := shell.Run("open", url)
-		return err
+		return shell.OpenURL(url)
 	}}
 }

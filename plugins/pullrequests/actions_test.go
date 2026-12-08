@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/ghmeier/pr-tui/internal/plugin/plugintest"
+	"github.com/ghmeier/pr-tui/internal/shell"
 )
 
 func TestOpenRunsOpenWithTheSelectedUrl(t *testing.T) {
@@ -17,6 +18,19 @@ func TestOpenRunsOpenWithTheSelectedUrl(t *testing.T) {
 	press(t, loadedBoardWith(t, provider), "down", "o")
 
 	assertCommands(t, commands, []string{"open", provider.pullRequest(3).URL})
+}
+
+func TestOpenShowsTheFailureWhenTheBrowserCannotBeOpened(t *testing.T) {
+	original := shell.Run
+	shell.Run = func(arguments ...string) ([]byte, error) { return nil, errorForTests }
+	t.Cleanup(func() { shell.Run = original })
+
+	model := loadedBoard(t)
+	press(t, model, "o")
+
+	if !strings.Contains(view(model), "Failed: "+errorForTests.Error()) {
+		t.Fatalf("view:\n%s", view(model))
+	}
 }
 
 func TestDraftKeyMarksDraftReadyWithoutAsking(t *testing.T) {

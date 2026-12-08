@@ -385,7 +385,7 @@ func (screen *descriptionScreen) handleKey(key string) (plugin.Screen, tea.Cmd) 
 			return screen, screen.edit()
 		}
 	case "o":
-		return screen, commandToOpenInBrowser(screen.pullRequest.URL)
+		return screen, screen.selection.Run(screen.board.openInBrowser(screen.selection))
 	case "v":
 		return screen, screen.board.commandToOpenInEditor(screen.selection)
 	default:

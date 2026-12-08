@@ -279,8 +279,7 @@ func (tracker *tracker) openInBrowser(target ticket) plugin.Effect {
 	return plugin.Effect{
 		Notice: "Opening " + target.ID + "…",
 		Command: func() error {
-			_, err := shell.Run("open", tracker.url(target))
-			return err
+			return shell.OpenURL(tracker.url(target))
 		},
 	}
 }

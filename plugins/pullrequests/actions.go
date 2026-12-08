@@ -135,8 +135,7 @@ func (board *pullRequestBoard) showDescription(selection plugin.Selection) plugi
 
 func (board *pullRequestBoard) openInBrowser(selection plugin.Selection) plugin.Effect {
 	return plugin.Effect{Command: func() error {
-		shell.Run("open", pullRequestOf(selection).URL)
-		return nil
+		return shell.OpenURL(pullRequestOf(selection).URL)
 	}}
 }
 
@@ -311,14 +310,6 @@ func (pr PullRequest) requestReviewNotice(reviewer string) string {
 		return "Marking " + pr.label() + " ready and requesting review from " + reviewer + "…"
 	}
 	return "Requesting review from " + reviewer + " on " + pr.label() + "…"
-}
-
-// commandToOpenInBrowser is for the screens, which cannot return an Effect.
-func commandToOpenInBrowser(url string) tea.Cmd {
-	return func() tea.Msg {
-		shell.Run("open", url)
-		return nil
-	}
 }
 
 // commandToOpenInEditor is for the screens. A failure shows on the selection's board as

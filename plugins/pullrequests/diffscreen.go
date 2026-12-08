@@ -646,7 +646,7 @@ func (screen *diffScreen) handleKey(key string) (plugin.Screen, tea.Cmd) {
 	case "end":
 		screen.diffCursor = screen.diffRowCount()
 	case "o":
-		return screen, commandToOpenInBrowser(screen.pullRequest.URL)
+		return screen, screen.selection.Run(screen.board.openInBrowser(screen.selection))
 	case "v":
 		return screen, screen.board.commandToOpenInEditor(screen.selection)
 	case "p":
