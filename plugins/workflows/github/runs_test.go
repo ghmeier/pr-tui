@@ -250,6 +250,37 @@ func TestLatestRunsFailsWhenGhFails(t *testing.T) {
 	}
 }
 
+func TestRunAsksForTheRunByIDAndParsesIt(t *testing.T) {
+	stub := stubShell(t, `{"id": 11, "run_attempt": 3, "name": "Deploy CI", "path": ".github/workflows/deploy.yaml", "display_title": "Ship the cart",
+   "head_branch": "main", "event": "push", "status": "completed", "conclusion": "failure",
+   "created_at": "2026-11-10T12:00:00Z", "run_started_at": "2026-11-10T12:00:05Z", "updated_at": "2026-11-10T12:12:05Z",
+   "html_url": "https://github.com/acme/storefront/actions/runs/11", "actor": {"login": "person"}}`)
+
+	run, err := newProvider(nil).Run(workflows.Run{Repository: storefront, ID: 11})
+
+	expected := workflows.Run{
+		Repository: storefront, ID: 11, Attempt: 3, URL: "https://github.com/acme/storefront/actions/runs/11", Workflow: "Deploy CI",
+		WorkflowFile: "deploy.yaml", Title: "Ship the cart", Branch: "main", Trigger: workflows.TriggerPush,
+		Status: workflows.RunStatusFailed, Actor: "person",
+		CreatedAt: time.Date(2026, 11, 10, 12, 0, 0, 0, time.UTC), StartedAt: time.Date(2026, 11, 10, 12, 0, 5, 0, time.UTC),
+		UpdatedAt: time.Date(2026, 11, 10, 12, 12, 5, 0, time.UTC),
+	}
+	if err != nil || run != expected {
+		t.Fatalf("run = %+v, error = %v", run, err)
+	}
+	stub.assertCommands(t, apiCommand("repos/acme/storefront/actions/runs/11"))
+}
+
+func TestRunReturnsTheErrorOfGh(t *testing.T) {
+	stubShellWith(t, func([]string) ([]byte, error) { return nil, errorFromGh })
+
+	run, err := newProvider(nil).Run(workflows.Run{Repository: storefront, ID: 11})
+
+	if err != errorFromGh || run != (workflows.Run{}) {
+		t.Fatalf("run = %+v, error = %v", run, err)
+	}
+}
+
 func TestJobsAsksForTheRunsJobsAndParsesTheirSteps(t *testing.T) {
 	stub := stubShell(t, `{"jobs": [
   {"name": "build", "status": "completed", "conclusion": "success", "started_at": "2026-11-10T12:00:00Z",

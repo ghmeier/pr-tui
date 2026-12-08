@@ -1,9 +1,11 @@
 package workflows
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -12,13 +14,16 @@ import (
 	"github.com/ghmeier/pr-tui/internal/ui"
 )
 
-type jobsLoadedMessage struct {
+// runLoadedMessage is the answer to loading a run together with its jobs. A failure to load
+// either one fails both, so that the header and the jobs never come from different loads.
+type runLoadedMessage struct {
 	runURL string
+	run    Run
 	jobs   []Job
 	err    error
 }
 
-// runScreen shows a run's jobs, and the steps of the job under the cursor.
+// runScreen shows a run and its jobs, and the steps of the job under the cursor.
 type runScreen struct {
 	provider Provider
 	run      Run
@@ -40,14 +45,21 @@ func newRunScreen(provider Provider, run Run, selection plugin.Selection) *runSc
 }
 
 func (screen *runScreen) Init() tea.Cmd {
-	return screen.loadJobs()
+	return screen.load()
 }
 
-func (screen *runScreen) loadJobs() tea.Cmd {
+// load asks for the run again along with its jobs, because the run has changed since it was
+// listed, and a header that says it is running above jobs that all finished misleads.
+func (screen *runScreen) load() tea.Cmd {
 	run := screen.run
 	return func() tea.Msg {
-		jobs, err := screen.provider.Jobs(run)
-		return jobsLoadedMessage{runURL: run.URL, jobs: jobs, err: err}
+		var jobs []Job
+		var jobsErr error
+		var group sync.WaitGroup
+		group.Go(func() { jobs, jobsErr = screen.provider.Jobs(run) })
+		current, runErr := screen.provider.Run(run)
+		group.Wait()
+		return runLoadedMessage{runURL: run.URL, run: current, jobs: jobs, err: errors.Join(runErr, jobsErr)}
 	}
 }
 
@@ -55,7 +67,7 @@ func (screen *runScreen) loadJobs() tea.Cmd {
 // host does not handle.
 func (screen *runScreen) Update(message tea.Msg) (plugin.Screen, tea.Cmd) {
 	switch message := message.(type) {
-	case jobsLoadedMessage:
+	case runLoadedMessage:
 		if message.runURL != screen.run.URL {
 			return screen, nil
 		}
@@ -64,6 +76,7 @@ func (screen *runScreen) Update(message tea.Msg) (plugin.Screen, tea.Cmd) {
 		if message.err != nil {
 			return screen, screen.selection.Run(plugin.Effect{Notice: "Failed: " + ui.FirstLine(message.err)})
 		}
+		screen.run = message.run
 		screen.jobs = message.jobs
 		screen.cursor = max(0, min(screen.cursor, len(screen.jobs)-1))
 	case tea.MouseMsg:
@@ -123,48 +136,9 @@ func (screen *runScreen) handleKey(key string) (plugin.Screen, tea.Cmd) {
 		return screen, screen.selection.Run(openInBrowser(screen.urlToOpen()))
 	case "r":
 		screen.loading = true
-		return screen, screen.loadJobs()
+		return screen, screen.load()
 	}
 	return screen, nil
-}
-
-// headerRun is the run as its jobs show it once they have all finished, which is more recent
-// than the run as it was when the screen opened: it has the worst conclusion of its jobs and ends
-// when the last job did. The provider has no way to ask for one run, so the jobs are what a
-// reload can learn from.
-func (screen *runScreen) headerRun() Run {
-	run := screen.run
-	if len(screen.jobs) == 0 || slices.ContainsFunc(screen.jobs, func(job Job) bool { return !job.Status.finished() }) {
-		return run
-	}
-	run.Status = RunStatusSkipped
-	var lastEnd time.Time
-	for _, job := range screen.jobs {
-		if conclusionRank(job.Status) > conclusionRank(run.Status) {
-			run.Status = job.Status
-		}
-		if job.CompletedAt.After(lastEnd) {
-			lastEnd = job.CompletedAt
-		}
-	}
-	if !lastEnd.IsZero() {
-		run.UpdatedAt = lastEnd
-	}
-	return run
-}
-
-// conclusionRank orders how a run ended by how much a person needs to know: failed, then
-// cancelled, then succeeded.
-func conclusionRank(status RunStatus) int {
-	switch status {
-	case RunStatusFailed:
-		return 3
-	case RunStatusCancelled:
-		return 2
-	case RunStatusSucceeded:
-		return 1
-	}
-	return 0
 }
 
 // urlToOpen is the selected job's page, or the run's when there is no job to select.
@@ -225,7 +199,7 @@ func (screen *runScreen) Help() []string {
 func (screen *runScreen) View(width, height int) string {
 	screen.height = height
 	now := time.Now()
-	run := screen.headerRun()
+	run := screen.run
 	status := run.Status.mark() + " " + run.Status.name()
 	if text := durationText(run.duration(now)); text != "" {
 		status += " · " + text

@@ -179,6 +179,18 @@ func (github *provider) LatestRun(workflow workflows.Workflow) (workflows.Run, b
 	return runs[0], true, nil
 }
 
+func (github *provider) Run(run workflows.Run) (workflows.Run, error) {
+	output, err := shell.Run("gh", "api", fmt.Sprintf("repos/%s/actions/runs/%d", run.Repository.FullName(), run.ID))
+	if err != nil {
+		return workflows.Run{}, err
+	}
+	var current apiRun
+	if err := json.Unmarshal(output, &current); err != nil {
+		return workflows.Run{}, err
+	}
+	return current.neutral(run.Repository), nil
+}
+
 func (github *provider) Jobs(run workflows.Run) ([]workflows.Job, error) {
 	endpoint := fmt.Sprintf("repos/%s/actions/runs/%d/jobs?per_page=100", run.Repository.FullName(), run.ID)
 	output, err := shell.Run("gh", "api", endpoint)

@@ -340,9 +340,9 @@ match the names, the statuses, and the triggers that the section lists.
 
 Runs and workflows sections report an event when a run starts and when it finishes: `run_started`,
 `run_succeeded`, `run_failed`, and `run_cancelled`, with who started the run. That covers deploys,
-CI, scheduled jobs, and runs you start from `prs`. Events come from every run that a runs or workflows
-section covers, whatever its `status` filter and `limit`, under the board name `workflows`, and once
-for each attempt of a run. See [Events](#events).
+CI, scheduled jobs, and runs you start from `prs`. Events come from the 50 most recent runs of each
+repository that a section covers, whatever its `status` filter and `limit`, under the board name
+`workflows`, and once for each attempt of a run. See [Events](#events).
 
 The `limit` is the number of recent runs fetched for each workflow the section names, in each
 repository. A section that names no workflows fetches that many runs for each repository as a

@@ -146,10 +146,8 @@ func startAllowedWorkflow(provider Provider, settings boardSettings, repository 
 // required input even when it is empty, so without this a required input that has a default
 // would be sent blank instead of getting that default.
 func withDefaults(workflow Workflow, values map[string]string) map[string]string {
-	filled := maps.Clone(values)
-	if filled == nil {
-		filled = map[string]string{}
-	}
+	filled := make(map[string]string, len(values))
+	maps.Copy(filled, values)
 	for _, input := range workflow.Inputs {
 		if _, given := filled[input.Name]; !given && input.Default != "" {
 			filled[input.Name] = input.Default

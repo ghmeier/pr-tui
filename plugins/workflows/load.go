@@ -7,29 +7,31 @@ import (
 	"github.com/ghmeier/pr-tui/internal/plugin"
 )
 
-// inEach runs the lookup for every item at the same time, so that a slow one does not hold up
-// the others. The results are in the order of the items. The first error, in that order, is the
-// one returned.
-func inEach[Item, Result any](items []Item, lookup func(Item) ([]Result, error)) ([]Result, error) {
+// inEachWithFailures runs the lookup for every item at the same time, so that a slow one does
+// not hold up the others. The results and the failures are both in the order of the items.
+func inEachWithFailures[Item, Result any](items []Item, lookup func(Item) ([]Result, error)) ([][]Result, []error) {
 	results := make([][]Result, len(items))
 	failures := make([]error, len(items))
 	var group sync.WaitGroup
 	for index, item := range items {
-		group.Add(1)
-		go func() {
-			defer group.Done()
+		group.Go(func() {
 			results[index], failures[index] = lookup(item)
-		}()
+		})
 	}
 	group.Wait()
-	var combined []Result
-	for index, found := range results {
-		if failures[index] != nil {
-			return nil, failures[index]
+	return results, failures
+}
+
+// inEach looks up every item at the same time and joins the results in the order of the items.
+// The first failure, in that order, is the one returned.
+func inEach[Item, Result any](items []Item, lookup func(Item) ([]Result, error)) ([]Result, error) {
+	results, failures := inEachWithFailures(items, lookup)
+	for _, failure := range failures {
+		if failure != nil {
+			return nil, failure
 		}
-		combined = append(combined, found...)
 	}
-	return combined, nil
+	return slices.Concat(results...), nil
 }
 
 // rowsOf wraps each item as a row of a board.

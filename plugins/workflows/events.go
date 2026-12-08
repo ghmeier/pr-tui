@@ -1,6 +1,7 @@
 package workflows
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 
@@ -8,8 +9,8 @@ import (
 )
 
 // The kinds of event the runs and workflows sections report, for plugins that subscribe to
-// them. Every run that a runs or workflows section covers reports them, whatever the section's
-// status filter and limit are, under the board name of the plugin. A run that is skipped reports
+// them. Every recent run that a runs or workflows section covers reports them, whatever the
+// section's status filter and limit are, under the board name of the plugin. A run that is skipped reports
 // nothing, because it never did anything.
 const (
 	EventRunStarted   = "run_started"
@@ -49,22 +50,26 @@ func runFeed(provider Provider, sections []section) (plugin.Feed, bool) {
 	}}, true
 }
 
-// pollRuns lists the recent runs of every repository and turns the covered ones into events. A
-// repository that cannot be listed fails the poll, which the host skips.
+// pollRuns lists the recent runs of every repository and turns the covered ones into events. The
+// events keep the order of the repositories, and each repository's come oldest first, because the
+// provider lists runs newest first. A repository that cannot be listed does not hold back the
+// others: its failure, named by the repository, comes back beside their events.
 func pollRuns(provider Provider, covering []section, repositories []Repository) ([]plugin.Event, error) {
-	runs, err := inEach(repositories, func(repository Repository) ([]Run, error) {
+	listed, failures := inEachWithFailures(repositories, func(repository Repository) ([]Run, error) {
 		return provider.Runs(RunQuery{Repository: repository, Limit: runFeedLimit})
 	})
-	if err != nil {
-		return nil, err
-	}
 	var events []plugin.Event
-	for _, run := range runs {
-		if slices.ContainsFunc(covering, func(configured section) bool { return configured.coversRun(run) }) {
-			events = append(events, eventsOfRun(run)...)
+	for index, runs := range listed {
+		if failures[index] != nil {
+			failures[index] = fmt.Errorf("%s: %w", repositories[index].FullName(), failures[index])
+		}
+		for _, run := range slices.Backward(runs) {
+			if slices.ContainsFunc(covering, func(configured section) bool { return configured.coversRun(run) }) {
+				events = append(events, eventsOfRun(run)...)
+			}
 		}
 	}
-	return events, nil
+	return events, errors.Join(failures...)
 }
 
 // eventsOfRun is the event for the state the run is in. A run that is already finished when

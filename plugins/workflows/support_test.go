@@ -191,7 +191,10 @@ func (fake *fakeProvider) Runs(query RunQuery) ([]Run, error) {
 	if query.WorkflowFile != "" {
 		runs = slices.DeleteFunc(slices.Clone(runs), func(run Run) bool { return run.WorkflowFile != query.WorkflowFile })
 	}
-	return runs, fake.failures["Runs"+query.Repository.Name]
+	if err := fake.failures["Runs"+query.Repository.Name]; err != nil {
+		return nil, err
+	}
+	return runs, nil
 }
 
 func (fake *fakeProvider) Workflows(repository Repository) ([]Workflow, error) {
@@ -235,6 +238,18 @@ func (fake *fakeProvider) LatestRun(workflow Workflow) (Run, bool, error) {
 	fake.latestRunLookups = append(fake.latestRunLookups, latestRunKey(workflow))
 	run, exists := fake.latestRuns[latestRunKey(workflow)]
 	return run, exists, fake.failures["LatestRun"]
+}
+
+// Run answers with the run as the provider lists it now, so that changeRun shows through.
+func (fake *fakeProvider) Run(run Run) (Run, error) {
+	fake.mutex.Lock()
+	defer fake.mutex.Unlock()
+	for _, listed := range fake.runs[run.Repository] {
+		if listed.ID == run.ID {
+			return listed, fake.failures["Run"]
+		}
+	}
+	return run, fake.failures["Run"]
 }
 
 func (fake *fakeProvider) Jobs(run Run) ([]Job, error) {

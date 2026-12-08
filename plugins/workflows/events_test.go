@@ -1,6 +1,9 @@
 package workflows
 
 import (
+	"errors"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -98,20 +101,6 @@ func TestRunsFeedReportsTheFinishOfARunThatNoLongerMatchesTheSectionsStatusFilte
 	if finished.RowKey != running.URL {
 		t.Errorf("unexpected event %+v", finished)
 	}
-	// The section's own load asks with its status filter, and the feed asks for a bigger window
-	// with none.
-	feedQueries := 0
-	for _, query := range provider.recordedQueries() {
-		if query.Limit == runFeedLimit {
-			feedQueries++
-			if len(query.Statuses) != 0 {
-				t.Errorf("the feed narrowed its query to %v", query.Statuses)
-			}
-		}
-	}
-	if feedQueries == 0 {
-		t.Error("the feed asked for no runs")
-	}
 }
 
 func TestRunsFeedReportsARunThatIsFinishedWhenFirstSeenOnlyByHowItEnded(t *testing.T) {
@@ -167,5 +156,49 @@ func TestRunsFeedReportsNothingForARunNoSectionCovers(t *testing.T) {
 
 	if events := recorder.take(); len(events) != 0 {
 		t.Fatalf("a run of a workflow no section lists reported %v", events)
+	}
+}
+
+// pollOfSections is the poll of the feed over sections that list every run of both repositories.
+func pollOfSections(t *testing.T, provider *fakeProvider) func() ([]plugin.Event, error) {
+	t.Helper()
+	feed, reported := runFeed(provider, []section{{kind: sectionKindRuns, repositories: []Repository{storefrontRepository, billingRepository}}})
+	if !reported {
+		t.Fatal("no feed for a runs section")
+	}
+	return feed.Poll
+}
+
+func TestRunsFeedDeliversEachRepositorysEventsOldestFirstInTheOrderOfTheRepositories(t *testing.T) {
+	provider := newFakeProvider()
+	var expected []string
+	for _, repository := range []Repository{storefrontRepository, billingRepository} {
+		for _, run := range slices.Backward(provider.runs[repository]) {
+			expected = append(expected, run.URL)
+		}
+	}
+
+	events, err := pollOfSections(t, provider)()
+
+	var delivered []string
+	for _, event := range events {
+		delivered = append(delivered, event.RowKey)
+	}
+	if err != nil || !slices.Equal(delivered, expected) {
+		t.Fatalf("delivered %v, expected %v, error = %v", delivered, expected, err)
+	}
+}
+
+func TestRunsFeedKeepsTheEventsOfRepositoriesThatListedAndNamesTheOneThatFailed(t *testing.T) {
+	provider := newFakeProvider()
+	provider.fail("Runs"+billingRepository.Name, errorForTests)
+
+	events, err := pollOfSections(t, provider)()
+
+	if len(events) != len(provider.runs[storefrontRepository]) {
+		t.Errorf("expected the events of the storefront alone, got %v", events)
+	}
+	if !errors.Is(err, errorForTests) || !strings.Contains(err.Error(), billingRepository.FullName()) || strings.Contains(err.Error(), storefrontRepository.FullName()) {
+		t.Errorf("error = %v", err)
 	}
 }

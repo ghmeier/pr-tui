@@ -14,6 +14,8 @@ type Provider interface {
 	LatestRuns(repository Repository) (map[string]Run, error)
 	// LatestRun returns the workflow's most recent run, and false when it has never run.
 	LatestRun(workflow Workflow) (Run, bool, error)
+	// Run returns the current state of the run, which has moved on since it was listed.
+	Run(run Run) (Run, error)
 	Jobs(run Run) ([]Job, error)
 	// MergeQueue lists the pull requests in the repository's merge queue, front first. A
 	// repository without a merge queue has an empty one.

@@ -2,10 +2,12 @@ package workflows
 
 import (
 	"flag"
+	"fmt"
 	"reflect"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -434,6 +436,43 @@ func TestLatestRunFallbacksAskAgainOnceAnAnswerIsAnHourOld(t *testing.T) {
 
 	if lookups := provider.latestRunWorkflows(); len(lookups) != 2 {
 		t.Fatalf("latest runs were asked for %v", lookups)
+	}
+}
+
+// slowLatestRuns answers LatestRun after a pause and records how many lookups ran at once.
+type slowLatestRuns struct {
+	Provider
+	mutex    sync.Mutex
+	inFlight int
+	most     int
+}
+
+func (slow *slowLatestRuns) LatestRun(workflow Workflow) (Run, bool, error) {
+	slow.mutex.Lock()
+	slow.inFlight++
+	slow.most = max(slow.most, slow.inFlight)
+	slow.mutex.Unlock()
+	time.Sleep(10 * time.Millisecond)
+	slow.mutex.Lock()
+	slow.inFlight--
+	slow.mutex.Unlock()
+	return Run{}, false, nil
+}
+
+func TestLatestRunFallbacksLookUpNoMoreWorkflowsAtOnceThanTheBound(t *testing.T) {
+	slow := &slowLatestRuns{Provider: newFakeProvider()}
+	fallbacks := newLatestRunFallbacks(slow)
+	var group sync.WaitGroup
+	for index := range 3 * concurrentLatestRunLookups {
+		group.Go(func() {
+			fallbacks.latestRun(Workflow{Repository: storefrontRepository, File: fmt.Sprintf("workflow-%d.yaml", index)})
+		})
+	}
+
+	group.Wait()
+
+	if slow.most < 1 || slow.most > concurrentLatestRunLookups {
+		t.Fatalf("up to %d lookups ran at once, expected at most %d", slow.most, concurrentLatestRunLookups)
 	}
 }
 

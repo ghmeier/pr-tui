@@ -34,19 +34,27 @@ func TestRunScreenHeaderNamesTheRepositoryWorkflowAndTitle(t *testing.T) {
 	}
 }
 
-func TestRunScreenHeaderShowsTheWorstConclusionOfTheJobsAfterAReload(t *testing.T) {
+func TestRunScreenHeaderShowsTheRunAsTheProviderListsItWhenTheScreenOpens(t *testing.T) {
 	provider := newFakeProvider()
 	run := provider.runs[storefrontRepository][1]
-	jobs := provider.jobs[run.ID]
-	provider.mutex.Lock()
-	provider.jobs[run.ID] = []Job{jobs[0]}
-	provider.mutex.Unlock()
-	model := openedScreen(t, provider)
-	assertShows(t, model, RunStatusSucceeded.mark()+" "+RunStatusSucceeded.name())
+	model := startedModel(t, provider, "")
+	provider.changeRun(run.URL, func(run *Run) { run.Status = RunStatusSucceeded })
 
-	provider.mutex.Lock()
-	provider.jobs[run.ID] = jobs
-	provider.mutex.Unlock()
+	plugintest.Press(t, model, "enter")
+
+	header := strings.Split(screen(model), "\n")[0]
+	if want := RunStatusSucceeded.mark() + " " + RunStatusSucceeded.name(); !strings.Contains(header, want) {
+		t.Fatalf("header = %q, expected it to contain %q", header, want)
+	}
+}
+
+func TestRunScreenHeaderShowsTheReloadedRunAfterTheReloadKey(t *testing.T) {
+	provider := newFakeProvider()
+	run := provider.runs[storefrontRepository][1]
+	model := openedScreen(t, provider)
+	assertShows(t, model, run.Status.mark()+" "+run.Status.name())
+	provider.changeRun(run.URL, func(run *Run) { run.Status = RunStatusFailed })
+
 	plugintest.Press(t, model, "r")
 
 	header := strings.Split(screen(model), "\n")[0]
@@ -55,16 +63,16 @@ func TestRunScreenHeaderShowsTheWorstConclusionOfTheJobsAfterAReload(t *testing.
 	}
 }
 
-func TestRunScreenHeaderKeepsTheRunsStatusWhileAJobIsStillGoing(t *testing.T) {
+func TestRunScreenHeaderKeepsTheRunWhenTheReloadFails(t *testing.T) {
 	provider := newFakeProvider()
 	run := provider.runs[storefrontRepository][1]
-	provider.mutex.Lock()
-	provider.jobs[run.ID] = []Job{{Name: "build", Status: RunStatusFailed}, {Name: "release", Status: RunStatusRunning}}
-	provider.mutex.Unlock()
-
 	model := openedScreen(t, provider)
+	provider.changeRun(run.URL, func(run *Run) { run.Status = RunStatusFailed })
+	provider.fail("Run", errorForTests)
 
-	assertShows(t, model, run.Status.mark()+" "+run.Status.name())
+	plugintest.Press(t, model, "r")
+
+	assertShows(t, model, run.Status.mark()+" "+run.Status.name(), "Failed: provider failed")
 }
 
 func TestRunScreenListsEveryJobWithItsMarkAndDuration(t *testing.T) {
@@ -235,7 +243,7 @@ func TestRunScreenIgnoresTheJobsOfAnotherRun(t *testing.T) {
 	run := provider.runs[storefrontRepository][1]
 	opened := newRunScreen(provider, run, plugin.Selection{})
 
-	opened.Update(jobsLoadedMessage{runURL: "https://example.test/other", jobs: provider.jobs[run.ID]})
+	opened.Update(runLoadedMessage{runURL: "https://example.test/other", jobs: provider.jobs[run.ID]})
 
 	if !opened.loading || len(opened.jobs) != 0 {
 		t.Fatalf("the screen took the jobs of another run: loading = %v, jobs = %v", opened.loading, opened.jobs)
@@ -262,7 +270,7 @@ func TestRunScreenScrollsToKeepTheCursorVisible(t *testing.T) {
 		jobs = append(jobs, Job{Name: name, Status: RunStatusSucceeded, StartedAt: at(12, 0), CompletedAt: at(12, 0).Add(time.Minute)})
 	}
 	opened := newRunScreen(provider, run, plugin.Selection{})
-	opened.Update(jobsLoadedMessage{runURL: run.URL, jobs: jobs})
+	opened.Update(runLoadedMessage{runURL: run.URL, run: run, jobs: jobs})
 	for range 7 {
 		opened.Update(plugintest.KeyMessage("j"))
 	}
