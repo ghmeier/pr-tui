@@ -3,11 +3,8 @@
 package main
 
 import (
-	"errors"
 	"flag"
 	"fmt"
-	"io"
-	"io/fs"
 	"os"
 	"strconv"
 
@@ -48,40 +45,6 @@ func buildHost(path string) (*plugin.Host, error) {
 	}
 	return plugin.NewHost(path, file, plugin.Registered())
 }
-
-// runSetup writes the report of prs --setup and says whether it found a problem. It writes the
-// starter when there is no file, which is the only change it makes. It never starts the board or
-// serves the tools.
-func runSetup(path string, out io.Writer) (problems bool) {
-	fmt.Fprintln(out, "prs", version)
-	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
-		if err := config.WriteStarter(path); err != nil {
-			fmt.Fprintln(out, "Configuration:", path)
-			fmt.Fprintln(out)
-			plugin.WriteFindings(out, []plugin.Finding{{Severity: plugin.Problem, Text: err.Error()}})
-			fmt.Fprintln(out)
-			fmt.Fprintln(out, referenceLine)
-			return true
-		}
-		fmt.Fprintf(out, "Configuration: %s (written from the starter just now; edit it, then run prs --setup again)\n", path)
-	} else {
-		fmt.Fprintln(out, "Configuration:", path)
-	}
-	fmt.Fprintln(out)
-
-	host, err := buildHost(path)
-	if err != nil {
-		plugin.WriteFindings(out, []plugin.Finding{{Severity: plugin.Problem, Text: err.Error()}})
-		problems = true
-	} else {
-		problems = host.WriteSetupReport(out)
-	}
-	fmt.Fprintln(out)
-	fmt.Fprintln(out, referenceLine)
-	return problems
-}
-
-const referenceLine = "Every setting, with comments: prs --reference"
 
 func terminalWidth() int {
 	if columns, err := strconv.Atoi(os.Getenv("COLUMNS")); err == nil && columns > 0 {
@@ -125,7 +88,8 @@ func main() {
 		return
 	}
 	if *setup {
-		if runSetup(path, os.Stdout) {
+		fmt.Println("prs", version)
+		if plugin.WriteSetup(os.Stdout, path, plugin.Registered()) {
 			os.Exit(1)
 		}
 		return

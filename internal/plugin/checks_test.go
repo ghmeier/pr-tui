@@ -4,10 +4,14 @@ import (
 	"bytes"
 	"errors"
 	"net"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/ghmeier/pr-tui/internal/config"
 )
 
 // describedPlugin is a fake plugin that says what it adds.
@@ -39,7 +43,7 @@ func setupReport(t *testing.T, text string, plugins ...Plugin) (string, bool) {
 		t.Fatal(err)
 	}
 	var output bytes.Buffer
-	problems := host.WriteSetupReport(&output)
+	problems := host.writeReport(&output)
 	return output.String(), problems
 }
 
@@ -214,6 +218,57 @@ func TestMCPAddressThatIsFreePasses(t *testing.T) {
 	assertInOrder(t, output, []string{"Passed\n", "[mcp] address \"127.0.0.1:7777\" is free"})
 	if strings.Contains(output, "Warnings") || strings.Contains(output, "Suggestions") {
 		t.Fatalf("output:\n%s", output)
+	}
+}
+
+func TestSetupWritesTheStarterWhenThereIsNoFileAndSaysSo(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "prs", "config.toml")
+	var output bytes.Buffer
+
+	WriteSetup(&output, path, nil)
+
+	written, err := os.ReadFile(path)
+	if err != nil || string(written) != config.Starter() {
+		t.Fatalf("the starter was not written: %v", err)
+	}
+	assertInOrder(t, output.String(), []string{"Configuration: " + path + " (written from the starter just now"})
+}
+
+func TestSetupLeavesAnExistingFileAsItIs(t *testing.T) {
+	withMachine(t, func(string) bool { return true }, nil)
+	path := filepath.Join(t.TempDir(), "config.toml")
+	text := "# my notes\nplugins = []\n"
+	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var output bytes.Buffer
+
+	WriteSetup(&output, path, nil)
+
+	written, _ := os.ReadFile(path)
+	if string(written) != text {
+		t.Fatalf("the file changed:\n%s", written)
+	}
+	if strings.Contains(output.String(), "written from the starter") {
+		t.Fatalf("report:\n%s", output.String())
+	}
+}
+
+func TestSetupReportsAConfigurationThatDoesNotLoadAsAProblemAndSkipsTheChecks(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	if err := os.WriteFile(path, []byte("refresh_interval = \"soon\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var output bytes.Buffer
+
+	problems := WriteSetup(&output, path, nil)
+
+	if !problems {
+		t.Fatalf("report:\n%s", output.String())
+	}
+	assertInOrder(t, output.String(), []string{"Problems\n  " + path, "refresh_interval", referenceLine})
+	if strings.Contains(output.String(), "Passed") {
+		t.Fatalf("checks should be skipped:\n%s", output.String())
 	}
 }
 

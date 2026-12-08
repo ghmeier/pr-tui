@@ -1,13 +1,18 @@
 package plugin
 
 import (
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net"
+	"os"
 	"os/exec"
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/ghmeier/pr-tui/internal/config"
 )
 
 // Check tests something a plugin needs from the machine or an account, such as a command on the
@@ -112,50 +117,94 @@ func mcpAddressFindings(address string) []Finding {
 }
 
 // runChecks runs every check at once and returns their findings in the order the checks were
-// registered. A check that is still running at the time limit becomes a warning.
+// registered. A check that is still running at the time limit becomes a warning, and the findings
+// of the checks that finished are kept.
 func (host *Host) runChecks() []Finding {
 	results := make([]chan []Finding, len(host.checks))
 	for index, check := range host.checks {
 		results[index] = make(chan []Finding, 1)
 		go func() { results[index] <- check.Run() }()
 	}
-	timer := time.NewTimer(checkTimeLimit)
+	expired := make(chan struct{})
+	timer := time.AfterFunc(checkTimeLimit, func() { close(expired) })
 	defer timer.Stop()
-	expired := false
+
 	var findings []Finding
 	for index, check := range host.checks {
-		var checked []Finding
-		finished := false
-		if expired {
-			select {
-			case checked = <-results[index]:
-				finished = true
-			default:
-			}
-		} else {
-			select {
-			case checked = <-results[index]:
-				finished = true
-			case <-timer.C:
-				expired = true
-			}
+		checked, finished := awaitFindings(results[index], expired)
+		if !finished {
+			checked = []Finding{{
+				Severity: Warning,
+				Text:     fmt.Sprintf("The check %q did not finish within %s.", check.Title, checkTimeLimit),
+				Fix:      "Run prs --setup again; if it keeps timing out, check the network and the tools the check uses.",
+			}}
 		}
-		if finished {
-			findings = append(findings, checked...)
-			continue
-		}
-		findings = append(findings, Finding{
-			Severity: Warning,
-			Text:     fmt.Sprintf("The check %q did not finish within %s.", check.Title, checkTimeLimit),
-			Fix:      "Run prs --setup again; if it keeps timing out, check the network and the tools the check uses.",
-		})
+		findings = append(findings, checked...)
 	}
 	return findings
 }
 
-// WriteFindings writes the findings grouped from problems to passed, leaving out an empty
+// awaitFindings waits for a check until the limit has expired, then takes a last look, so a check
+// that finished is never reported as slow.
+func awaitFindings(result <-chan []Finding, expired <-chan struct{}) ([]Finding, bool) {
+	select {
+	case findings := <-result:
+		return findings, true
+	case <-expired:
+	}
+	select {
+	case findings := <-result:
+		return findings, true
+	default:
+		return nil, false
+	}
+}
+
+// referenceLine ends every report so that a person or an agent knows where every setting is shown.
+const referenceLine = "Every setting, with comments: prs --reference"
+
+// WriteSetup writes the report of prs --setup for the configuration file at the path and says
+// whether it found a problem. It writes the starter when there is no file, which is the only
+// change it makes. It never starts the board or serves the tools.
+func WriteSetup(out io.Writer, path string, available []Plugin) (problems bool) {
+	created, err := writeStarterIfMissing(path)
+	if created {
+		fmt.Fprintf(out, "Configuration: %s (written from the starter just now; edit it, then run prs --setup again)\n\n", path)
+	} else {
+		fmt.Fprintf(out, "Configuration: %s\n\n", path)
+	}
+
+	var host *Host
+	if err == nil {
+		var file *config.File
+		if file, err = config.Load(path); err == nil {
+			host, err = NewHost(path, file, available)
+		}
+	}
+	if err != nil {
+		writeFindings(out, []Finding{{Severity: Problem, Text: err.Error()}})
+		problems = true
+	} else {
+		problems = host.writeReport(out)
+	}
+	fmt.Fprintln(out)
+	fmt.Fprintln(out, referenceLine)
+	return problems
+}
+
+func writeStarterIfMissing(path string) (created bool, err error) {
+	if _, err := os.Stat(path); !errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	if err := config.WriteStarter(path); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// writeFindings writes the findings grouped from problems to passed, leaving out an empty
 // group, and says whether any is a problem.
-func WriteFindings(out io.Writer, findings []Finding) (problems bool) {
+func writeFindings(out io.Writer, findings []Finding) (problems bool) {
 	headings := []struct {
 		severity Severity
 		title    string
@@ -179,10 +228,10 @@ func WriteFindings(out io.Writer, findings []Finding) (problems bool) {
 	return slices.ContainsFunc(findings, func(finding Finding) bool { return finding.Severity == Problem })
 }
 
-// WriteSetupReport runs the checks and writes their findings, then the plugins that the
+// writeReport runs the checks and writes their findings, then the plugins that the
 // configuration file leaves off. It says whether any finding is a problem.
-func (host *Host) WriteSetupReport(out io.Writer) (problems bool) {
-	problems = WriteFindings(out, host.runChecks())
+func (host *Host) writeReport(out io.Writer) (problems bool) {
+	problems = writeFindings(out, host.runChecks())
 
 	var lines []string
 	for _, available := range host.available {
