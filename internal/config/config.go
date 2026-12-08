@@ -305,14 +305,14 @@ const starterConfiguration = `# Configuration for prs, a board of open pull requ
 # Which parts of the board to show: "pull_requests", and optionally "agent_plans",
 # "agent_sessions", "workflows", "events", and "watcher".
 plugins = ["pull_requests"]
-# plugins = ["pull_requests", "agent_plans", "agent_sessions", "workflows", "events"]
+# plugins = ["pull_requests", "agent_plans", "agent_sessions", "workflows", "events", "watcher"]
 
 # How often the board refreshes itself, as a Go duration such as "90s" or "5m", at least "1s".
 refresh_interval = "3m"
 
 # Where prs serves its tools to Claude Code and other agents, on this machine only. Default "", off.
 # The host must be 127.0.0.1, ::1, or localhost, with a port. Add it to Claude Code with:
-#   claude mcp add --transport http prs http://127.0.0.1:7341/mcp
+#   claude mcp add --transport http --scope user prs http://127.0.0.1:7341/mcp
 # [mcp]
 # address = "127.0.0.1:7341"
 
@@ -334,7 +334,8 @@ command = "code"
 # provider live in the table named after it, below.
 provider = "github"
 
-# Local clones are expected at <clone_root>/<repository name>.
+# Local clones are expected at <clone_root>/<repository name>. A leading ~ is your home directory, and
+# a relative path is from the directory of this file.
 clone_root = "~/git"
 
 # The order of the board, as tiers from first to last: "my_drafts", "my_awaiting_review",
@@ -361,7 +362,8 @@ repositories = ["your-organization/your-repository"]
 # Only read when "agent_plans" is in the plugins list above.
 # [agent_plans]
 # Required. Local checkouts whose apl documents (plans, research, handoffs) are listed. Each
-# must contain a .apl directory, and no two may share a directory name.
+# must contain a .apl directory, and no two may share a directory name. A leading ~ is your home
+# directory, and a relative path is from the directory of this file.
 # repositories = ["~/git/your-repository"]
 # Where account names come from. Commit authors on the docs branch are turned into the accounts
 # the pull request board shows; an author the provider cannot match shows the name git records.
@@ -478,6 +480,13 @@ repositories = ["your-organization/your-repository"]
 # [[workflows.sections]]
 # title = "Merge queue"
 # kind = "merge_queue"
+
+# Only read when "tickets" is in the plugins list above. It is the example plugin from
+# docs/writing-a-plugin.md, which lists made-up tickets to show how a plugin is written.
+# [tickets]
+# Where a ticket's link points; the ticket's identifier is added at the end. Must start with
+# "https://" or "http://". Default "https://tickets.example.com/browse/".
+# url_prefix = "https://tickets.example.com/browse/"
 `
 
 // Starter is the commented configuration file that --init writes, which shows every setting.

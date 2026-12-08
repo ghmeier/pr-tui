@@ -246,7 +246,7 @@ func TestEmptyMCPAddressIsASuggestionToSetItAndAddItToClaudeCode(t *testing.T) {
 	if problems {
 		t.Fatalf("a suggestion is not a problem:\n%s", output)
 	}
-	assertInOrder(t, output, []string{"Suggestions\n  [mcp] address is not set", "claude mcp add --transport http prs http://127.0.0.1:7341/mcp"})
+	assertInOrder(t, output, []string{"Suggestions\n  [mcp] address is not set", "claude mcp add --transport http --scope user prs http://127.0.0.1:7341/mcp"})
 }
 
 func TestMCPAddressInUseIsAWarningThatSaysARunningPrsMayHoldIt(t *testing.T) {

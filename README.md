@@ -25,13 +25,14 @@ install `gh` yourself.
 
 ## Setting up
 
-Run `prs --setup` after installing and after every upgrade. It writes the starter configuration
-file when there is none, checks the file and what the enabled plugins need from the machine and
-your accounts, such as a signed-in gh, readable repositories, clones, and claude, and says what to
-fix. It lists the plugins that are off with what each needs, suggests the ones this machine is
-ready for, and exits with status 1 when it finds a problem. It changes nothing else: you or an agent edit the file. To hand the job to an agent: "Run
-prs --setup, fix every problem it reports by editing the configuration file it names, consult
-prs --reference for settings, and run it again until it reports no problems."
+Run `prs --setup` after installing and after every upgrade. It writes the starter configuration file
+when there is none, checks the file and what the enabled plugins need from the machine and your
+accounts, such as a signed-in gh, readable repositories, clones, and claude, and says what to fix.
+It lists the plugins that are off with what each needs, suggests the ones this machine is ready for,
+and exits with status 1 when it finds a problem. It changes nothing else: you or an agent edit the
+file. To hand the job to an agent: "Run prs --setup, fix every problem it reports by editing the
+configuration file it names, consult prs --reference for settings, and run it again until it reports
+no problems."
 
 ## Configuration
 
@@ -97,6 +98,10 @@ address = "127.0.0.1:7341"         # a loopback host and a port; default "", whi
 The repositories and the review team belong to the provider, so they live in the table named
 after it. Without `review_team`, the `t` key is disabled and no team is highlighted or counted
 as waiting on you.
+
+A path in the file, which is `clone_root`, an `[agent_plans]` repository, `[watcher] instructions_file`,
+and `[events] database`, may start with `~` for your home directory. A relative one is from the
+directory of the configuration file, not the directory `prs` was started in.
 
 By default, writing a comment, a review, or a description hands the whole terminal to `$VISUAL` or
 `$EDITOR`. Set `text_command` to run a command beside prs instead, so the diff stays visible
@@ -181,13 +186,13 @@ Board keys:
 Clicking a row selects it, and the mouse wheel moves the cursor. Columns whose values vary in
 length, such as branches, reviewers, and tags, are cut short.
 
-Copying works the same way everywhere. Drag the mouse over lines of a screen (the diff,
-description, document, and run screens) to highlight them and copy them when you let go; the
-highlight stays until the next key or click. Double-click a line of a screen, or a cell of a
-board, to copy just that; a cell is copied in full, including text its column cuts short. A click without a drag copies nothing, and board rows cannot be
-dragged over. While the app has the mouse, the terminal's own selection is usually still
-available by holding shift (option in iTerm2), though that varies by terminal and it spans the
-whole screen.
+Copying works the same way everywhere. Drag the mouse over lines of a screen (the diff, description,
+document, and run screens) to highlight them and copy them when you let go; the highlight stays
+until the next key or click. Double-click a line of a screen, or a cell of a board, to copy just
+that; a cell is copied in full, including text its column cuts short. A click without a drag copies
+nothing, and board rows cannot be dragged over. While the app has the mouse, the terminal's own
+selection is usually still available by holding shift (option in iTerm2), though that varies by
+terminal and it spans the whole screen.
 
 Diff view keys:
 
@@ -212,7 +217,11 @@ moves the cursor to it, and clicking a file in the list shows that file.
 Pending comments are kept in memory, so they are lost when `prs` quits. They are posted together when
 you submit a review with `a`.
 
-The description view shows the description, then the pull request's conversation under a "Comments" heading: the comments on the pull request and the text of submitted reviews, oldest first, each headed by its author and age (and "approved", "requested changes", or "reviewed" for a review). The comments load in the background, so the description appears without waiting for them. Line comments are shown in the diff view instead.
+The description view shows the description, then the pull request's conversation under a "Comments"
+heading: the comments on the pull request and the text of submitted reviews, oldest first, each
+headed by its author and age (and "approved", "requested changes", or "reviewed" for a review). The
+comments load in the background, so the description appears without waiting for them. Line comments
+are shown in the diff view instead.
 
 Description view keys:
 
@@ -230,25 +239,24 @@ Description view keys:
 
 ## Agent plans
 
-The `agent_plans` plugin adds a board of the `apl` documents
-(plans, research notes, and handoffs) in your local checkouts, newest first, with the pull
-request numbers each document mentions, its tags, and its author (whoever first added it to the
-docs branch, read with git from the checkout's `.apl` directory; blank when git cannot say). The
-author is shown as the account the pull request board shows, which the `github` provider looks up
-with `gh` from the checkout's `origin` remote, once per author until `prs` restarts; an author
-GitHub cannot match, or any author when the lookup fails, shows the name git records. It
-needs `apl` on your `PATH` and is off until you add `"agent_plans"` to `plugins`. Each entry
-of `repositories` must be a directory with a `.apl` directory inside, and two entries cannot
-have the same directory name, because the name is how the board tells repositories apart. The filter menu (`f`) narrows by repository, type, and
-status; it starts on plans only. `enter` reads the selected document as rendered markdown
-(front matter left out), and `v` opens its file in your configured editor, from the board or
-from the document. `s` changes the selected document's status, from the board or from the
-document: it asks in the status line which of the statuses its type allows to set (press its
-number, or `esc` to cancel) and runs `apl set <document> --status <status>` in the document's
-checkout. That needs apl 0.9.0 or later; the rest of the board works with older versions. When
-`pull_requests` is on too, its board gets a `Plan` column with the title
-of the document linked to each pull request's branch with `apl link <document> --branch <name>`,
-and `+N` when more documents are linked.
+The `agent_plans` plugin adds a board of the `apl` documents (plans, research notes, and handoffs)
+in your local checkouts, newest first, with the pull request numbers each document mentions, its
+tags, and its author (whoever first added it to the docs branch, read with git from the checkout's
+`.apl` directory; blank when git cannot say). The author is shown as the account the pull request
+board shows, which the `github` provider looks up with `gh` from the checkout's `origin` remote,
+once per author until `prs` restarts; an author GitHub cannot match, or any author when the lookup
+fails, shows the name git records. It needs `apl` on your `PATH` and is off until you add
+`"agent_plans"` to `plugins`. Each entry of `repositories` must be a directory with a `.apl`
+directory inside, and two entries cannot have the same directory name, because the name is how the
+board tells repositories apart. The filter menu (`f`) narrows by repository, type, and status; it
+starts on plans only. `enter` reads the selected document as rendered markdown (front matter left
+out), and `v` opens its file in your configured editor, from the board or from the document. `s`
+changes the selected document's status, from the board or from the document: it asks in the status
+line which of the statuses its type allows to set (press its number, or `esc` to cancel) and runs
+`apl set <document> --status <status>` in the document's checkout. That needs apl 0.9.0 or later;
+the rest of the board works with older versions. When `pull_requests` is on too, its board gets a
+`Plan` column with the title of the document linked to each pull request's branch with `apl link
+<document> --branch <name>`, and `+N` when more documents are linked.
 
 ## Agent sessions
 
@@ -257,39 +265,42 @@ that are working on each pull request, and sends them a message. It is off until
 `"agent_sessions"` to `plugins`, it needs `claude` on your `PATH` and logged in, and it adds to the
 pull request board when `pull_requests` is on.
 
-A pull request with one or more matching sessions gets a 🤖 at the end of its State column. A session matches a pull request when it
-has mentioned the pull request's address (prs reads the last 2 MiB of the session's transcript under
-`~/.claude/projects`), or when it is on the pull request's head branch in a checkout of the same repository.
-A session in a worktree counts as a session of the main checkout.
+A pull request with one or more matching sessions gets a 🤖 at the end of its State column. A
+session matches a pull request when it has mentioned the pull request's address (prs reads the last
+2 MiB of the session's transcript under `~/.claude/projects`), or when it is on the pull request's
+head branch in a checkout of the same repository. A session in a worktree counts as a session of the
+main checkout.
 
-`c` writes a message about the selected pull request in your editor, opened on a few lines naming the pull
-request, its address, and its branch, and sends what you save to the session. With several matching
-sessions it asks which one first. Saving the text unchanged sends nothing. Claude Code has no command to
-send a message, so prs runs a one-shot `claude -p` that can only call `SendMessage`, on the model
-`relay_model`, which takes a few seconds. A session is addressed by its name, so a send fails when two
-live sessions share one; rename one with `/rename`.
+`c` writes a message about the selected pull request in your editor, opened on a few lines naming
+the pull request, its address, and its branch, and sends what you save to the session. With several
+matching sessions it asks which one first. Saving the text unchanged sends nothing. Claude Code has
+no command to send a message, so prs runs a one-shot `claude -p` that can only call `SendMessage`,
+on the model `relay_model`, which takes a few seconds. A session is addressed by its name, so a send
+fails when two live sessions share one; rename one with `/rename`.
 
-When the `[mcp] address` tool server is on, agents can also start a session with the `start_session` tool, for a pull
-request that needs work and has no live session. It opens a new terminal tab in the pull request's checkout
-(`<clone_root>/<repository name>`) running an interactive `claude` session named `<repository>-<number>`, with the
-agent's prompt and a line saying how to answer `prs`. Opening windows depends on your terminal, so it is off until
-you set `window_command`: the command that opens a window or tab. `prs` adds the session's command line at the end and
-replaces `{directory}` in any argument with the checkout. For kitty, which needs remote control enabled in
-`kitty.conf` (`allow_remote_control yes`):
+When the `[mcp] address` tool server is on, agents can also start a session with the `start_session`
+tool, for a pull request that needs work and has no live session. It opens a new terminal tab in the
+pull request's checkout (`<clone_root>/<repository name>`) running an interactive `claude` session
+named `<repository>-<number>`, with the agent's prompt and a line saying how to answer `prs`.
+Opening windows depends on your terminal, so it is off until you set `window_command`: the command
+that opens a window or tab. `prs` adds the session's command line at the end and replaces
+`{directory}` in any argument with the checkout. For kitty, which needs remote control enabled in
+`kitty.conf` (`allow_remote_control socket-only` with `listen_on`, as described under the editor
+above):
 
 ```toml
 [agent_sessions]
 window_command = ["kitty", "@", "launch", "--type=tab", "--cwd={directory}", "/bin/zsh", "-lic", "exec \"$@\"", "zsh"]
 ```
 
-kitty runs a launched command with its own environment, not your shell's, so a kitty started from the Dock
-gives the session only the system `PATH`, and tools such as `gh` are not found. The last four arguments run the
-session through your login shell, which reads your shell's startup files first; use your own shell in place of
-`/bin/zsh`.
+kitty runs a launched command with its own environment, not your shell's, so a kitty started from
+the Dock gives the session only the system `PATH`, and tools such as `gh` are not found. The last
+four arguments run the session through your login shell, which reads your shell's startup files
+first; use your own shell in place of `/bin/zsh`.
 
-The tool refuses a pull request outside `[pull_requests] agent_tiers`, a pull request that a live session already
-works on, and a second start for the same pull request within 10 minutes, because a new session takes a while to show
-in the list.
+The tool refuses a pull request outside `[pull_requests] agent_tiers`, a pull request that a live
+session already works on, and a second start for the same pull request within 10 minutes, because a
+new session takes a while to show in the list.
 
 ## Workflows
 
@@ -411,12 +422,12 @@ address = "127.0.0.1:7341"
 Add it to Claude Code with:
 
 ```sh
-claude mcp add --transport http prs http://127.0.0.1:7341/mcp
+claude mcp add --transport http --scope user prs http://127.0.0.1:7341/mcp
 ```
 
-Adding it with `--scope user` lets every session use the tools, and lets a session that `prs` sent a
-message to answer back. The server accepts only requests addressed to that host and port, and
-refuses a request from a web page on another site.
+`--scope user` adds it for every directory, which a session needs to use the tools and to answer a
+message that `prs` sent it, wherever it runs. The server accepts only requests addressed to that host and
+port, and refuses a request from a web page on another site.
 
 The tools:
 
@@ -430,6 +441,8 @@ The tools:
 | `start_session` | Opens a new terminal tab with a session in a pull request's checkout, for a pull request in `agent_tiers` that no live session works on. Needs `agent_sessions` and its `window_command`. |
 | `suggest` | Suggests that you mark a pull request ready or merge it, with a reason. Needs `watcher`. |
 | `search_events` | Searches the history of board events kept on disk, newest first, by words in the summary or detail, board, kind, a start time (`since`, RFC 3339), and `limit` (default 50, at most 500). Needs `events`. |
+| `list_workflows` | The workflows that can be started by hand in the configured repositories, with their inputs and whether agents may start them. Needs `workflows`. |
+| `start_workflow` | Starts a manual run of a workflow, on a branch and with inputs. It only starts the workflows listed in `[workflows] agent_workflows`, and refuses any other. Needs `workflows`. |
 | `reply` | A session's answer to a message from `prs`: it appears as a `session_reply` event. Needs `agent_sessions`. |
 
 `[pull_requests] agent_tiers` is the hard limit on what any agent may change, whichever client calls the
@@ -463,35 +476,36 @@ What it does on its own:
 - When a session answers with `reply`, it reads the answer and decides whether anything else needs doing.
 - It only acts on pull requests in its tiers, which `[watcher] tiers` sets, and only reads the rest.
 
-What it never does: mark a pull request ready for review, or merge one. `prs` has no tool for either, and
-the agent is told to leave them to you. When a pull request looks ready for either, it calls the `suggest`
-tool with a one-sentence reason. A suggestion shows as a 💡 in the pull request's State column and as a row
-on the Watcher board, and you act on it with the pull request board's own keys, `d` to mark it ready and `m`
-to merge. A suggestion clears itself when anything happens to that pull request, including it leaving the
-board, and a new suggestion for the same pull request and action replaces the old one. On the pull request
-board, `w` opens the suggestions for the selected pull request with their reasons; the key is only offered
-while there is one.
+What it never does: mark a pull request ready for review, or merge one. `prs` has no tool for
+either, and the agent is told to leave them to you. When a pull request looks ready for either, it
+calls the `suggest` tool with a one-sentence reason. A suggestion shows as a 💡 in the pull
+request's State column and as a row on the Watcher board, and you act on it with the pull request
+board's own keys, `d` to mark it ready and `m` to merge. A suggestion clears itself when anything
+happens to that pull request, including it leaving the board, and a new suggestion for the same pull
+request and action replaces the old one. On the pull request board, `w` opens the suggestions for
+the selected pull request with their reasons; the key is only offered while there is one.
 
-Its scope is `[watcher] tiers`, by default your own pull requests. `[pull_requests] agent_tiers` is the hard
-limit for every agent, so a tier listed in `tiers` that `agent_tiers` lacks can be read and suggested for
-but not changed. A pull request outside `tiers` is only read, an event about it does not wake the watcher,
-and `suggest` refuses it. The agent is told the tiers, and told that enabling auto-merge also needs
-`agents_may_change` to be true. `effort`, when set, is passed to `claude` as `--effort`. `instructions_file`
-names a file of more instructions, placed after the watcher's own and before `instructions`. A leading `~`
-is your home directory and a relative path is from the directory of the configuration file. It must
-exist at startup and is read again at the start of every turn, so an edit applies to the next turn, and
-a turn fails if the file cannot be read then.
+Its scope is `[watcher] tiers`, by default your own pull requests. `[pull_requests] agent_tiers` is
+the hard limit for every agent, so a tier listed in `tiers` that `agent_tiers` lacks can be read and
+suggested for but not changed. A pull request outside `tiers` is only read, an event about it does
+not wake the watcher, and `suggest` refuses it. The agent is told the tiers, and told that enabling
+auto-merge also needs `agents_may_change` to be true. `effort`, when set, is passed to `claude` as
+`--effort`. `instructions_file` names a file of more instructions, placed after the watcher's own
+and before `instructions`. A leading `~` is your home directory and a relative path is from the
+directory of the configuration file. It must exist at startup and is read again at the start of
+every turn, so an edit applies to the next turn, and a turn fails if the file cannot be read then.
 
-The watcher wakes on every event that boards and plugins report, such as workflow runs and a session's
-reply, except its own and those `ignored_events` lists. Each entry is a table with a `board`, a `kind`,
-or both; a missing one matches everything. By default it ignores a pull request opening, leaving, and
-closing without a merge. Setting `ignored_events` replaces that list, and an empty list ignores nothing.
-A pull request event wakes the watcher only while its pull request is in `tiers`. A merged pull
-request wakes it when it was in `tiers` before it merged; one that was closed without merging does
-not. Your own messages always wake it. It waits for 30 seconds without a new event, then starts one turn with everything that arrived. If events
-keep arriving, it starts the turn after 2 minutes anyway. It runs one turn at a time and holds events
-that arrive during a turn for the next. `max_turns_per_hour` limits how many turns start in an hour; at the
-limit it says on the Events board when the next turn may run. Each turn's result appears there too, as a
+The watcher wakes on every event that boards and plugins report, such as workflow runs and a
+session's reply, except its own and those `ignored_events` lists. Each entry is a table with a
+`board`, a `kind`, or both; a missing one matches everything. By default it ignores a pull request
+opening, leaving, and closing without a merge. Setting `ignored_events` replaces that list, and an
+empty list ignores nothing. A pull request event wakes the watcher only while its pull request is in
+`tiers`. A merged pull request wakes it when it was in `tiers` before it merged; one that was closed
+without merging does not. Your own messages always wake it. It waits for 30 seconds without a new
+event, then starts one turn with everything that arrived. If events keep arriving, it starts the
+turn after 2 minutes anyway. It runs one turn at a time and holds events that arrive during a turn
+for the next. `max_turns_per_hour` limits how many turns start in an hour; at the limit it says on
+the Events board when the next turn may run. Each turn's result appears there too, as a
 `watcher_turn` event with the agent's summary, or a `watcher_failed` event with the error. Add the
 `events` plugin to see them.
 
@@ -501,12 +515,13 @@ below the chat. The chat has the focus when the tab opens, and it does not hold 
 `enter` to start typing. It shows your messages and the watcher's replies, oldest first, with each
 action the watcher took and whether it failed. Tools that only read are left out, and so are turns
 that woke on events and found nothing to do. You type in the line at the bottom of the chat, and it
-follows the newest message until you scroll up. The chat keeps the last 200 turns of this run of prs. The suggestions list shows each suggestion:
-the pull request, such as `storefront #12`, and `Suggests: mark ready` or `Suggests: merge` with the
-reason. When waking is paused, a row at the top says so. Until you press `enter`, the chat behaves
-like any other pane: `←`/`→` move between the chat and the suggestions, as on any tab with several
-boards, and `q` quits. While you type, every key goes to the input, including `q`, `←`, and `→`;
-press `esc` to stop typing, and the draft stays in the input.
+follows the newest message until you scroll up. The chat keeps the last 200 turns of this run of
+prs. The suggestions list shows each suggestion: the pull request, such as `storefront #12`, and
+`Suggests: mark ready` or `Suggests: merge` with the reason. When waking is paused, a row at the top
+says so. Until you press `enter`, the chat behaves like any other pane: `←`/`→` move between the
+chat and the suggestions, as on any tab with several boards, and `q` quits. While you type, every
+key goes to the input, including `q`, `←`, and `→`; press `esc` to stop typing, and the draft stays
+in the input.
 
 | Key | What it does |
 | --- | --- |
@@ -536,19 +551,20 @@ new commits pushed to it, merge conflicts, and CI. The pull request board report
 kinds that `ignored_events` takes for the `pull_requests` board. Runs and workflows sections report
 `run_started`, `run_succeeded`, `run_failed`, and `run_cancelled`, with who started the run, under
 the board name `workflows`.
+
 The `events` plugin shows the latest 500 of them on an Events board, like a log: the newest is at
 the bottom, and the cursor follows new events while it is on the last row. Each shows the time, the
-board, and a one-line summary. It is off until you add `"events"` to `plugins`. Events are kept in a SQLite
-file, so the history survives restarts, and `prs` processes that use the same file share it. The
-`[events]` table sets `database`, the file's path (a relative path is from the configuration file's
-directory; the default is `$XDG_STATE_HOME/prs/events.db`, or `~/.local/state/prs/events.db`), and
-`keep_days`, how many days of events are kept (default 30; `0` keeps them forever). Events older than
-that are deleted when the history is first used, which is when the Events board first loads or an
-event is first saved, and once a day after. With `[mcp] address` set, agents can search the whole
-history with the `search_events` tool, by words in the summary or detail, board, kind, a start time, and a limit. The
-first load of a board only sets the baseline, so nothing is reported for the pull requests that
-were already open when `prs` started. Other plugins can subscribe to the same events through
-`Host.Subscribe`.
+board, and a one-line summary. It is off until you add `"events"` to `plugins`. Events are kept in
+a SQLite file, so the history survives restarts, and `prs` processes that use the same file share
+it. The `[events]` table sets `database`, the file's path (a relative path is from the
+configuration file's directory; the default is `$XDG_STATE_HOME/prs/events.db`, or
+`~/.local/state/prs/events.db`), and `keep_days`, how many days of events are kept (default 30;
+`0` keeps them forever). Events older than that are deleted when the history is first used, which
+is when the Events board first loads or an event is first saved, and once a day after. With
+`[mcp] address` set, agents can search the whole history with the `search_events` tool, by words
+in the summary or detail, board, kind, a start time, and a limit. The first load of a board only
+sets the baseline, so nothing is reported for the pull requests that were already open when `prs`
+started. Other plugins can subscribe to the same events through `Host.Subscribe`.
 
 ## Extending
 

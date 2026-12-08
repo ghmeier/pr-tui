@@ -147,7 +147,7 @@ func mcpAddressFindings(address string) []Finding {
 		return []Finding{{
 			Severity: Suggestion,
 			Text:     "[mcp] address is not set, so agents cannot read the boards.",
-			Fix: fmt.Sprintf("Set [mcp] address = %q, then run: claude mcp add --transport http prs http://%s/mcp",
+			Fix: fmt.Sprintf("Set [mcp] address = %q, then run: claude mcp add --transport http --scope user prs http://%s/mcp",
 				recommendedMCPAddress, recommendedMCPAddress),
 		}}
 	}

@@ -304,7 +304,8 @@ An action is a key and a `Run` function. `Run` does not do the work. It returns 
 line, `Command` runs on a background goroutine and a returned error shows as `Failed: ...`,
 `Confirm` asks a question first, `Choice` asks for one of a few numbered options and applies the
 effect that its `Pick` returns for the one chosen, `Refresh` reloads the board after the command
-succeeds, and `Screen` opens a full-screen view. Every board's cells can be copied to the
+succeeds, `After` starts a command once `Command` has succeeded, and `Screen` opens a full-screen
+view. Every board's cells can be copied to the
 clipboard by double-clicking them, so a plugin needs no action for that. The host refuses keys
 it uses itself (for example `f`, `r`, `q`, `tab`, and the focus keys `left`, `right`, `h`, and
 `l`) and two actions on one key, and says so when the program starts.
@@ -432,6 +433,9 @@ On a background goroutine, possibly several at once:
 - `Board.Load`
 - each `Fetch` a column's `Load` returns
 - `Effect.Command`
+- `Feed.Poll`
+- `Check.Run`
+- the `Command` of a `ToolResult`
 
 On the update loop, which draws the screen and must not be blocked:
 
@@ -439,6 +443,8 @@ On the update loop, which draws the screen and must not be blocked:
 - `Column.Cell`
 - `Facet.Value`
 - `Action.Run` (it only describes an effect; slow work belongs in its `Command`)
+- `Tool.Run` (it reads the boards; slow work belongs in the result's `Command`)
+- the handlers that `Host.Subscribe` registers, and `Board.Changes`
 
 State that one kind of function shares with the other kind needs a lock. It is simpler to
 avoid shared state: put whatever a cell needs on the row, and treat rows as values that are
@@ -518,6 +524,68 @@ the screen receives, which is how a choice made on a screen can hand work back t
 is the diff view). It loads the description in `Init`, ignores `descriptionLoadedMessage`
 values for other pull requests in `Update`, and uses `selection.Run` to show a failed save as a
 notice on the board after the screen may already have closed.
+
+## Events
+
+An event says what happened, such as a pull request being merged or a run failing. It has a
+`Board`, a `Kind`, a one-line `Summary`, and optionally an `ID`, an `Actor`, a `Detail`, and the
+`Row` it is about. A plugin reports an event in the way that fits what it knows:
+
+- `Board.Changes` compares a row before and after each load and returns what changed, such as CI
+  going from passing to failing. The first load only sets the baseline, so it reports nothing.
+  `Column.Changes` does the same for the data a column's fetch delivers.
+- A `Feed` (below) reports things people did that the source lists with ids, such as comments.
+- `host.Publish(events...)` reports what the plugin itself knows just happened, such as a tool call
+  that was handled. It is safe from any goroutine.
+
+`host.Subscribe(handler)` receives every event that boards and plugins report, one batch per load
+or `Publish`. The handler runs on the update loop, so it returns quickly, and slow work goes in
+the command it returns. The `events` and `watcher` plugins are subscribers.
+
+## Feeds
+
+A `Feed` is a source of events that has to be polled. Register one in `Setup` with
+`host.AddFeed(feed)`. It has a `Name`, an `Interval` (zero means the configured `refresh_interval`),
+and a `Poll` that returns everything the source lists now, including events that earlier polls
+returned. The host delivers each event ID once, and takes the first poll as the baseline: it
+delivers nothing, and an event dated well before it is never delivered.
+
+`Poll` may return events together with an error, such as the events of the repositories that
+could be listed and the failure of the one that could not. The host delivers the events and
+shows the error on the plugin's boards. An action whose result shows up in a feed can return
+`host.PollFeed(name)` as its effect's `After`, so that the feed is polled as soon as the command
+has succeeded instead of at the next interval.
+
+## Tools for agents
+
+A `Tool` is something an agent can call through the local server that `[mcp] address` switches
+on. Register one with `host.AddTool(tool)`. Its `Input` is a zero value of the struct the
+arguments decode into, described by `jsonschema` tags, and `ReadOnly` says it changes nothing.
+`Run` runs on the update loop: it reads boards through `call.Rows(boardName)` and returns quickly.
+Slow work, such as a `gh` call, goes in the result's `Command`, which runs on a background
+goroutine and whose value is returned as JSON; its error reaches the agent as a failed call. A tool
+belongs to the plugin that owns the data and actions it offers. Return an object rather than a bare
+string, so that the result can grow, and use `plugin.ToolError` for a call that failed.
+
+## Setup checks
+
+`prs --setup` checks the machine and the accounts it reads. A plugin registers a `Check` with
+`host.AddCheck`, or registers every check of a provider with `host.AddChecksOf(provider)`. A
+check has a `Title` and a `Run` that returns `Finding`s on a background goroutine: a severity
+(`Passed`, `Suggestion`, `Warning`, or `Problem`), what was found, naming the table and key when a
+setting is involved, and, unless it passed, a fix in words an agent can act on.
+`plugin.ProgramFinding` says whether a program is on the `PATH`, and `plugin.ExecutableFinding` does
+the same for the program a setting names.
+
+A plugin that can tell, while it is off, that the machine would suit it implements `Advice`, which
+returns findings that suggest turning it on. A plugin with providers keeps them in an
+`AdviceSources`, so each provider registers its own.
+
+## Shutdown
+
+`host.OnShutdown(function)` registers a function that runs once the interface has ended, on the
+goroutine that ran the program. Use it to stop work that runs beside the interface, such as a
+background loop. Functions run in the order they were registered, so each returns quickly.
 
 ## Writing a provider for the pull request plugin
 
@@ -639,8 +707,9 @@ conventions tests follow.
   rejected forms.
 - A column or action added to another plugin's board is guarded by `host.Enabled`, and the
   plugin starts with that other plugin switched off.
-- Slow work is in a `Fetch`, a `Board.Load`, or an `Effect.Command`, never in `Cell`,
-  `Action.Run`, or `Column.Load`. State shared between goroutines is locked or avoided.
+- Slow work is in a `Fetch`, a `Board.Load`, an `Effect.Command`, or a tool result's `Command`,
+  never in `Cell`, `Action.Run`, `Tool.Run`, or `Column.Load`. State shared between goroutines
+  is locked or avoided.
 - Screens ignore messages that are not their own.
 - External commands go through `shell.Run`, and only a provider package knows its service.
 - Tests are at the right layer, never use the network or the real `gh`, and the plugin's
