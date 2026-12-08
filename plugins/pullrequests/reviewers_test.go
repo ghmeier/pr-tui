@@ -3,7 +3,9 @@ package pullrequests
 import (
 	"slices"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/ghmeier/pr-tui/internal/plugin"
 )
@@ -183,5 +185,61 @@ func TestReloadedRowKeepsTheTeamMembersOfThePreviousRow(t *testing.T) {
 
 	if options := reviewerMenu(model); !slices.Contains(options, "alice") {
 		t.Fatalf("options = %v", options)
+	}
+}
+
+// steppedClock is a clock that only moves when the test moves it.
+type steppedClock struct {
+	mutex sync.Mutex
+	time  time.Time
+}
+
+func (clock *steppedClock) now() time.Time {
+	clock.mutex.Lock()
+	defer clock.mutex.Unlock()
+	return clock.time
+}
+
+func (clock *steppedClock) advance(duration time.Duration) {
+	clock.mutex.Lock()
+	defer clock.mutex.Unlock()
+	clock.time = clock.time.Add(duration)
+}
+
+func TestMembersAreNotListedAgainOnARefreshWithinTheirLifetime(t *testing.T) {
+	provider := newFakeProvider()
+	clock := &steppedClock{time: time.Date(2026, 11, 10, 9, 0, 0, 0, time.UTC)}
+	model := newSetup(provider).withClock(clock.now).started(t)
+
+	clock.advance(teamMemberLifetime - time.Minute)
+	press(t, model, "r")
+
+	if requests := provider.memberRequestsFor(storefrontRepository.Owner); requests != 1 {
+		t.Fatalf("members were requested %d times for %s", requests, storefrontRepository.Owner)
+	}
+}
+
+func TestMembersAreListedAgainOnceTheirLifetimeHasPassed(t *testing.T) {
+	provider := newFakeProvider()
+	clock := &steppedClock{time: time.Date(2026, 11, 10, 9, 0, 0, 0, time.UTC)}
+	model := newSetup(provider).withClock(clock.now).started(t)
+
+	clock.advance(teamMemberLifetime)
+	press(t, model, "r")
+
+	if requests := provider.memberRequestsFor(storefrontRepository.Owner); requests != 2 {
+		t.Fatalf("members were requested %d times for %s", requests, storefrontRepository.Owner)
+	}
+}
+
+func TestMembersThatFailedToListAreRequestedAgainOnTheNextRefresh(t *testing.T) {
+	provider := newFakeProvider()
+	provider.fail("TeamMembers", errorForTests)
+	model := loadedBoardWith(t, provider)
+
+	press(t, model, "r")
+
+	if requests := provider.memberRequestsFor(storefrontRepository.Owner); requests != 2 {
+		t.Fatalf("members were requested %d times for %s", requests, storefrontRepository.Owner)
 	}
 }

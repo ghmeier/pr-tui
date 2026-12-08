@@ -277,16 +277,36 @@ func TestStateColumnShowsCIOnceLoadedAndNothingForAPullRequestWithoutChecks(t *t
 	}
 }
 
-func TestSlowColumnsAreFetchedOncePerRepositoryOnEachLoad(t *testing.T) {
+func TestSlowColumnsAreFetchedOncePerRepositoryWithPullRequestsOnEachLoad(t *testing.T) {
 	provider := newFakeProvider()
 	model := loadedBoardWith(t, provider)
 
 	press(t, model, "r")
 
-	for _, source := range provider.repositories {
+	for _, source := range []Repository{storefrontRepository, billingRepository} {
 		lines, states := provider.lineCountRequests[source.FullName()], provider.ciStateRequests[source.FullName()]
 		if lines != 2 || states != 2 {
 			t.Fatalf("%s was asked for line counts %d times and CI states %d times over two loads", source.FullName(), lines, states)
 		}
+	}
+	for _, source := range []Repository{reportsRepository, platformRepository} {
+		if lines, states := provider.lineCountRequests[source.FullName()], provider.ciStateRequests[source.FullName()]; lines != 0 || states != 0 {
+			t.Fatalf("%s has no pull requests but was asked for line counts %d times and CI states %d times", source.FullName(), lines, states)
+		}
+	}
+}
+
+func TestReloadingOneRowFetchesTheSlowColumnsOfOnlyItsRepository(t *testing.T) {
+	provider := newFakeProvider()
+	model := loadedBoardWith(t, provider)
+	reloaded, untouched := provider.pullRequest(1).Repository, provider.pullRequest(3).Repository
+
+	press(t, model, "d")
+
+	if lines, states := provider.lineCountRequests[reloaded.FullName()], provider.ciStateRequests[reloaded.FullName()]; lines != 2 || states != 2 {
+		t.Fatalf("%s was asked for line counts %d times and CI states %d times", reloaded.FullName(), lines, states)
+	}
+	if lines, states := provider.lineCountRequests[untouched.FullName()], provider.ciStateRequests[untouched.FullName()]; lines != 1 || states != 1 {
+		t.Fatalf("%s was asked for line counts %d times and CI states %d times", untouched.FullName(), lines, states)
 	}
 }

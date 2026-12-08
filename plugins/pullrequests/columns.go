@@ -181,19 +181,25 @@ func (board *pullRequestBoard) columns() []plugin.Column {
 	}
 }
 
-func (board *pullRequestBoard) loadLineCounts([]plugin.Row) []plugin.Fetch {
-	return fetchPerRepository(board.provider, Provider.LineCounts)
+func (board *pullRequestBoard) loadLineCounts(rows []plugin.Row) []plugin.Fetch {
+	return fetchPerRepository(board.provider, rows, Provider.LineCounts)
 }
 
-func (board *pullRequestBoard) loadCIStates([]plugin.Row) []plugin.Fetch {
-	return fetchPerRepository(board.provider, Provider.CIStates)
+func (board *pullRequestBoard) loadCIStates(rows []plugin.Row) []plugin.Fetch {
+	return fetchPerRepository(board.provider, rows, Provider.CIStates)
 }
 
-// fetchPerRepository makes one fetch for each repository, so that a slow repository does not
-// hold up the others.
-func fetchPerRepository[Value any](provider Provider, byURL func(Provider, Repository) (map[string]Value, error)) []plugin.Fetch {
+// fetchPerRepository makes one fetch for each repository that the rows belong to, so that a slow
+// repository does not hold up the others, and so that reloading one row asks for one repository.
+func fetchPerRepository[Value any](provider Provider, rows []plugin.Row, byURL func(Provider, Repository) (map[string]Value, error)) []plugin.Fetch {
+	var sources []Repository
+	for _, row := range rows {
+		if source := row.(Row).PullRequest.Repository; !slices.Contains(sources, source) {
+			sources = append(sources, source)
+		}
+	}
 	var fetches []plugin.Fetch
-	for _, source := range provider.Repositories() {
+	for _, source := range sources {
 		fetches = append(fetches, func() (map[string]any, error) {
 			found, err := byURL(provider, source)
 			values := make(map[string]any, len(found))

@@ -14,6 +14,8 @@ const cannedTimeline = `{"data": {"repository": {"pullRequests": {"nodes": [
     {"__typename": "IssueComment", "id": "comment-1", "author": {"login": "renovate", "__typename": "Bot"}, "createdAt": "2026-11-10T08:00:00Z"},
     {"__typename": "IssueComment", "id": "comment-2", "author": null, "createdAt": "2026-11-10T08:30:00Z"},
     {"__typename": "PullRequestReview", "id": "review-1", "author": {"login": "reviewer", "__typename": "User"}, "state": "CHANGES_REQUESTED", "submittedAt": "2026-11-10T09:00:00Z"},
+    {"__typename": "PullRequestReview", "id": "review-4", "author": {"login": "reviewer", "__typename": "User"}, "state": "COMMENTED", "body": "", "submittedAt": "2026-11-10T09:20:00Z"},
+    {"__typename": "PullRequestReview", "id": "review-5", "author": {"login": "reviewer", "__typename": "User"}, "state": "COMMENTED", "body": "Looks fine overall.", "submittedAt": "2026-11-10T09:30:00Z"},
     {"__typename": "PullRequestReview", "id": "review-2", "author": {"login": "reviewer", "__typename": "User"}, "state": "PENDING", "submittedAt": null},
     {"__typename": "PullRequestReview", "id": "review-3", "author": {"login": "reviewer", "__typename": "User"}, "state": "DISMISSED", "submittedAt": "2026-11-10T09:10:00Z"},
     {"__typename": "ReadyForReviewEvent", "id": "ready-1", "actor": {"login": "person", "__typename": "User"}, "createdAt": "2026-11-10T10:00:00Z"},
@@ -65,6 +67,8 @@ func TestTimelineTranslatesEachKindOfItemWithItsActorAndSubject(t *testing.T) {
 	bot.ActorIsBot = true
 	review := common("review-1", pullrequests.TimelineReview, "reviewer", at(9, 0))
 	review.Review = pullrequests.ReviewStateChangesRequested
+	spoken := common("review-5", pullrequests.TimelineReview, "reviewer", at(9, 30))
+	spoken.Review = pullrequests.ReviewStateCommented
 	person := common("request-1", pullrequests.TimelineReviewRequested, "person", at(10, 10))
 	person.Subject = "carol"
 	team := common("request-2", pullrequests.TimelineReviewRequested, "person", at(10, 10))
@@ -73,6 +77,8 @@ func TestTimelineTranslatesEachKindOfItemWithItsActorAndSubject(t *testing.T) {
 		bot,
 		common("comment-2", pullrequests.TimelineComment, "ghost", at(8, 30)),
 		review,
+		common("review-4", pullrequests.TimelineDiffComment, "reviewer", at(9, 20)),
+		spoken,
 		common("ready-1", pullrequests.TimelineReadyForReview, "person", at(10, 0)),
 		common("draft-1", pullrequests.TimelineConvertedToDraft, "person", at(10, 5)),
 		person,

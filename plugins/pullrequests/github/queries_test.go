@@ -403,3 +403,15 @@ func TestPullRequestReturnsTheFailureOfGh(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+func TestEveryQueryOfARepositoryAsksForTheMostRecentlyUpdatedPullRequestsFirst(t *testing.T) {
+	queries := map[string]string{
+		"board": pullRequestFields, "line counts": lineCountsQuery, "CI states": ciStatesQuery, "timeline": timelineQuery,
+	}
+
+	for name, query := range queries {
+		if !strings.Contains(query, "orderBy: {field: UPDATED_AT, direction: DESC}") {
+			t.Errorf("the %s query does not order the pull requests by their update:\n%s", name, query)
+		}
+	}
+}

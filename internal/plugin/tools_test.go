@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	tea "github.com/charmbracelet/bubbletea"
+
 	"github.com/ghmeier/pr-tui/internal/plugin/plugintest"
 	"github.com/ghmeier/pr-tui/internal/ui"
 )
@@ -379,5 +381,30 @@ func TestHostRejectsTwoToolsWithTheSameName(t *testing.T) {
 
 	if err == nil || !strings.Contains(err.Error(), `"greet"`) {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestToolAfterCommandRunsOnlyWhenTheToolCommandSucceeded(t *testing.T) {
+	started := make(chan string, 2)
+	toolWith := func(name string, err error) Tool {
+		return Tool{Name: name, Run: func(ToolCall) ToolResult {
+			return ToolResult{
+				Command: func() (any, error) { return "done", err },
+				After:   func() tea.Msg { started <- name; return nil },
+			}
+		}}
+	}
+	session, _ := servedTools(t, groceryBoard(newRowSource()), toolWith("fails", errors.New("refused")), toolWith("succeeds", nil))
+
+	session.Call(t, "fails", nil)
+	session.Call(t, "succeeds", nil)
+
+	select {
+	case name := <-started:
+		if name != "succeeds" {
+			t.Fatalf("the command after %q ran", name)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the command after a successful tool did not run")
 	}
 }

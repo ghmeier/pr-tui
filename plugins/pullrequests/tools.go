@@ -203,6 +203,7 @@ func (board *pullRequestBoard) enableAutoMerge(call plugin.ToolCall) plugin.Tool
 	}
 	return plugin.ToolResult{
 		Refresh: true,
+		After:   board.pollTimelineSoon(),
 		Command: func() (any, error) {
 			if err := board.provider.SetAutoMerge(pullRequest, true); err != nil {
 				return nil, err

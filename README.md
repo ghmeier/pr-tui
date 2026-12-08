@@ -3,7 +3,8 @@
 A terminal board for the work you are waiting on, built from plugins. The first board lists
 open pull requests across the repositories you configure. It shows each one's review state,
 CI status, lines changed, and requested reviewers, and lets you read diffs, comment, and act
-on them without leaving the terminal.
+on them without leaving the terminal. Each repository lists up to 100 open pull requests, the
+most recently updated.
 
 ## Install
 
@@ -524,9 +525,17 @@ Without it the agent still messages the session, but the session cannot reply.
 Boards report what changed each time they refresh: a pull request opened, merged or closed,
 approved, given changes to make, or whose CI failed or passed, among others. A person's comment or
 review on a pull request, marking it ready or a draft, a review request, and auto-merge being turned on
-or off are reported too, with who did them, and so are new commits pushed to it. What a bot did is left
-out. Runs and workflows sections report `run_started`, `run_succeeded`, `run_failed`, and
-`run_cancelled`, with who started the run, under the board name `workflows`.
+or off are reported too, with who did them, and so are new commits pushed to it. A comment on a line of
+the diff is reported as `commented`, and a review with text of its own as `reviewed`. Bots comment on
+every push, so what a bot did on a pull request's timeline, such as commenting or reviewing, is left
+out. Changes to the pull request itself are still reported when a bot is behind them: it opening,
+new commits pushed to it, merge conflicts, and CI. The pull request board reports `opened`, `left`,
+`merged`, `closed`, `ci_failed`, `ci_passed`, `approved`, `changes_requested`, `conflict`,
+`conflict_resolved`, `ready_for_review`, `converted_to_draft`, `review_requested`,
+`auto_merge_enabled`, `auto_merge_disabled`, `commented`, `reviewed`, and `pushed`; these are the
+kinds that `ignored_events` takes for the `pull_requests` board. Runs and workflows sections report
+`run_started`, `run_succeeded`, `run_failed`, and `run_cancelled`, with who started the run, under
+the board name `workflows`.
 The `events` plugin shows the latest 500 of them on an Events board, like a log: the newest is at
 the bottom, and the cursor follows new events while it is on the last row. Each shows the time, the
 board, and a one-line summary. It is off until you add `"events"` to `plugins`. Events are kept in a SQLite

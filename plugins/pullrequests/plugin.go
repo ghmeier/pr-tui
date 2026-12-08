@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 
@@ -29,6 +30,8 @@ type pullRequestsPlugin struct {
 	// repositories and showBots are the command-line choices of how the board starts.
 	repositories []string
 	showBots     bool
+	// now is the clock the board uses, which tests replace; nil means the system clock.
+	now func() time.Time
 }
 
 func (*pullRequestsPlugin) Name() string { return pluginName }
@@ -53,6 +56,7 @@ type pullRequestBoard struct {
 	editor     config.Editor
 	reviewTeam string
 	diffs      *diffCache
+	members    *teamMemberCache
 	reviews    *pendingReviews
 	host       *plugin.Host
 }
@@ -70,12 +74,17 @@ func (pullRequests *pullRequestsPlugin) Setup(host *plugin.Host) error {
 	if err != nil {
 		return plugin.UsageError(err)
 	}
+	clock := pullRequests.now
+	if clock == nil {
+		clock = time.Now
+	}
 	board := &pullRequestBoard{
 		provider:   provider,
 		settings:   settings,
 		editor:     host.Editor(),
 		reviewTeam: provider.ReviewTeam(),
 		diffs:      newDiffCache(),
+		members:    newTeamMemberCache(clock),
 		reviews:    newPendingReviews(),
 		host:       host,
 	}
@@ -111,8 +120,12 @@ func (board *pullRequestBoard) pollTimelineSoon() tea.Cmd {
 func (board *pullRequestBoard) reload(row plugin.Row) (plugin.Row, error) {
 	previous := row.(Row)
 	pr, open, err := board.provider.PullRequest(previous.PullRequest)
-	if err != nil || !open {
+	if err != nil {
 		return nil, err
+	}
+	if !open {
+		board.diffs.forget(previous.PullRequest)
+		return nil, nil
 	}
 	return board.newRow(pr, previous.Viewer, previous.TeamMembers), nil
 }
@@ -137,6 +150,7 @@ func (board *pullRequestBoard) load() ([]plugin.Row, error) {
 		return nil, err
 	}
 	slices.SortStableFunc(pullRequests, func(first, second PullRequest) int { return second.UpdatedAt.Compare(first.UpdatedAt) })
+	board.diffs.retainOnly(pullRequests)
 	rows := make([]plugin.Row, len(pullRequests))
 	for index, pr := range pullRequests {
 		rows[index] = board.newRow(pr, viewer, membersByOwner[strings.ToLower(pr.Repository.Owner)])
@@ -153,9 +167,10 @@ func (board *pullRequestBoard) section() func(plugin.Row) int {
 }
 
 // loadTeamMembers starts listing the review team's members once per distinct owner of the
-// configured repositories, while the pull requests load. The function it returns waits for the
-// listing and gives the members by lowercase owner. Members are a convenience, so an owner whose
-// members cannot be listed simply has none.
+// configured repositories, while the pull requests load. An owner whose members were listed within
+// the last hour is not listed again. The function it returns waits for the listing and gives the
+// members by lowercase owner. Members are a convenience, so an owner whose members cannot be listed
+// simply has none, and is tried again on the next load.
 func (board *pullRequestBoard) loadTeamMembers() func() map[string][]string {
 	var owners []string
 	var repositories []Repository
@@ -173,8 +188,12 @@ func (board *pullRequestBoard) loadTeamMembers() func() map[string][]string {
 	var group sync.WaitGroup
 	for index, repository := range repositories {
 		group.Go(func() {
-			if logins, err := board.provider.TeamMembers(repository); err == nil {
+			owner := strings.ToLower(repository.Owner)
+			if logins, remembered := board.members.lookup(owner); remembered {
 				listed[index] = logins
+			} else if logins, err := board.provider.TeamMembers(repository); err == nil {
+				listed[index] = logins
+				board.members.remember(owner, logins)
 			}
 		})
 	}

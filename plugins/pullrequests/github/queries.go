@@ -11,9 +11,14 @@ import (
 	"github.com/ghmeier/pr-tui/plugins/pullrequests"
 )
 
+// recentOpenPullRequests selects the open pull requests that every query of a repository lists. The
+// most recently updated come first, so that a repository with more than the limit still lists the
+// ones people are working on.
+const recentOpenPullRequests = `pullRequests(states: OPEN, first: 100, orderBy: {field: UPDATED_AT, direction: DESC})`
+
 const pullRequestFields = `
 fragment pullRequestFields on Repository {
-  pullRequests(states: OPEN, first: 100, orderBy: {field: UPDATED_AT, direction: DESC}) {
+  ` + recentOpenPullRequests + ` {
     nodes { ...pullRequestNodeFields }
   }
 }
@@ -57,7 +62,7 @@ query($owner: String!, $name: String!, $number: Int!) {
 const lineCountsQuery = `
 query($owner: String!, $name: String!) {
   repository(owner: $owner, name: $name) {
-    pullRequests(states: OPEN, first: 100) { nodes { url additions deletions } }
+    ` + recentOpenPullRequests + ` { nodes { url additions deletions } }
   }
 }
 `
@@ -65,7 +70,7 @@ query($owner: String!, $name: String!) {
 const ciStatesQuery = `
 query($owner: String!, $name: String!) {
   repository(owner: $owner, name: $name) {
-    pullRequests(states: OPEN, first: 100) {
+    ` + recentOpenPullRequests + ` {
       nodes { url commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } }
     }
   }

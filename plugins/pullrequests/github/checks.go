@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -32,7 +34,7 @@ func (github *provider) checkAccess() []plugin.Finding {
 	}}
 	findings = append(findings, github.checkRepositories()...)
 	if github.reviewTeam != "" {
-		findings = append(findings, github.checkReviewTeam())
+		findings = append(findings, github.checkReviewTeams()...)
 	}
 	return findings
 }
@@ -96,7 +98,7 @@ func (github *provider) checkRepositories() []plugin.Finding {
 // recentRepositories lists the repositories the login pushed to most recently, or nothing when
 // they cannot be listed, because they only make a fix more helpful.
 func recentRepositories() []string {
-	output, err := shell.Run("gh", "api", "user/repos?sort=pushed&per_page=10", "--jq", ".[].full_name")
+	output, err := shell.Run("gh", "api", "user/repos?sort=pushed&per_page="+strconv.Itoa(maximumCandidates), "--jq", ".[].full_name")
 	if err != nil {
 		return nil
 	}
@@ -106,13 +108,26 @@ func recentRepositories() []string {
 			names = append(names, name)
 		}
 	}
-	return names[:min(len(names), maximumCandidates)]
+	return names
 }
 
-// checkReviewTeam reads the team in the organization that owns the first repository, which is
-// where the board looks for its members.
-func (github *provider) checkReviewTeam() plugin.Finding {
-	owner := github.repositories[0].Owner
+// checkReviewTeams reads the team in the organization of each distinct owner of the configured
+// repositories, because the board looks for its members in every one of them.
+func (github *provider) checkReviewTeams() []plugin.Finding {
+	var owners []string
+	for _, repository := range github.repositories {
+		if !slices.ContainsFunc(owners, func(owner string) bool { return strings.EqualFold(owner, repository.Owner) }) {
+			owners = append(owners, repository.Owner)
+		}
+	}
+	findings := make([]plugin.Finding, len(owners))
+	for index, owner := range owners {
+		findings[index] = github.checkReviewTeam(owner)
+	}
+	return findings
+}
+
+func (github *provider) checkReviewTeam(owner string) plugin.Finding {
 	if _, err := shell.Run("gh", "api", "orgs/"+owner+"/teams/"+github.reviewTeam, "--jq", ".slug"); err != nil {
 		return plugin.Finding{
 			Severity: plugin.Warning,

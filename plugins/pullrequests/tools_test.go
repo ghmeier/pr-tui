@@ -143,6 +143,49 @@ func TestEnableAutoMergeAsksTheProviderForAPullRequestInsideAgentTiers(t *testin
 	assertCalls(t, provider, autoMergeCall(pr, true))
 }
 
+func TestEnableAutoMergePollsTheTimelineOnceItHasSucceeded(t *testing.T) {
+	provider := newFakeProvider()
+	provider.pullRequests[1].Author = testViewer
+	pr := provider.pullRequest(2)
+	client := newSetup(provider).servedBoard(t)
+	repositories := len(provider.repositories)
+	waitForTimelinePolls(t, provider, repositories)
+
+	client.Call(t, "enable_auto_merge", map[string]any{"url": pr.URL})
+
+	waitForTimelinePolls(t, provider, 2*repositories)
+}
+
+func TestEnableAutoMergeDoesNotPollTheTimelineWhenItFails(t *testing.T) {
+	provider := newFakeProvider()
+	provider.pullRequests[1].Author = testViewer
+	pr := provider.pullRequest(2)
+	provider.fail("SetAutoMerge", errorForTests)
+	client := newSetup(provider).servedBoard(t)
+	repositories := len(provider.repositories)
+	waitForTimelinePolls(t, provider, repositories)
+
+	_, failed := client.Call(t, "enable_auto_merge", map[string]any{"url": pr.URL})
+	time.Sleep(100 * time.Millisecond)
+
+	if !failed || provider.timelinePolls() != repositories {
+		t.Fatalf("failed = %v, timeline polls = %d, expected %d", failed, provider.timelinePolls(), repositories)
+	}
+}
+
+// waitForTimelinePolls waits until the provider was asked for the timeline of repositories that
+// many times in all, because the host polls on a background goroutine.
+func waitForTimelinePolls(t *testing.T, provider *fakeProvider, expected int) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for provider.timelinePolls() < expected {
+		if time.Now().After(deadline) {
+			t.Fatalf("timeline polls = %d, expected %d", provider.timelinePolls(), expected)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
 func TestEnableAutoMergeRefusesAPullRequestOutsideAgentTiersAndChangesNothing(t *testing.T) {
 	provider := newFakeProvider()
 	outside := provider.pullRequest(2)

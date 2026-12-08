@@ -81,6 +81,9 @@ type TimelineKind int
 
 const (
 	TimelineComment TimelineKind = iota
+	// TimelineDiffComment is a comment on the diff, which the provider lists apart from a review that
+	// has something to say.
+	TimelineDiffComment
 	TimelineReview
 	TimelineReadyForReview
 	TimelineConvertedToDraft

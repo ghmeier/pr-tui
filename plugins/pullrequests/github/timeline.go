@@ -13,7 +13,7 @@ import (
 const timelineQuery = `
 query($owner: String!, $name: String!) {
   repository(owner: $owner, name: $name) {
-    pullRequests(states: OPEN, first: 100, orderBy: {field: UPDATED_AT, direction: DESC}) {
+    ` + recentOpenPullRequests + ` {
       nodes {
         number
         url
@@ -21,7 +21,7 @@ query($owner: String!, $name: String!) {
           nodes {
             __typename
             ... on IssueComment { id author { login __typename } createdAt }
-            ... on PullRequestReview { id author { login __typename } state submittedAt }
+            ... on PullRequestReview { id author { login __typename } state body submittedAt }
             ... on ReadyForReviewEvent { id actor { login __typename } createdAt }
             ... on ConvertToDraftEvent { id actor { login __typename } createdAt }
             ... on ReviewRequestedEvent { id actor { login __typename } createdAt requestedReviewer { ... on User { login } ... on Team { slug } } }
@@ -45,6 +45,7 @@ type timelineNode struct {
 	CreatedAt         time.Time
 	SubmittedAt       time.Time
 	State             string
+	Body              string
 	RequestedReviewer *struct {
 		Login string
 		Slug  string
@@ -66,6 +67,11 @@ func (node timelineNode) item() (pullrequests.TimelineItem, bool) {
 		}
 		// A review is created when the reviewer starts writing it, so it is timed by its submission.
 		item.Kind, item.Review, item.Time, who = pullrequests.TimelineReview, state, node.SubmittedAt, node.Author
+		// GitHub wraps every comment on a diff line in a review of its own that has no text, so a
+		// review like that is the comment, not a review.
+		if state == pullrequests.ReviewStateCommented && node.Body == "" {
+			item.Kind, item.Review = pullrequests.TimelineDiffComment, pullrequests.ReviewStateNone
+		}
 	case "ReadyForReviewEvent":
 		item.Kind = pullrequests.TimelineReadyForReview
 	case "ConvertToDraftEvent":

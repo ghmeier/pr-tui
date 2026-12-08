@@ -55,6 +55,9 @@ type ToolResult struct {
 	// Refresh reloads the boards that Run read rows from after Command succeeds, or at once when
 	// there is no Command, as Effect.Refresh does.
 	Refresh bool
+	// After, when set, is a command the host starts once Command has succeeded, or at once when
+	// there is no Command, such as Host.PollFeed to pick up the event the call caused.
+	After tea.Cmd
 }
 
 // ToolError is the result of a call that failed, which the caller sees as an error message.
@@ -167,6 +170,8 @@ type toolFinishedMessage struct {
 	err     error
 	// reload are the boards to reload, when the call asked for it and succeeded.
 	reload []int
+	// after is the command to start, when the call succeeded.
+	after tea.Cmd
 }
 
 // listenForToolCalls waits until a call is queued and returns everything queued by then. The model
@@ -211,21 +216,21 @@ func (m *Model) runToolCall(request *toolRequest) tea.Cmd {
 	}
 	if result.Command == nil {
 		request.reply <- toolReply{value: result.Value}
-		return m.reloadBoards(reload)
+		return tea.Batch(m.reloadBoards(reload), result.After)
 	}
 	command := result.Command
 	return func() tea.Msg {
 		value, err := command()
 		if err != nil {
-			reload = nil
+			return toolFinishedMessage{request: request, err: err}
 		}
-		return toolFinishedMessage{request: request, value: value, err: err, reload: reload}
+		return toolFinishedMessage{request: request, value: value, reload: reload, after: result.After}
 	}
 }
 
 func (m *Model) finishToolCall(message toolFinishedMessage) tea.Cmd {
 	message.request.reply <- toolReply{value: message.value, err: message.err}
-	return m.reloadBoards(message.reload)
+	return tea.Batch(m.reloadBoards(message.reload), message.after)
 }
 
 func (m *Model) reloadBoards(indexes []int) tea.Cmd {

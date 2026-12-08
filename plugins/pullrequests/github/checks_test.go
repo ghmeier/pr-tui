@@ -10,14 +10,15 @@ import (
 )
 
 var (
-	userCommand       = []string{"gh", "api", "user", "--jq", ".login"}
-	recentCommand     = []string{"gh", "api", "user/repos?sort=pushed&per_page=10", "--jq", ".[].full_name"}
-	storefrontCommand = []string{"gh", "api", "repos/acme/storefront", "--jq", ".full_name"}
-	partnersCommand   = []string{"gh", "api", "repos/Partner/billing", "--jq", ".full_name"}
-	reviewTeamCommand = []string{"gh", "api", "orgs/acme/teams/" + reviewTeamName, "--jq", ".slug"}
-	errorAccessDenied = errors.New("HTTP 404: Not Found")
-	signedInAs        = "someone"
-	recentlyPushed    = []string{"acme/one", "acme/two"}
+	userCommand               = []string{"gh", "api", "user", "--jq", ".login"}
+	recentCommand             = []string{"gh", "api", "user/repos?sort=pushed&per_page=10", "--jq", ".[].full_name"}
+	storefrontCommand         = []string{"gh", "api", "repos/acme/storefront", "--jq", ".full_name"}
+	partnersCommand           = []string{"gh", "api", "repos/Partner/billing", "--jq", ".full_name"}
+	reviewTeamCommand         = []string{"gh", "api", "orgs/acme/teams/" + reviewTeamName, "--jq", ".slug"}
+	partnersReviewTeamCommand = []string{"gh", "api", "orgs/Partner/teams/" + reviewTeamName, "--jq", ".slug"}
+	errorAccessDenied         = errors.New("HTTP 404: Not Found")
+	signedInAs                = "someone"
+	recentlyPushed            = []string{"acme/one", "acme/two"}
 )
 
 // answers makes a stubbed gh that replies to the commands it has a text for, and fails every
@@ -58,18 +59,19 @@ func TestChecksPassWhenGhIsSignedInAndReadsTheRepositoriesAndTheTeam(t *testing.
 	stub := answers(t, map[string]any{
 		key(userCommand): signedInAs + "\n", key(storefrontCommand): "acme/storefront\n",
 		key(partnersCommand): "Partner/billing\n", key(reviewTeamCommand): reviewTeamName + "\n",
+		key(partnersReviewTeamCommand): reviewTeamName + "\n",
 	})
 	github := &provider{repositories: []pullrequests.Repository{storefront, partners}, reviewTeam: reviewTeamName}
 
 	findings := runChecks(t, github)
 
-	if len(findings) != 3 || len(findingsOf(findings, plugin.Passed)) != 3 {
-		t.Fatalf("findings = %+v, expected three that passed", findings)
+	if len(findings) != 4 || len(findingsOf(findings, plugin.Passed)) != 4 {
+		t.Fatalf("findings = %+v, expected four that passed", findings)
 	}
 	if !strings.Contains(findings[0].Text, signedInAs) {
 		t.Fatalf("finding = %q, expected it to name the login %q", findings[0].Text, signedInAs)
 	}
-	stub.assertCommandsInAnyOrder(t, userCommand, storefrontCommand, partnersCommand, reviewTeamCommand)
+	stub.assertCommandsInAnyOrder(t, userCommand, storefrontCommand, partnersCommand, reviewTeamCommand, partnersReviewTeamCommand)
 }
 
 func TestChecksReportAnUnreadableRepositoryAsAProblemThatListsRecentRepositories(t *testing.T) {
@@ -114,5 +116,42 @@ func TestChecksReportAnUnreadableReviewTeamAsAWarning(t *testing.T) {
 	}
 	if !strings.Contains(warnings[0].Text, reviewTeamName) || !strings.Contains(warnings[0].Fix, "gh auth refresh -s read:org") {
 		t.Fatalf("warning = %+v", warnings[0])
+	}
+}
+
+func TestChecksWarnAboutAReviewTeamMissingFromASecondOwnerAndNameThatOwner(t *testing.T) {
+	answers(t, map[string]any{
+		key(userCommand): signedInAs, key(storefrontCommand): "acme/storefront\n", key(partnersCommand): "Partner/billing\n",
+		key(reviewTeamCommand): reviewTeamName + "\n", key(partnersReviewTeamCommand): nil,
+	})
+	github := &provider{repositories: []pullrequests.Repository{storefront, partners}, reviewTeam: reviewTeamName}
+
+	findings := runChecks(t, github)
+
+	warnings := findingsOf(findings, plugin.Warning)
+	if len(warnings) != 1 || !strings.Contains(warnings[0].Text, partners.Owner) || strings.Contains(warnings[0].Text, "in "+storefront.Owner) {
+		t.Fatalf("warnings = %+v, expected one that names only %s", warnings, partners.Owner)
+	}
+}
+
+func TestChecksReadTheReviewTeamOnceForOwnersThatDifferOnlyInCase(t *testing.T) {
+	lowercase := pullrequests.Repository{Owner: strings.ToLower(partners.Owner), Name: "reports"}
+	stub := answers(t, map[string]any{
+		key(userCommand): signedInAs, key(partnersCommand): "Partner/billing\n",
+		key([]string{"gh", "api", "repos/" + lowercase.FullName(), "--jq", ".full_name"}): lowercase.FullName() + "\n",
+		key(partnersReviewTeamCommand): reviewTeamName + "\n",
+	})
+	github := &provider{repositories: []pullrequests.Repository{partners, lowercase}, reviewTeam: reviewTeamName}
+
+	runChecks(t, github)
+
+	teamReads := 0
+	for _, command := range stub.commands {
+		if strings.Contains(strings.Join(command, " "), "/teams/") {
+			teamReads++
+		}
+	}
+	if teamReads != 1 {
+		t.Fatalf("the team was read %d times", teamReads)
 	}
 }

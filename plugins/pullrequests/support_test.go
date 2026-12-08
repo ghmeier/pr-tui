@@ -473,6 +473,8 @@ type setup struct {
 	agentTiers string
 	// toolAddress is where the tools are served, or empty to leave them unserved.
 	toolAddress string
+	// now is the board's clock, or nil for the system clock.
+	now func() time.Time
 }
 
 func newSetup(provider *fakeProvider) setup {
@@ -509,6 +511,11 @@ func quotedList(names []string) string {
 		quoted[index] = fmt.Sprintf("%q", name)
 	}
 	return strings.Join(quoted, ", ")
+}
+
+func (s setup) withClock(now func() time.Time) setup {
+	s.now = now
+	return s
 }
 
 func (s setup) alongside(others ...plugin.Plugin) setup {
@@ -560,7 +567,7 @@ func (s setup) providerName() string {
 func (s setup) host(t *testing.T) (*plugin.Host, error) {
 	t.Helper()
 	registerTestProvider(t, s.providerName(), func(SectionDecoder) (Provider, error) { return s.provider, nil })
-	pullRequests := &pullRequestsPlugin{}
+	pullRequests := &pullRequestsPlugin{now: s.now}
 	flags := flag.NewFlagSet("test", flag.ContinueOnError)
 	pullRequests.Flags(flags)
 	if err := flags.Parse(s.arguments); err != nil {

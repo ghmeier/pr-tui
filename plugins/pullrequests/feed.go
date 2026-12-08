@@ -15,8 +15,10 @@ func timelineEvent(item TimelineItem) (plugin.Event, bool) {
 	switch item.Kind {
 	case TimelineComment:
 		kind, verb = EventCommented, "commented"
+	case TimelineDiffComment:
+		kind, verb = EventCommented, "commented on the diff"
 	case TimelineReview:
-		kind, verb = EventReviewed, reviewVerb(item.Review)
+		kind, verb = EventReviewed, item.Review.label()
 	case TimelineReadyForReview:
 		kind, verb = EventReadyForReview, "marked it ready for review"
 	case TimelineConvertedToDraft:
@@ -45,19 +47,9 @@ func timelineEvent(item TimelineItem) (plugin.Event, bool) {
 	}, true
 }
 
-func reviewVerb(state ReviewState) string {
-	switch state {
-	case ReviewStateApproved:
-		return "approved"
-	case ReviewStateChangesRequested:
-		return "requested changes"
-	}
-	return "reviewed"
-}
-
 // pollTimeline lists what happened on the open pull requests of every repository the board loads.
 // It runs on a background goroutine, so it reads nothing from the board. Bots comment on every
-// push, so what they do is left out. The repositories are listed at the same time, and the events
+// push, so what they do on the timeline is left out. The repositories are listed at the same time, and the events
 // keep the order of the repositories. A repository that cannot be listed does not hold back the
 // others: its failure, named by the repository, comes back beside their events.
 func (board *pullRequestBoard) pollTimeline() ([]plugin.Event, error) {

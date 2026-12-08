@@ -61,6 +61,29 @@ func (cache *diffCache) store(pr PullRequest, files []diffFile) {
 	cache.entries[pr.URL] = files
 }
 
+// forget drops a pull request's diff, for a pull request that left the board.
+func (cache *diffCache) forget(pr PullRequest) {
+	cache.mutex.Lock()
+	defer cache.mutex.Unlock()
+	delete(cache.entries, pr.URL)
+}
+
+// retainOnly drops the diffs of every pull request that is not in the list, so that the cache does
+// not grow with each pull request that was ever opened.
+func (cache *diffCache) retainOnly(pullRequests []PullRequest) {
+	open := make(map[string]bool, len(pullRequests))
+	for _, pr := range pullRequests {
+		open[pr.URL] = true
+	}
+	cache.mutex.Lock()
+	defer cache.mutex.Unlock()
+	for url := range cache.entries {
+		if !open[url] {
+			delete(cache.entries, url)
+		}
+	}
+}
+
 func (board *pullRequestBoard) loadDiff(pr PullRequest) tea.Cmd {
 	return func() tea.Msg {
 		text, err := board.provider.Diff(pr)
