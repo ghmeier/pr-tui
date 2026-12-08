@@ -30,9 +30,10 @@ type lastRun struct {
 }
 
 func workflowsBoard(provider Provider, configured section) plugin.Board {
+	name := boardName(configured.title)
 	workflowOf := func(row plugin.Row) Workflow { return row.(WorkflowRow).Workflow }
 	return plugin.Board{
-		Name:    boardName(configured.title),
+		Name:    name,
 		Title:   configured.title,
 		Tab:     tabTitle,
 		RowNoun: "workflows",
@@ -42,7 +43,8 @@ func workflowsBoard(provider Provider, configured section) plugin.Board {
 			textColumn("Workflow", 0, true, func(row plugin.Row) string { return workflowOf(row).Name }),
 			textColumn("Schedule", 30, false, func(row plugin.Row) string { return strings.Join(workflowOf(row).Schedules, ", ") }),
 			{Header: lastRunHeader, Cell: func(_ plugin.Row, data any) []ui.Segment { return lastRunSegments(data) },
-				Load: func(rows []plugin.Row) []plugin.Fetch { return fetchLastRuns(provider, rows) }},
+				Load:    func(rows []plugin.Row) []plugin.Fetch { return fetchLastRuns(provider, rows) },
+				Changes: lastRunChanges(name)},
 		},
 		Actions: []plugin.Action{
 			{Key: "enter", Label: "jobs", Run: func(selection plugin.Selection) plugin.Effect {

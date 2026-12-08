@@ -20,12 +20,23 @@ func (row RunRow) Key() string {
 
 func runsBoard(provider Provider, configured section) plugin.Board {
 	runOf := func(row plugin.Row) Run { return row.(RunRow).Run }
+	name := boardName(configured.title)
 	return plugin.Board{
-		Name:    boardName(configured.title),
+		Name:    name,
 		Title:   configured.title,
 		Tab:     tabTitle,
 		RowNoun: "runs",
 		Load:    func() ([]plugin.Row, error) { return loadRuns(provider, configured) },
+		Changes: func(previous, current plugin.Row) []plugin.Event {
+			switch {
+			case current == nil:
+				return nil
+			case previous == nil:
+				return runChanges(name, current, nil, runOf(current))
+			}
+			before := runOf(previous)
+			return runChanges(name, current, &before, runOf(current))
+		},
 		Busy: func(rows []plugin.Row) bool {
 			return slices.ContainsFunc(rows, func(row plugin.Row) bool {
 				status := runOf(row).Status

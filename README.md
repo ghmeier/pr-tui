@@ -321,6 +321,10 @@ none), and the author. It rejects `workflows`, `status`, `trigger`, and `limit`,
 without a merge queue lists nothing. A section's filters combine: a run or workflow must
 match the names, the statuses, and the triggers that the section lists.
 
+Runs and workflows sections report an event when a run starts and when it finishes: `run_started`,
+`run_succeeded`, `run_failed`, and `run_cancelled`, with who started the run. That covers deploys,
+CI, scheduled jobs, and runs you start from `prs`. See [Events](#events).
+
 The `limit` is the number of recent runs fetched for each workflow the section names, in each
 repository. A section that names no workflows fetches that many runs for each repository as a
 whole, before its other filters apply. A name that matches no workflow in a repository is
@@ -500,7 +504,8 @@ Boards report what changed each time they refresh: a pull request opened, merged
 approved, given changes to make, or whose CI failed or passed, among others. A person's comment or
 review on a pull request, marking it ready or a draft, a review request, and auto-merge being turned on
 or off are reported too, with who did them, and so are new commits pushed to it. What a bot did is left
-out.
+out. Runs and workflows sections report `run_started`, `run_succeeded`, `run_failed`, and
+`run_cancelled`, with who started the run.
 The `events` plugin shows the latest 500 of them on an Events board, like a log: the newest is at
 the bottom, and the cursor follows new events while it is on the last row. Each shows the time, the
 board, and a one-line summary. It is off until you add `"events"` to `plugins`. Events are kept in a SQLite
