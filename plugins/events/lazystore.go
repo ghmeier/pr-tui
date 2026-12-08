@@ -17,11 +17,13 @@ type lazyStore struct {
 	path     string
 	keepDays int
 	now      func() time.Time
+	// pruneFailed is told when old events could not be deleted. The history still works, so the
+	// failure does not stop a use.
+	pruneFailed func(error)
 
 	mutex      sync.Mutex
 	opened     *store
 	openFailed error
-	attempted  bool
 	lastPruned time.Time
 }
 
@@ -30,22 +32,22 @@ type lazyStore struct {
 func (lazy *lazyStore) use() (*store, error) {
 	lazy.mutex.Lock()
 	defer lazy.mutex.Unlock()
-	if !lazy.attempted {
-		lazy.attempted = true
+	if lazy.opened == nil && lazy.openFailed == nil {
 		lazy.opened, lazy.openFailed = openStore(lazy.path)
 	}
 	if lazy.openFailed != nil {
 		return nil, lazy.openFailed
 	}
 	if err := lazy.pruneWhenDue(); err != nil {
-		return nil, err
+		lazy.pruneFailed(err)
 	}
 	return lazy.opened, nil
 }
 
+// pruneWhenDue leaves lastPruned alone when deleting fails, so the next use tries again.
 func (lazy *lazyStore) pruneWhenDue() error {
 	current := lazy.now()
-	if lazy.keepDays <= 0 || (!lazy.lastPruned.IsZero() && current.Sub(lazy.lastPruned) <= pruneInterval) {
+	if lazy.keepDays <= 0 || current.Sub(lazy.lastPruned) <= pruneInterval {
 		return nil
 	}
 	if err := lazy.opened.prune(current.AddDate(0, 0, -lazy.keepDays)); err != nil {

@@ -51,8 +51,8 @@ func (owner *eventsPlugin) Setup(host *plugin.Host) error {
 	if now == nil {
 		now = time.Now
 	}
-	history := &lazyStore{path: loaded.databasePath, keepDays: loaded.keepDays, now: now}
 	recording := &recordingFailure{}
+	history := &lazyStore{path: loaded.databasePath, keepDays: loaded.keepDays, now: now, pruneFailed: recording.remember}
 	host.Subscribe(func(events []plugin.Event) tea.Cmd {
 		refresh := host.RefreshBoard(BoardName)
 		return func() tea.Msg {
@@ -106,13 +106,17 @@ func (owner *eventsPlugin) Setup(host *plugin.Host) error {
 func recordEvents(history *lazyStore, events []plugin.Event) error {
 	opened, err := history.use()
 	if err != nil {
-		return err
+		return fmt.Errorf("cannot save events: %w", err)
 	}
-	return opened.record(events)
+	if err := opened.record(events); err != nil {
+		return fmt.Errorf("cannot save events: %w", err)
+	}
+	return nil
 }
 
-// recordingFailure holds the last failure to save events until the board loads next, which shows it.
-// Saving runs on a background goroutine and the board loads on another, so it holds a lock.
+// recordingFailure holds the last failure of background work on the history, such as saving events
+// or deleting old ones, until the board loads next, which shows it. That work runs on background
+// goroutines and the board loads on another, so it holds a lock.
 type recordingFailure struct {
 	mutex   sync.Mutex
 	failure error
@@ -122,7 +126,7 @@ func (recording *recordingFailure) remember(err error) {
 	recording.mutex.Lock()
 	defer recording.mutex.Unlock()
 	if err != nil {
-		recording.failure = fmt.Errorf("cannot save events: %w", err)
+		recording.failure = err
 	}
 }
 
