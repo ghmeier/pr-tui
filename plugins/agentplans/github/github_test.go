@@ -16,8 +16,10 @@ type stubbedCommands struct {
 	mutex     sync.Mutex
 	remote    string
 	responses map[string]string
-	git       [][]string
-	gh        [][]string
+	// failures is the error gh prints for a commit, in place of a response.
+	failures map[string]string
+	git      [][]string
+	gh       [][]string
 }
 
 func stubCommands(t *testing.T, remote string, responses map[string]string) *stubbedCommands {
@@ -36,7 +38,11 @@ func stubCommands(t *testing.T, remote string, responses map[string]string) *stu
 		defer stub.mutex.Unlock()
 		stub.gh = append(stub.gh, arguments)
 		endpoint := arguments[2]
-		response, answered := stub.responses[endpoint[strings.LastIndex(endpoint, "/")+1:]]
+		commit := endpoint[strings.LastIndex(endpoint, "/")+1:]
+		if failure, failed := stub.failures[commit]; failed {
+			return nil, errors.New(failure)
+		}
+		response, answered := stub.responses[commit]
 		if !answered {
 			return nil, errors.New("gh failed")
 		}
@@ -131,5 +137,30 @@ func TestLoginsReturnsTheLoginsFoundBesideAnErrorWhenOneCallFails(t *testing.T) 
 	}
 	if err == nil || !strings.Contains(err.Error(), "bbb") {
 		t.Fatalf("error = %v, expected one naming the failed commit", err)
+	}
+}
+
+func TestLoginsTreatsAnUnknownCommitAsNoMatchInsteadOfAnError(t *testing.T) {
+	for name, failure := range map[string]string{"not found": "gh: Not Found (HTTP 404)", "unprocessable": "gh: No commit found for SHA: bbb (HTTP 422)"} {
+		stub := stubCommands(t, "git@github.com:acme/storefront.git", map[string]string{"aaa": "ada-l"})
+		stub.failures = map[string]string{"bbb": failure}
+
+		logins, err := provider{}.Logins("/docs", map[string]string{"ada@example.test": "aaa", "guest@example.test": "bbb"})
+
+		expected := map[string]string{"ada@example.test": "ada-l"}
+		if err != nil || !reflect.DeepEqual(logins, expected) {
+			t.Errorf("%s: logins = %v, error = %v, expected %v and no error", name, logins, err, expected)
+		}
+	}
+}
+
+func TestLoginsStillFailsWhenGhFailsForAnotherReason(t *testing.T) {
+	stub := stubCommands(t, "git@github.com:acme/storefront.git", nil)
+	stub.failures = map[string]string{"bbb": "gh: Server Error (HTTP 502)"}
+
+	_, err := provider{}.Logins("/docs", map[string]string{"guest@example.test": "bbb"})
+
+	if err == nil {
+		t.Fatal("expected an error")
 	}
 }

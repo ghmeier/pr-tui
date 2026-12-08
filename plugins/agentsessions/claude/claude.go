@@ -21,7 +21,7 @@ import (
 
 func init() {
 	agentsessions.RegisterProvider("claude", func(settings agentsessions.ProviderSettings) (agentsessions.Provider, error) {
-		return provider{relayModel: settings.RelayModel, toolServerURL: settings.ToolServerURL}, nil
+		return provider{relayModel: settings.RelayModel, toolServerURL: settings.ToolServerURL, cache: newDiscoveryCache()}, nil
 	})
 }
 
@@ -31,6 +31,8 @@ var homeDirectory = os.UserHomeDir
 type provider struct {
 	relayModel    string
 	toolServerURL string
+	// cache is shared by every copy of the provider, so that each listing builds on the last.
+	cache *discoveryCache
 }
 
 // agent is one entry of what "claude agents --json" prints. A session that runs in the
@@ -70,31 +72,40 @@ func statusOf(entry agent) agentsessions.Status {
 
 // Sessions lists the live sessions. Reading each session's transcript is independent of the
 // others, so they are read at the same time.
-func (provider) Sessions() ([]agentsessions.Session, error) {
+func (provider provider) Sessions() ([]agentsessions.Session, error) {
 	agents, err := listAgents()
 	if err != nil {
 		return nil, err
 	}
 	sessions := make([]agentsessions.Session, len(agents))
+	directories := make([]string, len(agents))
 	var group sync.WaitGroup
 	for index, entry := range agents {
 		group.Add(1)
 		go func() {
 			defer group.Done()
-			sessions[index] = describe(entry)
+			sessions[index], directories[index] = provider.describe(entry)
 		}()
 	}
 	group.Wait()
+
+	liveSessions, liveDirectories := map[string]bool{}, map[string]bool{}
+	for index, entry := range agents {
+		liveSessions[entry.SessionID] = true
+		liveDirectories[directories[index]] = true
+	}
+	provider.cache.retain(liveSessions, liveDirectories)
 	return sessions, nil
 }
 
-// describe adds what the transcript says to what the listing says. A session whose transcript
-// cannot be found or read is still listed, with only what the listing says.
-func describe(entry agent) agentsessions.Session {
+// describe adds what the transcript says to what the listing says, and returns the directory the
+// session's repository was looked up from. A session whose transcript cannot be found or read is
+// still listed, with only what the listing says.
+func (provider provider) describe(entry agent) (agentsessions.Session, string) {
 	started := time.UnixMilli(entry.StartedAt)
 	session := agentsessions.Session{ID: entry.SessionID, Name: entry.Name, Status: statusOf(entry), LastActive: started}
 	directory := entry.Directory
-	if scan, err := scanTranscript(entry.SessionID); err == nil {
+	if scan, err := scanTranscript(provider.cache, entry.SessionID); err == nil {
 		session.Branch = scan.branch
 		session.PullRequests = scan.pullRequests
 		session.Documents = scan.documents
@@ -105,21 +116,27 @@ func describe(entry agent) agentsessions.Session {
 			directory = scan.directory
 		}
 	}
-	session.Repository = repositoryName(directory)
-	return session
+	session.Repository = repositoryName(provider.cache, directory)
+	return session, directory
 }
 
 // repositoryName is the base name of the checkout that owns the directory, which is the main
-// checkout when the directory is in a worktree. It is empty outside a git repository.
-func repositoryName(directory string) string {
+// checkout when the directory is in a worktree. It is empty outside a git repository. Only a name
+// that was found is remembered, because a directory that is not a repository now may become one.
+func repositoryName(cache *discoveryCache, directory string) string {
 	if directory == "" {
 		return ""
+	}
+	if repository, found := cache.repository(directory); found {
+		return repository
 	}
 	output, err := shell.RunIn(directory, "git", "rev-parse", "--path-format=absolute", "--git-common-dir")
 	if err != nil {
 		return ""
 	}
-	return filepath.Base(filepath.Dir(strings.TrimSpace(string(output))))
+	repository := filepath.Base(filepath.Dir(strings.TrimSpace(string(output))))
+	cache.rememberRepository(directory, repository)
+	return repository
 }
 
 // StartCommand starts an interactive session, which shows in the list of sessions once it is

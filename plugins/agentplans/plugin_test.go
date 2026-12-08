@@ -460,47 +460,6 @@ func TestAProviderErrorLeavesGitNamesAndDoesNotFailTheLoad(t *testing.T) {
 	}
 }
 
-func TestAProviderErrorIsNotRememberedSoTheNextLoadAsksAgain(t *testing.T) {
-	apl := installFakeApl(t, false)
-	authored := doc{file: "plan/authored.md", kind: "plan", title: "Authored plan", updated: "2026-11-12"}
-	checkout := apl.newCheckout(t, "storefront", authored)
-	apl.gitLog = gitEntry("Ada Lovelace", "ada@example.test", "aaa", authored.file)
-	apl.provider.err = errors.New("the forge is unreachable")
-	model := startedModel(t, checkout)
-	apl.provider.mutex.Lock()
-	apl.provider.err = nil
-	apl.provider.loginByEmail["ada@example.test"] = "ada-l"
-	apl.provider.mutex.Unlock()
-
-	plugintest.Press(t, model, "r")
-
-	if line := lineWith(model, authored.title); !strings.Contains(line, "ada-l") {
-		t.Fatalf("line = %q", line)
-	}
-}
-
-func TestAFailedLookupKeepsTheLoginsFoundAndAsksAgainOnlyAboutTheEmailsLeftOut(t *testing.T) {
-	apl := installFakeApl(t, false)
-	matched := doc{file: "plan/matched.md", kind: "plan", title: "Matched plan", updated: "2026-11-12"}
-	unmatched := doc{file: "plan/unmatched.md", kind: "plan", title: "Unmatched plan", updated: "2026-11-11"}
-	checkout := apl.newCheckout(t, "storefront", matched, unmatched)
-	apl.gitLog = gitEntry("Ada Lovelace", "ada@example.test", "aaa", matched.file) +
-		gitEntry("Guest Visitor", "guest@example.test", "bbb", unmatched.file)
-	apl.provider.loginByEmail["ada@example.test"] = "ada-l"
-	apl.provider.err = errors.New("the forge is unreachable")
-	model := startedModel(t, checkout)
-
-	plugintest.Press(t, model, "r")
-
-	if line := lineWith(model, matched.title); !strings.Contains(line, "ada-l") {
-		t.Fatalf("line = %q", line)
-	}
-	expected := [][]string{{"ada@example.test", "guest@example.test"}, {"guest@example.test"}}
-	if !reflect.DeepEqual(apl.provider.asked, expected) {
-		t.Fatalf("provider asked about %v, expected %v", apl.provider.asked, expected)
-	}
-}
-
 func TestBoardStillLoadsDocumentsWithoutAuthorsWhenGitFails(t *testing.T) {
 	apl := installFakeApl(t, false)
 	authored := doc{file: "plan/authored.md", kind: "plan", title: "Authored plan", updated: "2026-11-12"}

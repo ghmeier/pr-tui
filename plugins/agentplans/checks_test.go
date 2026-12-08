@@ -1,0 +1,87 @@
+package agentplans
+
+import (
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/ghmeier/pr-tui/internal/plugin"
+	"github.com/ghmeier/pr-tui/internal/shell"
+)
+
+// stubApl replaces the lookup of programs and the run of apl. The version is what "apl --version"
+// prints, and a non-nil versionError is what it fails with.
+func stubApl(t *testing.T, installed bool, version string, versionError error) {
+	t.Helper()
+	originalRun, originalLookPath := shell.Run, shell.LookPath
+	t.Cleanup(func() { shell.Run, shell.LookPath = originalRun, originalLookPath })
+	shell.LookPath = func(program string) (string, error) {
+		if !installed {
+			return "", errors.New("not found")
+		}
+		return "/bin/" + program, nil
+	}
+	shell.Run = func(arguments ...string) ([]byte, error) {
+		if strings.Join(arguments, " ") != "apl --version" {
+			return nil, errors.New("unexpected command " + strings.Join(arguments, " "))
+		}
+		return []byte(version + "\n"), versionError
+	}
+}
+
+func runAplChecks() []plugin.Finding {
+	var findings []plugin.Finding
+	for _, check := range aplChecks() {
+		findings = append(findings, check.Run()...)
+	}
+	return findings
+}
+
+func TestChecksReportAplMissingFromThePathAsAProblem(t *testing.T) {
+	stubApl(t, false, "", nil)
+
+	findings := runAplChecks()
+
+	if len(findings) != 1 || findings[0].Severity != plugin.Problem || findings[0].Fix == "" {
+		t.Fatalf("findings = %+v", findings)
+	}
+}
+
+func TestChecksWarnWhenAplIsOlderThanTheStatusCommandNeeds(t *testing.T) {
+	stubApl(t, true, "0.8.3", nil)
+
+	findings := runAplChecks()
+
+	last := findings[len(findings)-1]
+	if last.Severity != plugin.Warning || !strings.Contains(last.Text, "0.8.3") || !strings.Contains(last.Fix, minimumStatusVersion.String()) {
+		t.Fatalf("findings = %+v", findings)
+	}
+}
+
+func TestChecksPassForAVersionThatComparesAboveTheMinimumByNumberAndNotByText(t *testing.T) {
+	stubApl(t, true, "apl 0.10.0", nil)
+
+	findings := runAplChecks()
+
+	for _, finding := range findings {
+		if finding.Severity != plugin.Passed {
+			t.Fatalf("findings = %+v", findings)
+		}
+	}
+}
+
+func TestChecksWarnInsteadOfFailingWhenTheVersionCannotBeRead(t *testing.T) {
+	for name, stub := range map[string]func(*testing.T){
+		"unparseable": func(t *testing.T) { stubApl(t, true, "unknown build", nil) },
+		"failing":     func(t *testing.T) { stubApl(t, true, "", errors.New("unknown option '--version'")) },
+	} {
+		stub(t)
+
+		findings := runAplChecks()
+
+		last := findings[len(findings)-1]
+		if last.Severity != plugin.Warning {
+			t.Errorf("%s: findings = %+v", name, findings)
+		}
+	}
+}

@@ -41,6 +41,9 @@ func (*agentPlansPlugin) Setup(host *plugin.Host) error {
 	}
 	settings.logins = newLoginResolver(provider)
 	settings.editor = host.Editor()
+	for _, check := range aplChecks() {
+		host.AddCheck(check)
+	}
 	host.AddBoard(board(settings))
 	if host.Enabled(pullrequests.BoardName) {
 		host.AddColumn(pullrequests.BoardName, settings.pullRequestColumn())

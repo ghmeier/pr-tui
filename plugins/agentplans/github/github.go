@@ -42,8 +42,17 @@ func repositoryOf(directory string) (string, error) {
 	return match[1] + "/" + match[2], nil
 }
 
+// isNoSuchCommit says whether gh failed because GitHub has no such commit in the repository, which
+// is what it answers for a commit that was never pushed or a repository the login cannot see.
+// Asking again would not change the answer, so it is no match rather than a failure. gh reports the
+// status code only in its message.
+func isNoSuchCommit(err error) bool {
+	return strings.Contains(err.Error(), "HTTP 404") || strings.Contains(err.Error(), "HTTP 422")
+}
+
 // Logins asks GitHub who authored each email's commit. A commit whose author GitHub cannot match
-// to an account has a null login, which is not an error. A call that fails leaves only its own
+// to an account has a null login, and a commit GitHub does not have is answered with 404 or 422;
+// neither is an error. A call that fails leaves only its own
 // email unanswered, and the logins found by the other calls are returned beside the error.
 func (provider) Logins(directory string, commitByEmail map[string]string) (map[string]string, error) {
 	repository, err := repositoryOf(directory)
@@ -68,6 +77,9 @@ func (provider) Logins(directory string, commitByEmail map[string]string) (map[s
 			defer func() { <-slots; waiting.Done() }()
 			output, err := shell.Run("gh", "api", "repos/"+repository+"/commits/"+commitByEmail[email], "--jq", ".author.login")
 			if err != nil {
+				if isNoSuchCommit(err) {
+					return
+				}
 				failures[index] = fmt.Errorf("cannot look up the author of commit %s: %w", commitByEmail[email], err)
 				return
 			}

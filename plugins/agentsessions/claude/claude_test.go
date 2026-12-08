@@ -2,6 +2,8 @@ package claude
 
 import (
 	"errors"
+	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -12,7 +14,7 @@ import (
 
 func sessionsOf(t *testing.T) []agentsessions.Session {
 	t.Helper()
-	sessions, err := provider{relayModel: "haiku"}.Sessions()
+	sessions, err := provider{relayModel: "haiku", cache: newDiscoveryCache()}.Sessions()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -287,5 +289,97 @@ func TestSendRefusesWithoutRunningTheRelayWhenTwoSessionsShareTheName(t *testing
 	}
 	if len(fake.relayRuns) != 0 {
 		t.Fatalf("the relay ran: %q", fake.relayRuns)
+	}
+}
+
+// countTranscriptReads counts how often a transcript file is opened.
+func countTranscriptReads(t *testing.T) *int {
+	t.Helper()
+	original := openTranscript
+	t.Cleanup(func() { openTranscript = original })
+	reads := 0
+	openTranscript = func(path string) (*os.File, error) {
+		reads++
+		return os.Open(path)
+	}
+	return &reads
+}
+
+func TestSessionsDoNotReadATranscriptAgainWhileItIsUnchanged(t *testing.T) {
+	fake := installFakeClaude(t)
+	fake.agents = []map[string]any{listed("id-1", "storefront-1", "/launch", "idle")}
+	fake.writeTranscript(t, "id-1", entry("/launch", "main", startedAt, "see https://github.com/acme/storefront/pull/1"))
+	reads := countTranscriptReads(t)
+	provider := provider{cache: newDiscoveryCache()}
+	first, err := provider.Sessions()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	second, err := provider.Sessions()
+
+	if err != nil || *reads != 1 {
+		t.Fatalf("reads = %d, error = %v, expected 1", *reads, err)
+	}
+	if !reflect.DeepEqual(second, first) {
+		t.Fatalf("second listing = %+v, first = %+v", second, first)
+	}
+}
+
+func TestSessionsReadATranscriptAgainWhenItsSizeOrModificationTimeChanges(t *testing.T) {
+	fake := installFakeClaude(t)
+	fake.agents = []map[string]any{listed("id-1", "storefront-1", "/launch", "idle")}
+	path := fake.writeTranscript(t, "id-1", entry("/launch", "main", startedAt, "one"))
+	reads := countTranscriptReads(t)
+	provider := provider{cache: newDiscoveryCache()}
+	provider.Sessions()
+
+	fake.writeTranscript(t, "id-1", entry("/launch", "main", startedAt, "one"), entry("/launch", "main", startedAt, "see https://github.com/acme/storefront/pull/2"))
+	grown, err := provider.Sessions()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sameSizeLater := time.Now().Add(time.Hour)
+	if err := os.Chtimes(path, sameSizeLater, sameSizeLater); err != nil {
+		t.Fatal(err)
+	}
+	provider.Sessions()
+
+	if *reads != 3 {
+		t.Fatalf("reads = %d, expected 3", *reads)
+	}
+	if len(grown[0].PullRequests) != 1 || grown[0].PullRequests[0].Number != 2 {
+		t.Fatalf("pull requests = %v, expected the one added to the transcript", grown[0].PullRequests)
+	}
+}
+
+func TestSessionsLookUpARepositoryOncePerDirectory(t *testing.T) {
+	fake := installFakeClaude(t)
+	fake.agents = []map[string]any{listed("id-1", "storefront-1", "/checkouts/storefront", "idle")}
+	fake.commonDirectories["/checkouts/storefront"] = "/checkouts/storefront/.git"
+	provider := provider{cache: newDiscoveryCache()}
+
+	provider.Sessions()
+	second, _ := provider.Sessions()
+
+	if len(fake.gitDirectories) != 1 || second[0].Repository != "storefront" {
+		t.Fatalf("git ran in %v, repository = %q", fake.gitDirectories, second[0].Repository)
+	}
+}
+
+func TestSessionsForgetWhatTheyCachedForSessionsThatAreNoLongerLive(t *testing.T) {
+	fake := installFakeClaude(t)
+	fake.agents = []map[string]any{listed("id-1", "storefront-1", "/checkouts/storefront", "idle")}
+	fake.commonDirectories["/checkouts/storefront"] = "/checkouts/storefront/.git"
+	fake.writeTranscript(t, "id-1", entry("/launch", "main", startedAt, "one"))
+	provider := provider{cache: newDiscoveryCache()}
+	provider.Sessions()
+
+	fake.agents = nil
+	provider.Sessions()
+
+	cache := provider.cache
+	if len(cache.pathBySession) != 0 || len(cache.scanByPath) != 0 || len(cache.repositoryByDirectory) != 0 {
+		t.Fatalf("cache still holds %v, %v, %v", cache.pathBySession, cache.scanByPath, cache.repositoryByDirectory)
 	}
 }

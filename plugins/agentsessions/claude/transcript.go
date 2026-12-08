@@ -84,7 +84,12 @@ func (entry transcriptEntry) mentionedText() string {
 
 // findTranscript locates the file by its session id, because the name of the directory it is in
 // is derived from the session's directory by a rule that is not documented.
-func findTranscript(sessionID string) (string, error) {
+func findTranscript(cache *discoveryCache, sessionID string) (string, error) {
+	if path, found := cache.path(sessionID); found {
+		if _, err := os.Stat(path); err == nil {
+			return path, nil
+		}
+	}
 	home, err := homeDirectory()
 	if err != nil {
 		return "", err
@@ -96,15 +101,39 @@ func findTranscript(sessionID string) (string, error) {
 	if len(matches) == 0 {
 		return "", errors.New("no transcript")
 	}
+	cache.rememberPath(sessionID, matches[0])
 	return matches[0], nil
 }
 
-func scanTranscript(sessionID string) (transcript, error) {
-	path, err := findTranscript(sessionID)
+// openTranscript opens a transcript for reading. Tests replace it to count the reads.
+var openTranscript = os.Open
+
+// scanTranscript reads the transcript again only when its size or modification time differs from
+// the last scan, because a session that is waiting for input does not change its file.
+func scanTranscript(cache *discoveryCache, sessionID string) (transcript, error) {
+	path, err := findTranscript(cache, sessionID)
 	if err != nil {
 		return transcript{}, err
 	}
-	file, err := os.Open(path)
+	// The file is measured before it is read, so an append during the read makes the next listing
+	// read again instead of trusting a scan that missed it.
+	before, err := os.Stat(path)
+	if err != nil {
+		return transcript{}, err
+	}
+	if scanned, found := cache.scan(path, before.Size(), before.ModTime()); found {
+		return scanned, nil
+	}
+	scanned, err := readTranscript(path)
+	if err != nil {
+		return transcript{}, err
+	}
+	cache.rememberScan(path, before.Size(), before.ModTime(), scanned)
+	return scanned, nil
+}
+
+func readTranscript(path string) (transcript, error) {
+	file, err := openTranscript(path)
 	if err != nil {
 		return transcript{}, err
 	}

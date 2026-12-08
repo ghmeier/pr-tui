@@ -38,7 +38,7 @@ func (settings settings) setStatus(row Row, status string) plugin.Effect {
 		Command: func() error {
 			_, err := shell.RunIn(documentCheckout.path, "apl", "set", row.Doc.File, "--status", status)
 			if err != nil && strings.Contains(err.Error(), "unknown command") {
-				return errors.New("changing a status needs apl 0.9.0 or later")
+				return errors.New("changing a status needs apl " + minimumStatusVersion.String() + " or later")
 			}
 			return err
 		},
