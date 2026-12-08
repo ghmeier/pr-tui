@@ -14,7 +14,7 @@ const (
 )
 
 type searchInput struct {
-	Query string `json:"query,omitempty" jsonschema:"words that must all appear in the summary or the detail, in any case"`
+	Query string `json:"query,omitempty" jsonschema:"words that must all appear in the summary or the detail; letters A to Z match in any case, other letters only in the case given"`
 	Board string `json:"board,omitempty" jsonschema:"only events from this board or plugin, by its exact name"`
 	Kind  string `json:"kind,omitempty" jsonschema:"only events of this exact kind, such as ci_failed"`
 	Since string `json:"since,omitempty" jsonschema:"only events at or after this time, as RFC 3339"`
@@ -32,7 +32,7 @@ type foundEvent struct {
 	Detail  string `json:"detail"`
 }
 
-func searchTool(history *store) plugin.Tool {
+func searchTool(history *lazyStore) plugin.Tool {
 	return plugin.Tool{
 		Name:        "search_events",
 		Description: "Searches the history of board events (pull request, workflow, watcher, and session events) that prs keeps on disk, newest first.",
@@ -44,7 +44,11 @@ func searchTool(history *store) plugin.Tool {
 				return plugin.ToolError(err)
 			}
 			return plugin.ToolResult{Command: func() (any, error) {
-				stored, err := history.search(filter)
+				opened, err := history.use()
+				if err != nil {
+					return nil, fmt.Errorf("cannot search events: %w", err)
+				}
+				stored, err := opened.search(filter)
 				if err != nil {
 					return nil, fmt.Errorf("cannot search events: %w", err)
 				}

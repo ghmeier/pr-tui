@@ -140,7 +140,7 @@ func (history *store) latest(limit int) ([]eventRow, error) {
 
 // searchFilter narrows a search. Every field is optional except the limit.
 type searchFilter struct {
-	// words must each appear in the summary or the detail, in any case.
+	// words must each appear in the summary or the detail; the match ignores case for the letters A to Z only.
 	words []string
 	board string
 	kind  string

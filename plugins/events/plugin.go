@@ -28,7 +28,10 @@ func init() {
 	plugin.Register(&eventsPlugin{})
 }
 
-type eventsPlugin struct{}
+type eventsPlugin struct {
+	// now is the clock for deciding when to delete old events; tests replace it.
+	now func() time.Time
+}
 
 func (*eventsPlugin) Name() string { return pluginName }
 
@@ -39,25 +42,21 @@ func (*eventsPlugin) Description() string {
 // Flags has nothing to register, because this plugin takes no command-line flags.
 func (*eventsPlugin) Flags(*flag.FlagSet) {}
 
-func (*eventsPlugin) Setup(host *plugin.Host) error {
+func (owner *eventsPlugin) Setup(host *plugin.Host) error {
 	loaded, err := loadSettings(host.Section, host.ConfigDirectory())
 	if err != nil {
 		return err
 	}
-	history, err := openStore(loaded.databasePath)
-	if err != nil {
-		return err
+	now := owner.now
+	if now == nil {
+		now = time.Now
 	}
-	if loaded.keepDays > 0 {
-		if err := history.prune(time.Now().AddDate(0, 0, -loaded.keepDays)); err != nil {
-			return fmt.Errorf("cannot delete old events from %s: %w", loaded.databasePath, err)
-		}
-	}
+	history := &lazyStore{path: loaded.databasePath, keepDays: loaded.keepDays, now: now}
 	recording := &recordingFailure{}
 	host.Subscribe(func(events []plugin.Event) tea.Cmd {
 		refresh := host.RefreshBoard(BoardName)
 		return func() tea.Msg {
-			recording.remember(history.record(events))
+			recording.remember(recordEvents(history, events))
 			if refresh == nil {
 				return nil
 			}
@@ -74,7 +73,11 @@ func (*eventsPlugin) Setup(host *plugin.Host) error {
 			if err := recording.take(); err != nil {
 				return nil, err
 			}
-			stored, err := history.latest(capacity)
+			opened, err := history.use()
+			if err != nil {
+				return nil, err
+			}
+			stored, err := opened.latest(capacity)
 			if err != nil {
 				return nil, fmt.Errorf("cannot read events from %s: %w", loaded.databasePath, err)
 			}
@@ -98,6 +101,14 @@ func (*eventsPlugin) Setup(host *plugin.Host) error {
 		},
 	})
 	return nil
+}
+
+func recordEvents(history *lazyStore, events []plugin.Event) error {
+	opened, err := history.use()
+	if err != nil {
+		return err
+	}
+	return opened.record(events)
 }
 
 // recordingFailure holds the last failure to save events until the board loads next, which shows it.

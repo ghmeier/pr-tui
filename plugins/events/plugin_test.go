@@ -193,7 +193,7 @@ func TestEventsBoardShowsEventsRecordedBeforeThePluginWasSetUp(t *testing.T) {
 	}
 }
 
-func TestSetupDeletesEventsOlderThanKeepDaysAndKeepsNewerOnes(t *testing.T) {
+func TestEventsBoardDeletesEventsOlderThanKeepDaysAndKeepsNewerOnes(t *testing.T) {
 	path := databasePathIn(t)
 	old := plugin.Event{Board: "items", Summary: "forty days old", Time: time.Now().AddDate(0, 0, -40)}
 	recent := plugin.Event{Board: "items", Summary: "ten days old", Time: time.Now().AddDate(0, 0, -10)}
@@ -208,7 +208,7 @@ func TestSetupDeletesEventsOlderThanKeepDaysAndKeepsNewerOnes(t *testing.T) {
 	}
 }
 
-func TestSetupKeepsEveryEventWhenKeepDaysIsZero(t *testing.T) {
+func TestEventsBoardKeepsEveryEventWhenKeepDaysIsZero(t *testing.T) {
 	path := databasePathIn(t)
 	old := plugin.Event{Board: "items", Summary: "a year old", Time: time.Now().AddDate(-1, 0, 0)}
 	if err := openedStore(t, path).record([]plugin.Event{old}); err != nil {
@@ -244,16 +244,70 @@ func TestEventsBoardReportsAFailureToSaveEventsOnItsNextLoad(t *testing.T) {
 	}
 }
 
-func TestSetupFailsNamingTheDatabaseThatCannotBeOpened(t *testing.T) {
+func TestEventsBoardShowsAFailureToOpenTheDatabaseNamingIt(t *testing.T) {
 	blocker := filepath.Join(t.TempDir(), "file")
 	if err := os.WriteFile(blocker, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	path := filepath.Join(blocker, "events.db")
+	host, err := plugin.NewHost("config.toml", configtest.Load(t, configurationText(t, path, "")), []plugin.Plugin{&reporter{}, &eventsPlugin{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	model := host.Model()
 
-	_, err := plugin.NewHost("config.toml", configtest.Load(t, configurationText(t, path, "")), []plugin.Plugin{&reporter{}, &eventsPlugin{}})
+	plugintest.Start(t, model)
+	plugintest.Press(t, model, "tab")
 
-	if err == nil || !strings.Contains(err.Error(), path) {
-		t.Fatalf("error = %v, expected it to name %s", err, path)
+	const expected = "cannot create the directory of the events database"
+	if shown := ansi.Strip(model.View()); !strings.Contains(shown, expected) {
+		t.Fatalf("the events board shows %q, expected it to say %q", shown, expected)
+	}
+}
+
+func TestSettingUpThePluginLeavesTheDatabaseUncreatedUntilTheBoardFirstLoads(t *testing.T) {
+	path := databasePathIn(t)
+	host, err := plugin.NewHost("config.toml", configtest.Load(t, configurationText(t, path, "")), []plugin.Plugin{&reporter{}, &eventsPlugin{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Dir(path)); err != nil {
+		t.Fatal(err)
+	}
+	if entries, err := os.ReadDir(filepath.Dir(path)); err != nil || len(entries) != 0 {
+		t.Fatalf("after setup the directory holds %v, err = %v", entries, err)
+	}
+
+	plugintest.Start(t, host.Model())
+
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("after the first load: %v", err)
+	}
+}
+
+func TestEventsBoardDeletesOldEventsAgainWhenMoreThanADayHasPassedSinceItLastDid(t *testing.T) {
+	path := databasePathIn(t)
+	clock := time.Now()
+	host, err := plugin.NewHost("config.toml", configtest.Load(t, configurationText(t, path, "keep_days = 30")),
+		[]plugin.Plugin{&reporter{}, &eventsPlugin{now: func() time.Time { return clock }}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	model := host.Model()
+	plugintest.Start(t, model)
+	old := plugin.Event{Board: "items", Summary: "thirty-one days old", Time: clock.AddDate(0, 0, -31)}
+	if err := openedStore(t, path).record([]plugin.Event{old}); err != nil {
+		t.Fatal(err)
+	}
+
+	plugintest.Press(t, model, "tab", "r")
+	if shown := ansi.Strip(model.View()); !strings.Contains(shown, old.Summary) {
+		t.Fatalf("within the day the events board shows %q, expected it to keep %q", shown, old.Summary)
+	}
+	clock = clock.Add(pruneInterval + time.Minute)
+	plugintest.Press(t, model, "r")
+
+	if shown := ansi.Strip(model.View()); strings.Contains(shown, old.Summary) {
+		t.Fatalf("after a day the events board shows %q, expected %q to be deleted", shown, old.Summary)
 	}
 }

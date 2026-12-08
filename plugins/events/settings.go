@@ -13,7 +13,7 @@ const defaultKeepDays = 30
 type settings struct {
 	// databasePath is the absolute path of the SQLite file.
 	databasePath string
-	// keepDays is how many days of events are kept when prs starts; 0 keeps them all.
+	// keepDays is how many days of events are kept; 0 keeps them all.
 	keepDays int
 }
 
