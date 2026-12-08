@@ -23,6 +23,10 @@ type agentPlansPlugin struct{}
 
 func (*agentPlansPlugin) Name() string { return pluginName }
 
+func (*agentPlansPlugin) Description() string {
+	return "a board of the apl plans, research notes, and handoffs in local checkouts; needs [agent_plans] repositories and the apl program."
+}
+
 // Flags has nothing to register, because this plugin takes no command-line flags.
 func (*agentPlansPlugin) Flags(*flag.FlagSet) {}
 

@@ -1,6 +1,9 @@
 package workflows
 
-import "github.com/ghmeier/pr-tui/internal/registry"
+import (
+	"github.com/ghmeier/pr-tui/internal/plugin"
+	"github.com/ghmeier/pr-tui/internal/registry"
+)
 
 // Provider is where workflow runs come from. Every method that takes a repository, a workflow
 // or a run is given the values the provider itself returned, and may block on the network.
@@ -23,6 +26,13 @@ type Provider interface {
 	StartWorkflow(workflow Workflow, branch string, inputs map[string]string) error
 	// Rerun runs a finished run again, only its failed jobs when failedOnly is set.
 	Rerun(run Run, failedOnly bool) error
+}
+
+// RepositoryChecker is a provider that can test whether it reads the repositories the plugin is set
+// up with, for prs --setup. The provider is made before the settings are read, so it is given them
+// here.
+type RepositoryChecker interface {
+	RepositoryChecks(repositories []Repository) []plugin.Check
 }
 
 // ProviderFactory makes a provider. A provider reads nothing from the configuration file: the

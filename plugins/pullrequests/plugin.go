@@ -33,6 +33,10 @@ type pullRequestsPlugin struct {
 
 func (*pullRequestsPlugin) Name() string { return pluginName }
 
+func (*pullRequestsPlugin) Description() string {
+	return "the board of open pull requests, with diffs, comments, and actions; needs the provider's repositories, such as [github] repositories."
+}
+
 func (pullRequests *pullRequestsPlugin) Flags(flags *flag.FlagSet) {
 	flags.Func("repo", "start with only this repository selected, as a name or owner/name (repeatable)", func(value string) error {
 		pullRequests.repositories = append(pullRequests.repositories, value)
@@ -77,6 +81,10 @@ func (pullRequests *pullRequestsPlugin) Setup(host *plugin.Host) error {
 	}
 	for _, tool := range board.tools() {
 		host.AddTool(tool)
+	}
+	host.AddChecksOf(provider)
+	for _, check := range board.checks() {
+		host.AddCheck(check)
 	}
 	host.AddBoard(plugin.Board{
 		Name:    BoardName,

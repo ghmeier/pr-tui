@@ -45,6 +45,17 @@ type Finding struct {
 	Fix string
 }
 
+// Checker is a provider, or anything else a plugin sets up, that has checks for prs --setup.
+type Checker interface {
+	Checks() []Check
+}
+
+// Advising is a plugin that, while it is off, can look at the machine and suggest turning it on.
+// Advice runs on a background goroutine, only for prs --setup.
+type Advising interface {
+	Advice() []Finding
+}
+
 // Described is a plugin that can say what it adds and what it needs, for prs --setup's list of
 // plugins that are off.
 type Described interface {
@@ -66,6 +77,16 @@ const recommendedMCPAddress = "127.0.0.1:7341"
 // AddCheck registers something for prs --setup to test.
 func (host *Host) AddCheck(check Check) {
 	host.checks = append(host.checks, check)
+}
+
+// AddChecksOf registers the checks of the value when it is a Checker, and does nothing when it is
+// not, so a plugin can offer every provider it makes without asking what each one is.
+func (host *Host) AddChecksOf(value any) {
+	if checker, isChecker := value.(Checker); isChecker {
+		for _, check := range checker.Checks() {
+			host.AddCheck(check)
+		}
+	}
 }
 
 // addOwnChecks registers the checks of the settings the host itself reads.
@@ -116,12 +137,25 @@ func mcpAddressFindings(address string) []Finding {
 	return []Finding{{Severity: Passed, Text: fmt.Sprintf("[mcp] address %q is free to serve on.", address)}}
 }
 
-// runChecks runs every check at once and returns their findings in the order the checks were
-// registered. A check that is still running at the time limit becomes a warning, and the findings
+// adviceChecks are the advice of every plugin that is off, as checks, so that it runs with the
+// others and under the same time limit.
+func (host *Host) adviceChecks() []Check {
+	var checks []Check
+	for _, available := range host.available {
+		if advising, isAdvising := available.(Advising); isAdvising && !host.Enabled(available.Name()) {
+			checks = append(checks, Check{Title: "suggestions for " + available.Name(), Run: advising.Advice})
+		}
+	}
+	return checks
+}
+
+// runChecks runs every check, and the advice of the plugins that are off, at once and returns their
+// findings in the order they were registered. A check that is still running at the time limit becomes a warning, and the findings
 // of the checks that finished are kept.
 func (host *Host) runChecks() []Finding {
-	results := make([]chan []Finding, len(host.checks))
-	for index, check := range host.checks {
+	checks := append(slices.Clone(host.checks), host.adviceChecks()...)
+	results := make([]chan []Finding, len(checks))
+	for index, check := range checks {
 		results[index] = make(chan []Finding, 1)
 		go func() { results[index] <- check.Run() }()
 	}
@@ -130,7 +164,7 @@ func (host *Host) runChecks() []Finding {
 	defer timer.Stop()
 
 	var findings []Finding
-	for index, check := range host.checks {
+	for index, check := range checks {
 		checked, finished := awaitFindings(results[index], expired)
 		if !finished {
 			checked = []Finding{{

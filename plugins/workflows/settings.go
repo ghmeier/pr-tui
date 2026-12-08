@@ -50,6 +50,20 @@ type boardSettings struct {
 	agentWorkflows []string
 }
 
+// allRepositories are the plugin-level repositories and those that sections list for themselves,
+// each once, in the order they appear.
+func (settings boardSettings) allRepositories() []Repository {
+	repositories := slices.Clone(settings.repositories)
+	for _, configured := range settings.sections {
+		for _, repository := range configured.repositories {
+			if !slices.Contains(repositories, repository) {
+				repositories = append(repositories, repository)
+			}
+		}
+	}
+	return repositories
+}
+
 // sectionKinds are the values of the kind key, in the order error messages list them. A kind that
 // is left out is the first.
 var sectionKinds = []struct {

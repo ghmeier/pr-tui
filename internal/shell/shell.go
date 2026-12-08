@@ -19,6 +19,9 @@ func (err commandError) Error() string { return err.message }
 
 func (err commandError) Unwrap() error { return err.cause }
 
+// LookPath finds a program on the PATH. Tests replace it.
+var LookPath = exec.LookPath
+
 // Run runs an external command and returns its standard output. Tests replace it.
 var Run = func(arguments ...string) ([]byte, error) {
 	return run("", "", arguments)

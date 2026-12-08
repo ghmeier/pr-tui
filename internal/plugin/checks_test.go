@@ -156,6 +156,44 @@ func TestSetupReportLeavesOutThePluginListWhenNoneIsOff(t *testing.T) {
 	}
 }
 
+// advisingPlugin is a fake plugin that suggests turning itself on and counts how often it is asked.
+type advisingPlugin struct {
+	fakePlugin
+	advice []Finding
+	asked  *int
+}
+
+func (plugin advisingPlugin) Advice() []Finding {
+	*plugin.asked++
+	return plugin.advice
+}
+
+func TestSetupReportShowsTheAdviceOfAPluginThatIsOff(t *testing.T) {
+	withMachine(t, func(string) bool { return true }, nil)
+	advice := Finding{Severity: Suggestion, Text: "fruit is ripe", Fix: "add fruit to plugins"}
+	asked := 0
+
+	output, problems := setupReport(t, "plugins = []\n", advisingPlugin{fakePlugin: fakePlugin{name: "fruit"}, advice: []Finding{advice}, asked: &asked})
+
+	if problems {
+		t.Fatalf("a suggestion is not a problem:\n%s", output)
+	}
+	assertInOrder(t, output, []string{"Suggestions\n", "  " + advice.Text + "\n    Fix: " + advice.Fix + "\n"})
+}
+
+func TestSetupReportDoesNotAskAnEnabledPluginForAdvice(t *testing.T) {
+	withMachine(t, func(string) bool { return true }, nil)
+	asked := 0
+
+	output, _ := setupReport(t, "plugins = [\"fruit\"]\n", advisingPlugin{
+		fakePlugin: fakePlugin{name: "fruit"}, advice: []Finding{{Severity: Suggestion, Text: "fruit is ripe"}}, asked: &asked,
+	})
+
+	if asked != 0 || strings.Contains(output, "fruit is ripe") {
+		t.Fatalf("asked %d times, output:\n%s", asked, output)
+	}
+}
+
 func TestEditorCommandIsAWarningWhenItsExecutableIsNotOnThePath(t *testing.T) {
 	withMachine(t, func(string) bool { return false }, nil)
 

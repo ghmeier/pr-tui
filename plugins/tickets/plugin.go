@@ -19,6 +19,11 @@ type ticketsPlugin struct{}
 
 func (*ticketsPlugin) Name() string { return "tickets" }
 
+// Description is the line prs --setup shows for the plugin while it is off.
+func (*ticketsPlugin) Description() string {
+	return "an example board of made-up tickets, from the plugin guide; needs nothing more."
+}
+
 // Flags has nothing to register, because this plugin takes no command-line flags.
 func (*ticketsPlugin) Flags(*flag.FlagSet) {}
 

@@ -32,6 +32,10 @@ type eventsPlugin struct{}
 
 func (*eventsPlugin) Name() string { return pluginName }
 
+func (*eventsPlugin) Description() string {
+	return "a board and searchable history of the events that other boards report; needs nothing more."
+}
+
 // Flags has nothing to register, because this plugin takes no command-line flags.
 func (*eventsPlugin) Flags(*flag.FlagSet) {}
 

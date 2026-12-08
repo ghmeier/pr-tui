@@ -22,6 +22,28 @@ type workflowsPlugin struct{}
 
 func (*workflowsPlugin) Name() string { return pluginName }
 
+func (*workflowsPlugin) Description() string {
+	return "boards of GitHub Actions runs, workflows, and the merge queue; needs [workflows] repositories."
+}
+
+// adviceSources are the functions that providers register to suggest this plugin.
+var adviceSources []func() []plugin.Finding
+
+// RegisterAdvice adds a function that looks at the machine and suggests turning this plugin on.
+// Providers call it from init, because only a provider knows which tools make the plugin usable.
+func RegisterAdvice(advice func() []plugin.Finding) {
+	adviceSources = append(adviceSources, advice)
+}
+
+// Advice is what the registered providers suggest while the plugin is off.
+func (*workflowsPlugin) Advice() []plugin.Finding {
+	var findings []plugin.Finding
+	for _, advice := range adviceSources {
+		findings = append(findings, advice()...)
+	}
+	return findings
+}
+
 // Flags has nothing to register, because this plugin takes no command-line flags.
 func (*workflowsPlugin) Flags(*flag.FlagSet) {}
 
@@ -33,6 +55,11 @@ func (*workflowsPlugin) Setup(host *plugin.Host) error {
 	provider, err := newProvider(settings.providerName)
 	if err != nil {
 		return err
+	}
+	if checker, isChecker := provider.(RepositoryChecker); isChecker {
+		for _, check := range checker.RepositoryChecks(settings.allRepositories()) {
+			host.AddCheck(check)
+		}
 	}
 	host.AddTool(listWorkflowsTool(provider, settings))
 	host.AddTool(startWorkflowTool(provider, settings))
