@@ -1,6 +1,8 @@
 package agentsessions
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -127,6 +129,9 @@ func (starter *sessionStarter) start(row pullrequests.Row, prompt string) (any, 
 	}
 	commandLine = append(commandLine, starter.provider.StartCommand(name, fullPrompt)...)
 	if _, err := shell.Run(commandLine...); err != nil {
+		if errors.Is(err, context.DeadlineExceeded) {
+			return nil, fmt.Errorf("window_command did not return within %s; it must return once the window is open", shell.CommandTimeout)
+		}
 		return nil, fmt.Errorf("opening the window: %w", err)
 	}
 	return map[string]any{"pull_request": pullRequest.URL, "session_name": name, "started": true}, nil

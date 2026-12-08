@@ -20,8 +20,8 @@ import (
 // shorten it.
 var CommandTimeout = 2 * time.Minute
 
-// killedCommandGrace is how long to wait for a command's output to close after the command is
-// killed, because a child the command started can keep the pipes open.
+// killedCommandGrace is how long to wait for a command's output to close after the command ends
+// or is killed, because a child the command started can keep the pipes open.
 const killedCommandGrace = time.Second
 
 // OperatingSystem names the system the program runs on. Tests set it.
@@ -107,6 +107,11 @@ func run(ctx context.Context, directory, input string, arguments []string) ([]by
 	}
 	command.Stderr = &standardError
 	output, err := command.Output()
+	// A command that succeeded but left a child holding its pipes open, such as a launcher that
+	// started a browser, is not a failure; the wait delay only gave up on the pipes.
+	if errors.Is(err, exec.ErrWaitDelay) && command.ProcessState != nil && command.ProcessState.Success() {
+		return output, nil
+	}
 	if err != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return nil, commandError{message: arguments[0] + " stopped: " + ctxErr.Error(), cause: ctxErr}

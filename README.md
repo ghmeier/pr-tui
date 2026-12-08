@@ -284,7 +284,9 @@ pull request's checkout (`<clone_root>/<repository name>`) running an interactiv
 named `<repository>-<number>`, with the agent's prompt and a line saying how to answer `prs`.
 Opening windows depends on your terminal, so it is off until you set `window_command`: the command
 that opens a window or tab. `prs` adds the session's command line at the end and replaces
-`{directory}` in any argument with the checkout. For kitty, which needs remote control enabled in
+`{directory}` in any argument with the checkout. The command must return once the window or tab is
+open, as kitty's remote launch does, and not run until the session ends: `prs` stops a command that has
+not returned after two minutes. For kitty, which needs remote control enabled in
 `kitty.conf` (`allow_remote_control socket-only` with `listen_on`, as described under the editor
 above):
 

@@ -150,6 +150,9 @@ func (provider) StartCommand(name, prompt string) []string {
 // has, or an answer sent to the name by prefix lands in that session instead.
 const relayName = "prs board relay (answer with the prs reply tool)"
 
+// relayTimeout is how long a relay may run, so that a hung one cannot leave the tool call waiting.
+const relayTimeout = 5 * time.Minute
+
 // relayInstructions replace Claude Code's own system prompt, so a send costs few tokens.
 const relayInstructions = "You relay one message. Call SendMessage once, with to set to the Recipient and message set to " +
 	"everything after Message:, unchanged. Then reply with only the word sent, or the error SendMessage returned."
@@ -172,10 +175,15 @@ func (relay provider) Send(session agentsessions.Session, message string) error 
 	if sharing > 1 {
 		return fmt.Errorf("Two Claude sessions are named %s; rename one with /rename", session.Name)
 	}
-	output, err := shell.RunInWithInputContext(context.Background(), "", "Recipient: "+session.Name+"\nMessage:\n"+message,
+	ctx, cancel := context.WithTimeout(context.Background(), relayTimeout)
+	defer cancel()
+	output, err := shell.RunInWithInputContext(ctx, "", "Recipient: "+session.Name+"\nMessage:\n"+message,
 		"claude", "-p", "--safe-mode", "--model", relay.relayModel, "--effort", "low", "--no-session-persistence",
 		"--name", relayName, "--strict-mcp-config", "--tools=SendMessage", "--allowed-tools=SendMessage",
 		"--output-format", "json", "--system-prompt", relayInstructions)
+	if errors.Is(err, context.DeadlineExceeded) {
+		return fmt.Errorf("the relay did not finish within %d minutes", int(relayTimeout.Minutes()))
+	}
 	if err != nil {
 		return err
 	}

@@ -122,9 +122,16 @@ func (screen *chatScreen) handleKey(message tea.KeyMsg) (plugin.Screen, tea.Cmd)
 // drawn, and stays at the bottom while following. Replies of turns that the loop no longer keeps
 // are forgotten, so the cache does not outgrow the conversation.
 func (screen *chatScreen) refresh() {
-	if screen.builtVersion == screen.loop.currentVersion() && screen.builtWidth == screen.width {
-		return
+	if screen.builtVersion != screen.loop.currentVersion() || screen.builtWidth != screen.width {
+		screen.rebuild()
 	}
+	// The height changes how many lines fit, so the bottom is found again even when nothing was drawn.
+	if screen.following {
+		screen.viewport.Offset = max(len(screen.lines)-screen.rows(), 0)
+	}
+}
+
+func (screen *chatScreen) rebuild() {
 	if screen.builtWidth != screen.width {
 		screen.replies = map[int][]string{}
 		screen.mouse.Selection.Clear()
@@ -133,9 +140,6 @@ func (screen *chatScreen) refresh() {
 	screen.lines = screen.conversationLines(state)
 	screen.dropRepliesOfForgottenTurns(state.turns)
 	screen.builtVersion, screen.builtWidth = state.version, screen.width
-	if screen.following {
-		screen.viewport.Offset = max(len(screen.lines)-screen.rows(), 0)
-	}
 }
 
 // View adopts the size it is drawn at, which wraps everything again when the width changed.

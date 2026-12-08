@@ -9,6 +9,11 @@ import (
 // pruneInterval is how long a running prs waits before deleting old events again.
 const pruneInterval = 24 * time.Hour
 
+// pruneRetryInterval is how long to wait after a failed delete. It is short enough to recover
+// from a passing problem, such as a locked file, and long enough that a lasting one is not
+// reported on every use.
+const pruneRetryInterval = time.Hour
+
 // lazyStore opens the history on first use rather than when the plugin is set up, so that
 // commands which only read the configuration, such as --setup and --once, leave the file system
 // alone. It also deletes old events at that first use and once a day after, which a prs left
@@ -24,7 +29,8 @@ type lazyStore struct {
 	mutex      sync.Mutex
 	opened     *store
 	openFailed error
-	lastPruned time.Time
+	// nextPrune is the earliest time that old events are deleted again.
+	nextPrune time.Time
 }
 
 // use returns the store, opening it the first time. A failure to open is remembered and returned
@@ -44,15 +50,18 @@ func (lazy *lazyStore) use() (*store, error) {
 	return lazy.opened, nil
 }
 
-// pruneWhenDue leaves lastPruned alone when deleting fails, so the next use tries again.
+// pruneWhenDue schedules the next delete even when this one fails. Reporting a failure makes the
+// board show it instead of the events, so a delete that failed on every use would hide new events
+// for as long as it kept failing.
 func (lazy *lazyStore) pruneWhenDue() error {
 	current := lazy.now()
-	if lazy.keepDays <= 0 || current.Sub(lazy.lastPruned) <= pruneInterval {
+	if lazy.keepDays <= 0 || !current.After(lazy.nextPrune) {
 		return nil
 	}
 	if err := lazy.opened.prune(current.AddDate(0, 0, -lazy.keepDays)); err != nil {
+		lazy.nextPrune = current.Add(pruneRetryInterval)
 		return fmt.Errorf("cannot delete old events from %s: %w", lazy.path, err)
 	}
-	lazy.lastPruned = current
+	lazy.nextPrune = current.Add(pruneInterval)
 	return nil
 }

@@ -341,3 +341,43 @@ func TestEventsBoardStillLoadsEventsAndShowsTheFailureWhenOldEventsCannotBeDelet
 		t.Fatalf("the events board shows %q, expected the failure to delete old events", shown)
 	}
 }
+
+func TestEventsBoardShowsNewEventsAfterOneFailedDeleteAndRetriesTheDeleteAnHourLater(t *testing.T) {
+	path := databasePathIn(t)
+	clock := time.Now()
+	old := plugin.Event{Board: "items", Summary: "forty days old", Time: clock.AddDate(0, 0, -40)}
+	history := openedStore(t, path)
+	if err := history.record([]plugin.Event{old}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := history.database.Exec("CREATE TRIGGER keep_events BEFORE DELETE ON events BEGIN SELECT RAISE(ABORT, 'deleting is not allowed'); END"); err != nil {
+		t.Fatal(err)
+	}
+	source := &reporter{}
+	host, err := plugin.NewHost("config.toml", configtest.Load(t, configurationText(t, path, "keep_days = 30")),
+		[]plugin.Plugin{source, &eventsPlugin{now: func() time.Time { return clock }}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	model := host.Model()
+	plugintest.Start(t, model)
+	plugintest.Press(t, model, "tab", "r")
+	if shown := ansi.Strip(model.View()); !strings.Contains(shown, "cannot delete old events") {
+		t.Fatalf("the events board shows %q, expected the failure to delete old events once", shown)
+	}
+
+	source.set(1)
+	plugintest.Press(t, model, "tab", "r", "tab", "r")
+
+	shown := ansi.Strip(model.View())
+	if !strings.Contains(shown, "item 001 appeared") || strings.Contains(shown, "cannot delete old events") {
+		t.Fatalf("the events board shows %q, expected the new event and no repeated failure", shown)
+	}
+
+	clock = clock.Add(pruneRetryInterval + time.Minute)
+	plugintest.Press(t, model, "r", "r")
+
+	if shown := ansi.Strip(model.View()); !strings.Contains(shown, "cannot delete old events") {
+		t.Fatalf("an hour after the failure the events board shows %q, expected the delete to be tried again", shown)
+	}
+}

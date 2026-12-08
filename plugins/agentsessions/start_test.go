@@ -1,7 +1,9 @@
 package agentsessions
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -225,6 +227,20 @@ func TestStartSessionAllowsAnotherTryWhenTheWindowCommandFailed(t *testing.T) {
 
 	if !failed || !strings.Contains(text, "no kitty to talk to") || retryFailed || len(commands.all()) != 2 {
 		t.Fatalf("text = %q, failed = %v, retry failed = %v, ran = %q", text, failed, retryFailed, commands.all())
+	}
+}
+
+func TestStartSessionSaysTheWindowCommandMustReturnWhenItRunsPastTheTimeLimit(t *testing.T) {
+	fixture, _ := startFixture(t)
+	commands := recordWindowCommands(t)
+	commands.failWith(fmt.Errorf("sleep did not finish: %w", context.DeadlineExceeded))
+	client := fixture.servedAfterLoad(t, &fakeProvider{})
+
+	text, failed := startSession(t, client, fixture.signIn.URL)
+
+	expected := "window_command did not return within " + shell.CommandTimeout.String() + "; it must return once the window is open"
+	if !failed || !strings.Contains(text, expected) {
+		t.Fatalf("text = %q, failed = %v, expected it to contain %q", text, failed, expected)
 	}
 }
 

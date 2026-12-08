@@ -26,7 +26,9 @@ type fakeClaude struct {
 	relayOutput       string
 	relayError        error
 
-	relayRuns      [][]string
+	relayRuns [][]string
+	// relayLimited is whether the last relay ran under a context that ends in the future.
+	relayLimited   bool
 	relayInputs    []string
 	gitDirectories []string
 	// home is the temporary home directory that transcripts are written under.
@@ -62,9 +64,11 @@ func installFakeClaude(t *testing.T) *fakeClaude {
 		}
 		return []byte(common + "\n"), nil
 	}
-	shell.RunInWithInputContext = func(_ context.Context, _, input string, arguments ...string) ([]byte, error) {
+	shell.RunInWithInputContext = func(ctx context.Context, _, input string, arguments ...string) ([]byte, error) {
 		fake.mutex.Lock()
 		defer fake.mutex.Unlock()
+		deadline, hasDeadline := ctx.Deadline()
+		fake.relayLimited = hasDeadline && time.Until(deadline) > 0
 		fake.relayRuns = append(fake.relayRuns, arguments)
 		fake.relayInputs = append(fake.relayInputs, input)
 		return []byte(fake.relayOutput), fake.relayError

@@ -1,6 +1,7 @@
 package claude
 
 import (
+	"context"
 	"errors"
 	"os"
 	"reflect"
@@ -274,6 +275,21 @@ func TestSendFailsWhenTheRelayCannotRun(t *testing.T) {
 	err := provider{relayModel: "haiku"}.Send(recipient, "hello")
 
 	if !errors.Is(err, fake.relayError) {
+		t.Fatalf("error = %v", err)
+	}
+}
+
+func TestSendLimitsTheRelayAndSaysSoWhenItDoesNotFinishInTime(t *testing.T) {
+	fake := installFakeClaude(t)
+	fake.agents = []map[string]any{listed("id-1", recipient.Name, "/launch", "idle")}
+	fake.relayError = context.DeadlineExceeded
+
+	err := provider{relayModel: "haiku"}.Send(recipient, "hello")
+
+	if !fake.relayLimited {
+		t.Fatal("the relay ran without a time limit")
+	}
+	if err == nil || err.Error() != "the relay did not finish within 5 minutes" {
 		t.Fatalf("error = %v", err)
 	}
 }

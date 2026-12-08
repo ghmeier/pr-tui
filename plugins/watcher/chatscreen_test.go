@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/ghmeier/pr-tui/internal/plugin"
 )
 
@@ -60,6 +62,22 @@ func TestChatWrapsTheConversationAgainWhenTheWidthChanges(t *testing.T) {
 
 	if strings.Contains(view, sentinel) || !strings.Contains(view, "Finished") {
 		t.Fatalf("the conversation was not wrapped again: %q", view)
+	}
+}
+
+func TestChatShowsTheNewestLineAfterTheHeightShrinks(t *testing.T) {
+	fixture := newHarness(t, 30)
+	for number := 1; number <= 40; number++ {
+		fixture.loop.record(turn{reply: fmt.Sprintf("reply number %d", number)})
+	}
+	screen := chatOf(fixture)
+	screen.View(80, 40)
+
+	view := screen.View(80, 10)
+
+	lines := strings.Split(ansi.Strip(view), "\n")
+	if newest := strings.TrimSpace(lines[len(lines)-2]); !strings.Contains(newest, "reply number 40") {
+		t.Fatalf("the last line drawn above the input is %q, expected the newest reply: %q", newest, lines)
 	}
 }
 

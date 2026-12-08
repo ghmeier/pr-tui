@@ -103,6 +103,18 @@ func TestRunStopsACommandThatOutlivesTheTimeoutAndNamesTheProgramAndTheLimit(t *
 	}
 }
 
+func TestRunUntilExitSucceedsWhenAChildOfTheCommandKeepsTheOutputOpen(t *testing.T) {
+	started := time.Now()
+	output, err := RunUntilExit("sh", "-c", "sleep 5 & echo opened")
+
+	if err != nil || strings.TrimSpace(string(output)) != "opened" {
+		t.Fatalf("output = %q, error = %v", output, err)
+	}
+	if time.Since(started) > 3*time.Second {
+		t.Fatalf("the call waited %s for the child", time.Since(started))
+	}
+}
+
 func TestRunInWithInputContextStopsTheCommandWhenTheContextIsCancelled(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	time.AfterFunc(50*time.Millisecond, cancel)
