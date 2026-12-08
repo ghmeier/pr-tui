@@ -2,13 +2,16 @@ package workflows
 
 import (
 	"errors"
+	"flag"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/ghmeier/pr-tui/internal/config/configtest"
@@ -276,17 +279,21 @@ func registerTestProvider(t *testing.T, name string, factory ProviderFactory) {
 const bothRepositories = `repositories = ["acme/storefront", "acme/billing"]`
 
 // hostFor builds a host whose [workflows] table has the repositories, followed by the given
-// sections, over the provider.
-func hostFor(t *testing.T, provider *fakeProvider, sections string) (*plugin.Host, error) {
+// sections, over the provider, with other plugins enabled beside the workflows plugin.
+func hostFor(t *testing.T, provider *fakeProvider, sections string, others ...plugin.Plugin) (*plugin.Host, error) {
 	t.Helper()
 	registerTestProvider(t, "fake", func() (Provider, error) { return provider, nil })
-	text := "plugins = [\"workflows\"]\n[workflows]\nprovider = \"fake\"\n" + bothRepositories + "\n" + sections
-	return plugin.NewHost("config.toml", configtest.Load(t, text), []plugin.Plugin{&workflowsPlugin{}})
+	names := []string{strconv.Quote(pluginName)}
+	for _, other := range others {
+		names = append(names, strconv.Quote(other.Name()))
+	}
+	text := "plugins = [" + strings.Join(names, ", ") + "]\n[workflows]\nprovider = \"fake\"\n" + bothRepositories + "\n" + sections
+	return plugin.NewHost("config.toml", configtest.Load(t, text), append([]plugin.Plugin{&workflowsPlugin{}}, others...))
 }
 
-func startedModel(t *testing.T, provider *fakeProvider, sections string) *plugin.Model {
+func startedModel(t *testing.T, provider *fakeProvider, sections string, others ...plugin.Plugin) *plugin.Model {
 	t.Helper()
-	host, err := hostFor(t, provider, sections)
+	host, err := hostFor(t, provider, sections, others...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -294,6 +301,54 @@ func startedModel(t *testing.T, provider *fakeProvider, sections string) *plugin
 	plugintest.Resize(t, model, 160, 40)
 	plugintest.Start(t, model)
 	return model
+}
+
+// eventRecorder is a plugin that keeps the events it sees.
+type eventRecorder struct {
+	mutex  sync.Mutex
+	events []plugin.Event
+}
+
+func (*eventRecorder) Name() string { return "recorder" }
+
+func (*eventRecorder) Flags(*flag.FlagSet) {}
+
+func (recorder *eventRecorder) Setup(host *plugin.Host) error {
+	host.Subscribe(func(events []plugin.Event) tea.Cmd {
+		recorder.mutex.Lock()
+		defer recorder.mutex.Unlock()
+		recorder.events = append(recorder.events, events...)
+		return nil
+	})
+	return nil
+}
+
+// take returns the events seen since the last call.
+func (recorder *eventRecorder) take() []plugin.Event {
+	recorder.mutex.Lock()
+	defer recorder.mutex.Unlock()
+	events := recorder.events
+	recorder.events = nil
+	return events
+}
+
+// changeRun changes the run with the URL wherever the provider lists it.
+func (fake *fakeProvider) changeRun(url string, change func(run *Run)) {
+	fake.mutex.Lock()
+	defer fake.mutex.Unlock()
+	for repository := range fake.runs {
+		for index := range fake.runs[repository] {
+			if fake.runs[repository][index].URL == url {
+				change(&fake.runs[repository][index])
+			}
+		}
+	}
+	for key, run := range fake.latestRuns {
+		if run.URL == url {
+			change(&run)
+			fake.latestRuns[key] = run
+		}
+	}
 }
 
 func screen(model *plugin.Model) string {

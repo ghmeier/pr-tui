@@ -28,15 +28,18 @@ func runChanges(board string, row plugin.Row, previous *Run, current Run) []plug
 	case sameRun && previous.Status.finished():
 		return nil
 	}
+	var kind, text string
 	switch current.Status {
 	case RunStatusSucceeded:
-		return []plugin.Event{eventAboutRun(board, row, current, EventRunSucceeded, "succeeded")}
+		kind, text = EventRunSucceeded, "succeeded"
 	case RunStatusFailed:
-		return []plugin.Event{eventAboutRun(board, row, current, EventRunFailed, "failed")}
+		kind, text = EventRunFailed, "failed"
 	case RunStatusCancelled:
-		return []plugin.Event{eventAboutRun(board, row, current, EventRunCancelled, "cancelled")}
+		kind, text = EventRunCancelled, "cancelled"
+	default:
+		return nil
 	}
-	return nil
+	return []plugin.Event{eventAboutRun(board, row, current, kind, text)}
 }
 
 func eventAboutRun(board string, row plugin.Row, run Run, kind, text string) plugin.Event {
@@ -59,10 +62,10 @@ func lastRunChanges(board string) func(row plugin.Row, previous, current any) []
 		if !loaded || !after.exists {
 			return nil
 		}
-		before, _ := previous.(lastRun)
-		if !before.exists {
-			return runChanges(board, row, nil, after.run)
+		var previousRun *Run
+		if before, _ := previous.(lastRun); before.exists {
+			previousRun = &before.run
 		}
-		return runChanges(board, row, &before.run, after.run)
+		return runChanges(board, row, previousRun, after.run)
 	}
 }

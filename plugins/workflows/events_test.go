@@ -1,85 +1,18 @@
 package workflows
 
 import (
-	"flag"
-	"sync"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
-
-	"github.com/ghmeier/pr-tui/internal/config/configtest"
 	"github.com/ghmeier/pr-tui/internal/plugin"
 	"github.com/ghmeier/pr-tui/internal/plugin/plugintest"
 )
 
-// eventRecorder is a plugin that keeps the events it sees.
-type eventRecorder struct {
-	mutex  sync.Mutex
-	events []plugin.Event
-}
-
-func (*eventRecorder) Name() string { return "recorder" }
-
-func (*eventRecorder) Flags(*flag.FlagSet) {}
-
-func (recorder *eventRecorder) Setup(host *plugin.Host) error {
-	host.Subscribe(func(events []plugin.Event) tea.Cmd {
-		recorder.mutex.Lock()
-		defer recorder.mutex.Unlock()
-		recorder.events = append(recorder.events, events...)
-		return nil
-	})
-	return nil
-}
-
-// take returns the events seen since the last call.
-func (recorder *eventRecorder) take() []plugin.Event {
-	recorder.mutex.Lock()
-	defer recorder.mutex.Unlock()
-	events := recorder.events
-	recorder.events = nil
-	return events
-}
-
-// modelWithRecorder starts the sections over the provider, with every board loaded once so that
-// the baseline is set.
-func modelWithRecorder(t *testing.T, provider *fakeProvider, sections string) (*plugin.Model, *eventRecorder) {
-	t.Helper()
-	registerTestProvider(t, "fake", func() (Provider, error) { return provider, nil })
-	recorder := &eventRecorder{}
-	text := "plugins = [\"workflows\", \"recorder\"]\n[workflows]\nprovider = \"fake\"\n" + bothRepositories + "\n" + sections
-	host, err := plugin.NewHost("config.toml", configtest.Load(t, text), []plugin.Plugin{&workflowsPlugin{}, recorder})
-	if err != nil {
-		t.Fatal(err)
-	}
-	model := host.Model()
-	plugintest.Resize(t, model, 160, 40)
-	plugintest.Start(t, model)
-	return model, recorder
-}
-
-// refresh reloads the focused section.
-func refresh(t *testing.T, model *plugin.Model) {
-	t.Helper()
-	plugintest.Press(t, model, "r")
-}
-
-// changeRun replaces the run with the same URL wherever the provider lists it.
-func (fake *fakeProvider) changeRun(url string, change func(run *Run)) {
-	fake.mutex.Lock()
-	defer fake.mutex.Unlock()
-	for repository := range fake.runs {
-		for index := range fake.runs[repository] {
-			if fake.runs[repository][index].URL == url {
-				change(&fake.runs[repository][index])
-			}
-		}
-	}
-	for key, run := range fake.latestRuns {
-		if run.URL == url {
-			change(&run)
-			fake.latestRuns[key] = run
-		}
+// newWishlistRun is a manual deploy of the storefront that is running, which no fixture run is.
+func newWishlistRun(branch string) Run {
+	return Run{
+		Repository: storefrontRepository, ID: 103, URL: "https://example.test/storefront/runs/103", Workflow: "Deploy",
+		WorkflowFile: "deploy.yaml", Title: "Ship the wishlist", Branch: branch, Trigger: TriggerManual, Status: RunStatusRunning,
+		Actor: "operator", CreatedAt: at(13, 0), StartedAt: at(13, 0),
 	}
 }
 
@@ -95,7 +28,8 @@ func eventOf(t *testing.T, events []plugin.Event, kind string) plugin.Event {
 }
 
 func TestRunsSectionReportsNothingOnItsFirstLoad(t *testing.T) {
-	_, recorder := modelWithRecorder(t, newFakeProvider(), deploysSection)
+	recorder := &eventRecorder{}
+	startedModel(t, newFakeProvider(), deploysSection, recorder)
 
 	if events := recorder.take(); len(events) != 0 {
 		t.Fatalf("the first load reported %v", events)
@@ -104,17 +38,14 @@ func TestRunsSectionReportsNothingOnItsFirstLoad(t *testing.T) {
 
 func TestRunsSectionReportsARunThatAppearsRunningAsStartedWithItsActor(t *testing.T) {
 	provider := newFakeProvider()
-	model, recorder := modelWithRecorder(t, provider, deploysSection)
-	started := Run{
-		Repository: storefrontRepository, ID: 103, URL: "https://example.test/storefront/runs/103", Workflow: "Deploy",
-		WorkflowFile: "deploy.yaml", Title: "Ship the wishlist", Branch: "wishlist", Trigger: TriggerManual, Status: RunStatusRunning,
-		Actor: "operator", CreatedAt: at(13, 0), StartedAt: at(13, 0),
-	}
+	recorder := &eventRecorder{}
+	model := startedModel(t, provider, deploysSection, recorder)
+	started := newWishlistRun("wishlist")
 	provider.mutex.Lock()
 	provider.runs[storefrontRepository] = append(provider.runs[storefrontRepository], started)
 	provider.mutex.Unlock()
 
-	refresh(t, model)
+	plugintest.Press(t, model, "r")
 
 	events := recorder.take()
 	if len(events) != 1 {
@@ -124,7 +55,7 @@ func TestRunsSectionReportsARunThatAppearsRunningAsStartedWithItsActor(t *testin
 	if event.Kind != EventRunStarted || event.Actor != started.Actor || event.Detail != started.URL || event.RowKey != started.URL {
 		t.Errorf("unexpected event %+v", event)
 	}
-	if want := "storefront Deploy: started on wishlist (Ship the wishlist)"; event.Summary != want {
+	if want := started.Repository.Name + " " + started.Workflow + ": started on " + started.Branch + " (" + started.Title + ")"; event.Summary != want {
 		t.Errorf("summary = %q, want %q", event.Summary, want)
 	}
 	if want := boardName("Deploys"); event.Board != want {
@@ -134,11 +65,12 @@ func TestRunsSectionReportsARunThatAppearsRunningAsStartedWithItsActor(t *testin
 
 func TestRunsSectionReportsARunThatFinishesFailedAsFailed(t *testing.T) {
 	provider := newFakeProvider()
-	model, recorder := modelWithRecorder(t, provider, deploysSection)
+	recorder := &eventRecorder{}
+	model := startedModel(t, provider, deploysSection, recorder)
 	running := provider.runs[storefrontRepository][1]
 	provider.changeRun(running.URL, func(run *Run) { run.Status = RunStatusFailed })
 
-	refresh(t, model)
+	plugintest.Press(t, model, "r")
 
 	events := recorder.take()
 	if len(events) != 1 {
@@ -148,7 +80,7 @@ func TestRunsSectionReportsARunThatFinishesFailedAsFailed(t *testing.T) {
 		t.Errorf("unexpected event %+v", events[0])
 	}
 
-	refresh(t, model)
+	plugintest.Press(t, model, "r")
 
 	if again := recorder.take(); len(again) != 0 {
 		t.Errorf("a refresh with no change reported %v", again)
@@ -157,18 +89,15 @@ func TestRunsSectionReportsARunThatFinishesFailedAsFailed(t *testing.T) {
 
 func TestWorkflowsSectionReportsANewLastRunAsStartedAndThenItsOutcome(t *testing.T) {
 	provider := newFakeProvider()
-	model, recorder := modelWithRecorder(t, provider, allWorkflowsSection)
+	recorder := &eventRecorder{}
+	model := startedModel(t, provider, allWorkflowsSection, recorder)
 	deploy := provider.workflows[storefrontRepository][0]
-	next := Run{
-		Repository: storefrontRepository, ID: 103, URL: "https://example.test/storefront/runs/103", Workflow: "Deploy",
-		WorkflowFile: "deploy.yaml", Title: "Ship the wishlist", Branch: "main", Trigger: TriggerManual, Status: RunStatusRunning,
-		Actor: "operator", CreatedAt: at(13, 0), StartedAt: at(13, 0),
-	}
+	next := newWishlistRun("main")
 	provider.mutex.Lock()
 	provider.latestRuns[latestRunKey(deploy)] = next
 	provider.mutex.Unlock()
 
-	refresh(t, model)
+	plugintest.Press(t, model, "r")
 
 	started := eventOf(t, recorder.take(), EventRunStarted)
 	if started.Actor != next.Actor || started.RowKey != (WorkflowRow{Workflow: deploy}).Key() || started.Board != boardName("All") {
@@ -176,7 +105,7 @@ func TestWorkflowsSectionReportsANewLastRunAsStartedAndThenItsOutcome(t *testing
 	}
 
 	provider.changeRun(next.URL, func(run *Run) { run.Status = RunStatusSucceeded })
-	refresh(t, model)
+	plugintest.Press(t, model, "r")
 
 	events := recorder.take()
 	if len(events) != 1 || events[0].Kind != EventRunSucceeded {
