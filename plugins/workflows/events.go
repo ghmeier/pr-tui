@@ -10,8 +10,8 @@ import (
 
 // The kinds of event the runs and workflows sections report, for plugins that subscribe to
 // them. Every recent run that a runs or workflows section covers reports them, whatever the
-// section's status filter and limit are, under the board name of the plugin. A run that is skipped reports
-// nothing, because it never did anything.
+// section's status filter and limit are, under the board name of the plugin. A run that is
+// skipped reports nothing, because it never did anything.
 const (
 	EventRunStarted   = "run_started"
 	EventRunSucceeded = "run_succeeded"
