@@ -410,7 +410,8 @@ repositories = ["your-organization/your-repository"]
 # directory of this file. Leave it out or empty to use $XDG_STATE_HOME/prs/events.db, or
 # ~/.local/state/prs/events.db when XDG_STATE_HOME is not set. Its directory is created if missing.
 # database = ""
-# Events older than this many days are deleted when the history is first used and once a day after. 0 keeps them forever.
+# Events older than this many days are deleted when the history is first used and once a day
+# after. 0 keeps them forever.
 # keep_days = 30
 
 # Only read when "workflows" is in the plugins list above. Every section is drawn side by side

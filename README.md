@@ -532,8 +532,9 @@ file, so the history survives restarts, and `prs` processes that use the same fi
 `[events]` table sets `database`, the file's path (a relative path is from the configuration file's
 directory; the default is `$XDG_STATE_HOME/prs/events.db`, or `~/.local/state/prs/events.db`), and
 `keep_days`, how many days of events are kept (default 30; `0` keeps them forever). Events older than
-that are deleted when the history is first used, which is when the Events board first loads or an event is first saved, and once a day after. With `[mcp] address` set, agents can search the whole history with
-the `search_events` tool, by words in the summary or detail, board, kind, a start time, and a limit. The
+that are deleted when the history is first used, which is when the Events board first loads or an
+event is first saved, and once a day after. With `[mcp] address` set, agents can search the whole
+history with the `search_events` tool, by words in the summary or detail, board, kind, a start time, and a limit. The
 first load of a board only sets the baseline, so nothing is reported for the pull requests that
 were already open when `prs` started. Other plugins can subscribe to the same events through
 `Host.Subscribe`.
