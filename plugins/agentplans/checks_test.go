@@ -75,13 +75,15 @@ func TestChecksWarnInsteadOfFailingWhenTheVersionCannotBeRead(t *testing.T) {
 		"unparseable": func(t *testing.T) { stubApl(t, true, "unknown build", nil) },
 		"failing":     func(t *testing.T) { stubApl(t, true, "", errors.New("unknown option '--version'")) },
 	} {
-		stub(t)
+		t.Run(name, func(t *testing.T) {
+			stub(t)
 
-		findings := runAplChecks()
+			findings := runAplChecks()
 
-		last := findings[len(findings)-1]
-		if last.Severity != plugin.Warning {
-			t.Errorf("%s: findings = %+v", name, findings)
-		}
+			last := findings[len(findings)-1]
+			if last.Severity != plugin.Warning {
+				t.Errorf("findings = %+v", findings)
+			}
+		})
 	}
 }

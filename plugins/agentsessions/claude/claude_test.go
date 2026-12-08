@@ -372,14 +372,17 @@ func TestSessionsForgetWhatTheyCachedForSessionsThatAreNoLongerLive(t *testing.T
 	fake.agents = []map[string]any{listed("id-1", "storefront-1", "/checkouts/storefront", "idle")}
 	fake.commonDirectories["/checkouts/storefront"] = "/checkouts/storefront/.git"
 	fake.writeTranscript(t, "id-1", entry("/launch", "main", startedAt, "one"))
+	reads := countTranscriptReads(t)
 	provider := provider{cache: newDiscoveryCache()}
+	live := fake.agents
 	provider.Sessions()
 
 	fake.agents = nil
 	provider.Sessions()
+	fake.agents = live
+	provider.Sessions()
 
-	cache := provider.cache
-	if len(cache.pathBySession) != 0 || len(cache.scanByPath) != 0 || len(cache.repositoryByDirectory) != 0 {
-		t.Fatalf("cache still holds %v, %v, %v", cache.pathBySession, cache.scanByPath, cache.repositoryByDirectory)
+	if *reads != 2 || len(fake.gitDirectories) != 2 {
+		t.Fatalf("transcript reads = %d and git runs = %d, expected 2 and 2 after the session was gone for a listing", *reads, len(fake.gitDirectories))
 	}
 }

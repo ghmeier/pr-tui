@@ -3,7 +3,7 @@ package agentplans
 import (
 	"fmt"
 	"regexp"
-	"strconv"
+	"slices"
 	"strings"
 
 	"github.com/ghmeier/pr-tui/internal/plugin"
@@ -22,32 +22,17 @@ func (version aplVersion) String() string {
 }
 
 func (version aplVersion) before(other aplVersion) bool {
-	for index := range version {
-		if version[index] != other[index] {
-			return version[index] < other[index]
-		}
-	}
-	return false
+	return slices.Compare(version[:], other[:]) < 0
 }
 
-var versionPattern = regexp.MustCompile(`(\d+)\.(\d+)\.(\d+)`)
+var versionPattern = regexp.MustCompile(`\d+\.\d+\.\d+`)
 
 // parseAplVersion finds the first dotted version number in what "apl --version" printed, so a
 // prefix or a suffix such as a pre-release tag does not matter.
 func parseAplVersion(output string) (aplVersion, bool) {
-	match := versionPattern.FindStringSubmatch(output)
-	if match == nil {
-		return aplVersion{}, false
-	}
 	var version aplVersion
-	for index := range version {
-		number, err := strconv.Atoi(match[index+1])
-		if err != nil {
-			return aplVersion{}, false
-		}
-		version[index] = number
-	}
-	return version, true
+	_, err := fmt.Sscanf(versionPattern.FindString(output), "%d.%d.%d", &version[0], &version[1], &version[2])
+	return version, err == nil
 }
 
 // aplChecks says whether apl is installed and recent enough to change a status.
