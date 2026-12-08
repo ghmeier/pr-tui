@@ -590,12 +590,13 @@ The tests for `tickets` are in `plugins/tickets/tickets_test.go`. This helper re
 func recordShell(t *testing.T) *[][]string {
 	t.Helper()
 	recorded := &[][]string{}
-	original := shell.Run
+	originalRun, originalSystem := shell.Run, shell.OperatingSystem
 	shell.Run = func(arguments ...string) ([]byte, error) {
 		*recorded = append(*recorded, arguments)
 		return nil, nil
 	}
-	t.Cleanup(func() { shell.Run = original })
+	shell.OperatingSystem = "darwin"
+	t.Cleanup(func() { shell.Run, shell.OperatingSystem = originalRun, originalSystem })
 	return recorded
 }
 ```

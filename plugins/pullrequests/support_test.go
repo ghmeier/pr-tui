@@ -641,16 +641,18 @@ func assertShown(t *testing.T, model *plugin.Model, provider *fakeProvider, show
 }
 
 // recordShell replaces shell.Run so that no test opens the browser or an editor, and
-// returns the commands it was asked to run.
+// returns the commands it was asked to run. It fixes the operating system so that the opener
+// is the same everywhere.
 func recordShell(t *testing.T) *[][]string {
 	t.Helper()
 	recorded := &[][]string{}
-	original := shell.Run
+	originalRun, originalSystem := shell.Run, shell.OperatingSystem
 	shell.Run = func(arguments ...string) ([]byte, error) {
 		*recorded = append(*recorded, arguments)
 		return nil, nil
 	}
-	t.Cleanup(func() { shell.Run = original })
+	shell.OperatingSystem = "darwin"
+	t.Cleanup(func() { shell.Run, shell.OperatingSystem = originalRun, originalSystem })
 	return recorded
 }
 

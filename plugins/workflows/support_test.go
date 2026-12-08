@@ -375,19 +375,20 @@ func order(model *plugin.Model, texts ...string) []int {
 }
 
 // stubOpen replaces shell.Run so that no test opens a browser, and returns the arguments of
-// every call.
+// every call. It fixes the operating system so that the opener is the same everywhere.
 func stubOpen(t *testing.T) *[][]string {
 	t.Helper()
 	var mutex sync.Mutex
 	var calls [][]string
-	original := shell.Run
+	originalRun, originalSystem := shell.Run, shell.OperatingSystem
 	shell.Run = func(arguments ...string) ([]byte, error) {
 		mutex.Lock()
 		defer mutex.Unlock()
 		calls = append(calls, arguments)
 		return nil, nil
 	}
-	t.Cleanup(func() { shell.Run = original })
+	shell.OperatingSystem = "darwin"
+	t.Cleanup(func() { shell.Run, shell.OperatingSystem = originalRun, originalSystem })
 	return &calls
 }
 

@@ -8,10 +8,9 @@ import (
 	"testing"
 
 	"github.com/ghmeier/pr-tui/internal/plugin/plugintest"
-	"github.com/ghmeier/pr-tui/internal/shell"
 )
 
-func TestOpenRunsOpenWithTheSelectedUrl(t *testing.T) {
+func TestOpenRunsTheBrowserOpenerWithTheSelectedUrl(t *testing.T) {
 	provider := newFakeProvider()
 	commands := recordShell(t)
 
@@ -21,10 +20,7 @@ func TestOpenRunsOpenWithTheSelectedUrl(t *testing.T) {
 }
 
 func TestOpenShowsTheFailureWhenTheBrowserCannotBeOpened(t *testing.T) {
-	original := shell.Run
-	shell.Run = func(arguments ...string) ([]byte, error) { return nil, errorForTests }
-	t.Cleanup(func() { shell.Run = original })
-
+	failShell(t, errorForTests)
 	model := loadedBoard(t)
 	press(t, model, "o")
 
