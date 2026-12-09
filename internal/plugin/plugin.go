@@ -345,8 +345,9 @@ type Typing interface {
 // Screen is a full-screen view above the board, or the drawing of a pane when a board sets
 // Board.Screen. While any screen is open it receives every key except ctrl+c, a CommandFinished
 // whenever a command started by an effect finishes, and every message the host does not
-// recognise, because screens run their own background commands. A screen must ignore messages that are not its own. A screen shows a notice by running an effect
-// through its selection, so that the notice is the board's and appears where every notice does.
+// recognise, because screens run their own background commands. A screen must ignore messages
+// that are not its own. A screen shows a notice by running an effect through its selection, so
+// that the notice is the board's and appears where every notice does.
 type Screen interface {
 	Init() tea.Cmd
 	// Update returns a nil Screen to close itself, or, in a pane, to give the focus to the next pane.

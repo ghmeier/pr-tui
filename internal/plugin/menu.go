@@ -36,23 +36,23 @@ func (choice *Choice) matching(typed string) []string {
 
 // closeChoice ends the pending choice and forgets what was typed into it.
 func (m *Model) closeChoice() {
-	m.mode, m.choice, m.choiceTyped, m.choiceCursor, m.pendingOffered = boardMode, nil, "", 0, nil
+	m.mode, m.choice, m.choiceTyped, m.choiceCursor, m.asked = boardMode, nil, "", 0, question{}
 }
 
 // closeConfirmation ends the pending confirmation.
 func (m *Model) closeConfirmation() {
-	m.mode, m.question, m.pending, m.pendingOffered = boardMode, "", Effect{}, nil
+	m.mode, m.question, m.asked = boardMode, "", question{}
 }
 
 // cancelChoice closes the pending choice and carries out what its Cancel says, if it has one.
 func (m *Model) cancelChoice() tea.Cmd {
-	choice, index, offered := m.choice, m.pendingBoard, m.pendingOffered
+	choice, asked := m.choice, m.asked
 	m.closeChoice()
 	if choice.Cancel == nil {
 		m.askNextWaiting()
 		return nil
 	}
-	return m.answered(index, choice.Cancel(), offered)
+	return m.answered(question{board: asked.board, effect: choice.Cancel(), offered: asked.offered})
 }
 
 // handleMenuKey gives a key to the open menu. Printable characters are typed, so none of them
@@ -75,9 +75,9 @@ func (m *Model) handleMenuKey(key string) tea.Cmd {
 		if m.choiceCursor >= len(matches) {
 			return nil
 		}
-		choice, index, offered, picked := m.choice, m.pendingBoard, m.pendingOffered, matches[m.choiceCursor]
+		choice, asked, picked := m.choice, m.asked, matches[m.choiceCursor]
 		m.closeChoice()
-		return m.answered(index, choice.Pick(picked), offered)
+		return m.answered(question{board: asked.board, effect: choice.Pick(picked), offered: asked.offered})
 	default:
 		if character, _ := utf8.DecodeRuneInString(key); utf8.RuneCountInString(key) == 1 && unicode.IsPrint(character) {
 			m.choiceTyped += key
