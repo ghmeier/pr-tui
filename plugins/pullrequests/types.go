@@ -84,6 +84,8 @@ const (
 	// TimelineDiffComment is a comment on the diff, which the provider lists apart from a review that
 	// has something to say.
 	TimelineDiffComment
+	// TimelineDiffReply is a reply to a comment on the diff.
+	TimelineDiffReply
 	TimelineReview
 	TimelineReadyForReview
 	TimelineConvertedToDraft
