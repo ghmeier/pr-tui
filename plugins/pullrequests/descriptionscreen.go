@@ -345,7 +345,7 @@ func (screen *descriptionScreen) update(message tea.Msg) (plugin.Screen, tea.Cmd
 			screen.board.loadConversation(screen.pullRequest),
 		)
 	case plugin.CommandFinished:
-		return screen, screen.finishOffer(message.Err)
+		return screen, screen.finishOffer(message)
 	case tea.MouseMsg:
 		return screen, screen.handleMouse(message)
 	case tea.KeyMsg:

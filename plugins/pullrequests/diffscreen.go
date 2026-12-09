@@ -607,7 +607,7 @@ func (screen *diffScreen) update(message tea.Msg) (plugin.Screen, tea.Cmd) {
 			return nil, nil
 		}
 	case plugin.CommandFinished:
-		return screen, tea.Batch(screen.finishOffer(message.Err), screen.reloadCommentsAfterSubmission())
+		return screen, tea.Batch(screen.finishOffer(message), screen.reloadCommentsAfterSubmission())
 	case tea.KeyMsg:
 		return screen.handleKey(message.String())
 	case tea.MouseMsg:

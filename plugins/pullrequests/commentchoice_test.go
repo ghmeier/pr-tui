@@ -19,6 +19,8 @@ type commentRecipient struct {
 	received []Comment
 	// effect is what the action returns, which is nothing unless a test sets it.
 	effect plugin.Effect
+	// effectFor, when set, decides what the action returns for each comment instead of effect.
+	effectFor func(comment Comment) plugin.Effect
 }
 
 func newCommentRecipient() *commentRecipient {
@@ -35,7 +37,11 @@ func (recipient *commentRecipient) Setup(host *plugin.Host) error {
 		Label:   recipient.label,
 		Applies: func(plugin.Selection) bool { return recipient.applies },
 		Run: func(selection plugin.Selection) plugin.Effect {
-			recipient.received = append(recipient.received, selection.Value.(Comment))
+			comment := selection.Value.(Comment)
+			recipient.received = append(recipient.received, comment)
+			if recipient.effectFor != nil {
+				return recipient.effectFor(comment)
+			}
 			return recipient.effect
 		},
 	})
@@ -292,5 +298,60 @@ func TestFailedNewCommentIsOfferedAgainOnTheNextComment(t *testing.T) {
 
 	if len(session.opened) != 2 || session.opened[1] != "Looks good" {
 		t.Fatalf("the editor was opened with %q", session.opened)
+	}
+}
+
+// gatedSend is a send that does not finish until it is released, and then fails with err.
+type gatedSend struct {
+	started chan struct{}
+	release chan struct{}
+	err     error
+}
+
+func newGatedSend(err error) *gatedSend {
+	return &gatedSend{started: make(chan struct{}), release: make(chan struct{}), err: err}
+}
+
+func (send *gatedSend) command() error {
+	close(send.started)
+	<-send.release
+	return send.err
+}
+
+func TestAFailedSendKeepsItsCommentWhenAnEarlierSendOfAnotherCommentFinishesFirst(t *testing.T) {
+	const firstBody, secondBody = "First comment", "Second comment"
+	firstSend, secondSend := newGatedSend(nil), newGatedSend(errorForTests)
+	recipient := newCommentRecipient()
+	recipient.effectFor = func(comment Comment) plugin.Effect {
+		if comment.Body == firstBody {
+			return plugin.Effect{Command: firstSend.command}
+		}
+		return plugin.Effect{Command: secondSend.command}
+	}
+	session := editorWrites(t, firstBody, secondBody, "")
+	model := modelWithRecipient(t, newFakeProvider(), recipient)
+	// Each send blocks inside its own goroutine, as a slow send does in the program, while the
+	// next comment is written. The channels hand the model from one goroutine to the next.
+	firstReturned, secondReturned := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(firstReturned)
+		press(t, model, append(pressToTheAddedLine(), "c", "3")...)
+	}()
+	<-firstSend.started
+	go func() {
+		defer close(secondReturned)
+		press(t, model, "up", "c", "3")
+	}()
+	<-secondSend.started
+
+	close(firstSend.release)
+	<-firstReturned
+	close(secondSend.release)
+	<-secondReturned
+
+	assertShows(t, model, "Failed: "+errorForTests.Error()+" · press c to try again")
+	press(t, model, "c")
+	if len(session.opened) != 3 || session.opened[2] != secondBody {
+		t.Fatalf("the editor was opened with %q, expected the second comment's text last", session.opened)
 	}
 }

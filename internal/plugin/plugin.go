@@ -343,9 +343,9 @@ type Typing interface {
 }
 
 // Screen is a full-screen view above the board, or the drawing of a pane when a board sets
-// Board.Screen. While any screen is open it receives every key except ctrl+c, a CommandFinished whenever a command started by an effect finishes, and every
-// message the host does not recognise, because screens run their own background commands. A
-// screen must ignore messages that are not its own. A screen shows a notice by running an effect
+// Board.Screen. While any screen is open it receives every key except ctrl+c, a CommandFinished
+// whenever a command started by an effect finishes, and every message the host does not
+// recognise, because screens run their own background commands. A screen must ignore messages that are not its own. A screen shows a notice by running an effect
 // through its selection, so that the notice is the board's and appears where every notice does.
 type Screen interface {
 	Init() tea.Cmd
@@ -366,8 +366,15 @@ type Screen interface {
 
 // CommandFinished is delivered to every open screen when a command that an effect started has
 // finished, after the host has shown its outcome. A screen can use it to show what the command
-// changed, because nothing else tells it. Err is the command's failure, or nil.
-type CommandFinished struct{ Err error }
+// changed, because nothing else tells it. Err is the command's failure, or nil. Offered is the
+// value that was given to Selection.RunOffer when the command came from the effect of that
+// offered action, including an effect reached through a choice or confirmation the action
+// asked, and nil for every other command. It lets a screen that handed a value over tell whose
+// command finished when several are running.
+type CommandFinished struct {
+	Err     error
+	Offered any
+}
 
 // FacetOption is one choice of a facet.
 type FacetOption struct {

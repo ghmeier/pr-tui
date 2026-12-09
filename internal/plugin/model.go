@@ -70,6 +70,8 @@ type (
 		successNotice string
 		// after is started when the command succeeds.
 		after tea.Cmd
+		// offered is the value of the offered action that the command came from, or nil.
+		offered any
 	}
 	// rowReloadedMessage carries the reloaded version of one row, or nil in row when the row no
 	// longer belongs on the board. The generation is the board's load generation when the
@@ -93,6 +95,14 @@ type (
 )
 
 // tab is a group of boards drawn side by side, with the one that has the focus.
+// waitingQuestion is an effect with a choice or a confirmation that arrived while another
+// question was open, with the board it is for and the offered value it came from, if any.
+type waitingQuestion struct {
+	board   int
+	effect  Effect
+	offered any
+}
+
 type tab struct {
 	title   string
 	boards  []int
@@ -127,7 +137,12 @@ type Model struct {
 	// it applies to, whether the question is a confirmation or a choice.
 	pending      Effect
 	pendingBoard int
-	choice       *Choice
+	// pendingOffered is the value of the offer that the pending question came from, or nil.
+	pendingOffered any
+	// waiting are the questions that arrived while another one was open, in the order they
+	// arrived. Each is asked once the open one has been answered.
+	waiting []waitingQuestion
+	choice  *Choice
 	// choiceTyped and choiceCursor are the text typed into a menu choice and the position of its
 	// cursor among the options that match it.
 	choiceTyped  string
@@ -545,7 +560,7 @@ func (m *Model) update(message tea.Msg) tea.Cmd {
 		board.applyFilters()
 		return m.deliver(events)
 	case commandFinishedMessage:
-		return tea.Batch(m.finishCommand(message), m.updateEveryScreen(CommandFinished{Err: message.err}))
+		return tea.Batch(m.finishCommand(message), m.updateEveryScreen(CommandFinished{Err: message.err, Offered: message.offered}))
 	case refreshTickMessage:
 		return m.refreshDue(message)
 	case publishedMessage:
@@ -827,7 +842,7 @@ func (m *Model) runBoardOffer(index int, selection Selection, label string, valu
 	selection.Value = value
 	for _, action := range selection.offerable {
 		if action.Label == label && action.offeredFor(selection) {
-			return m.applyEffect(index, action.Run(selection))
+			return m.applyOfferedEffect(index, action.Run(selection), value)
 		}
 	}
 	m.boards[index].notice = label + " no longer applies"
@@ -842,16 +857,52 @@ func (m *Model) asking() bool {
 // applyEffect asks the effect's choice or question first, if it has one, and otherwise carries
 // it out.
 func (m *Model) applyEffect(index int, effect Effect) tea.Cmd {
+	return m.applyOfferedEffect(index, effect, nil)
+}
+
+// applyOfferedEffect is applyEffect for an effect that came from an offered action, which is
+// given the value it was offered. A question that arrives while another is open waits its turn,
+// because replacing the open one would lose whatever its answer was going to do.
+func (m *Model) applyOfferedEffect(index int, effect Effect, offered any) tea.Cmd {
+	if effect.Choice == nil && effect.Confirm == "" {
+		return m.execute(index, effect, offered)
+	}
+	if m.asking() {
+		m.waiting = append(m.waiting, waitingQuestion{board: index, effect: effect, offered: offered})
+		return nil
+	}
+	m.ask(index, effect, offered)
+	return nil
+}
+
+// ask opens the effect's choice or, when it has none, its confirmation.
+func (m *Model) ask(index int, effect Effect, offered any) {
+	m.pendingBoard, m.pendingOffered = index, offered
 	if effect.Choice != nil {
-		m.mode, m.choice, m.pendingBoard = choiceMode, effect.Choice, index
+		m.mode, m.choice = choiceMode, effect.Choice
 		m.choiceTyped, m.choiceCursor = "", 0
-		return nil
+		return
 	}
-	if effect.Confirm != "" {
-		m.mode, m.question, m.pending, m.pendingBoard = confirmMode, effect.Confirm, effect, index
-		return nil
+	m.mode, m.question, m.pending = confirmMode, effect.Confirm, effect
+}
+
+// answered carries out the effect that an answer to a question led to, and then asks the next
+// waiting question unless the effect asked a question of its own, which comes first because it
+// belongs to the answer just given.
+func (m *Model) answered(index int, effect Effect, offered any) tea.Cmd {
+	command := m.applyOfferedEffect(index, effect, offered)
+	m.askNextWaiting()
+	return command
+}
+
+// askNextWaiting opens the oldest waiting question when nothing is open.
+func (m *Model) askNextWaiting() {
+	if m.asking() || len(m.waiting) == 0 {
+		return
 	}
-	return m.execute(index, effect)
+	next := m.waiting[0]
+	m.waiting = m.waiting[1:]
+	m.ask(next.board, next.effect, next.offered)
 }
 
 // startCommand counts a command as running on a board until its finished message arrives. The
@@ -867,9 +918,9 @@ func (m *Model) startCommand(index int, run func() error, finished commandFinish
 
 // copyToClipboard writes the text to the clipboard on a background command, and shows the notice
 // when that succeeds.
-func (m *Model) copyToClipboard(index int, text, successNotice string) tea.Cmd {
+func (m *Model) copyToClipboard(index int, text, successNotice string, offered any) tea.Cmd {
 	return m.startCommand(index, func() error { return shell.WriteClipboard(text) },
-		commandFinishedMessage{successNotice: successNotice})
+		commandFinishedMessage{successNotice: successNotice, offered: offered})
 }
 
 // copiedNotice names a copied text when it is one line, and otherwise how many lines it has.
@@ -880,8 +931,9 @@ func copiedNotice(text string) string {
 	return "Copied " + text
 }
 
-// execute carries out an effect, with its confirmation already answered.
-func (m *Model) execute(index int, effect Effect) tea.Cmd {
+// execute carries out an effect, with its confirmation already answered. The commands it starts
+// finish with the offered value, when the effect came from an offered action.
+func (m *Model) execute(index int, effect Effect, offered any) tea.Cmd {
 	var commands []tea.Cmd
 	if effect.Notice != "" {
 		m.boards[index].notice = effect.Notice
@@ -897,7 +949,7 @@ func (m *Model) execute(index int, effect Effect) tea.Cmd {
 		if successNotice == "" {
 			successNotice = copiedNotice(effect.Copy)
 		}
-		commands = append(commands, m.copyToClipboard(index, effect.Copy, successNotice))
+		commands = append(commands, m.copyToClipboard(index, effect.Copy, successNotice, offered))
 	}
 	if effect.Command == nil && (effect.Refresh || effect.RefreshRow != nil) {
 		commands = append(commands, m.reloadAfterEffect(index, effect.RefreshRow, true))
@@ -907,7 +959,7 @@ func (m *Model) execute(index int, effect Effect) tea.Cmd {
 	}
 	if effect.Command != nil {
 		commands = append(commands, m.startCommand(index, effect.Command,
-			commandFinishedMessage{refresh: effect.Refresh, refreshRow: effect.RefreshRow, after: effect.After}))
+			commandFinishedMessage{refresh: effect.Refresh, refreshRow: effect.RefreshRow, after: effect.After, offered: offered}))
 	}
 	if effect.Screen != nil {
 		m.screens = append(m.screens, effect.Screen)
@@ -937,22 +989,25 @@ func (m *Model) handleChoiceKey(key string) tea.Cmd {
 	if err != nil || number < 1 || number > len(options) {
 		return nil
 	}
-	choice, index := m.choice, m.pendingBoard
+	choice, index, offered := m.choice, m.pendingBoard, m.pendingOffered
 	m.closeChoice()
-	return m.applyEffect(index, choice.Pick(options[number-1]))
+	return m.answered(index, choice.Pick(options[number-1]), offered)
 }
 
 func (m *Model) handleConfirmKey(key string) tea.Cmd {
 	switch key {
 	case "y", "enter":
-		effect, index := m.pending, m.pendingBoard
-		m.mode, m.question, m.pending = boardMode, "", Effect{}
+		effect, index, offered := m.pending, m.pendingBoard, m.pendingOffered
+		m.closeConfirmation()
 		if effect.Notice == "" && effect.Edit == nil && effect.Command != nil {
 			effect.Notice = "Working…"
 		}
-		return m.execute(index, effect)
+		command := m.execute(index, effect, offered)
+		m.askNextWaiting()
+		return command
 	case "n", "esc":
-		m.mode, m.question, m.pending = boardMode, "", Effect{}
+		m.closeConfirmation()
+		m.askNextWaiting()
 	}
 	return nil
 }
