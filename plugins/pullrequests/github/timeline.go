@@ -145,23 +145,25 @@ func (github *provider) Timeline(source pullrequests.Repository) ([]pullrequests
 	}
 	var items []pullrequests.TimelineItem
 	for _, pullRequest := range response.Data.Repository.PullRequests.Nodes {
-		first := len(items)
+		var pullRequestItems []pullrequests.TimelineItem
 		for _, node := range pullRequest.TimelineItems.Nodes {
 			if item, listed := node.item(); listed {
-				items = append(items, item)
+				pullRequestItems = append(pullRequestItems, item)
 			}
 		}
 		for _, node := range pullRequest.Reviews.Nodes {
 			if item, listed := node.item(); listed {
-				items = append(items, item)
+				pullRequestItems = append(pullRequestItems, item)
 			}
 		}
-		listed := items[first:]
-		for index := range listed {
-			listed[index].PullRequest, listed[index].Repository, listed[index].Number = pullRequest.URL, source, pullRequest.Number
+		// Each list is in time order but the two together are not.
+		sort.SliceStable(pullRequestItems, func(left, right int) bool {
+			return pullRequestItems[left].Time.Before(pullRequestItems[right].Time)
+		})
+		for _, item := range pullRequestItems {
+			item.PullRequest, item.Repository, item.Number = pullRequest.URL, source, pullRequest.Number
+			items = append(items, item)
 		}
-		// The timeline items and the reviews come as two lists.
-		sort.SliceStable(listed, func(left, right int) bool { return listed[left].Time.Before(listed[right].Time) })
 	}
 	return items, nil
 }
