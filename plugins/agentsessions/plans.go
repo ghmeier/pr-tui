@@ -16,15 +16,7 @@ func worksOnDocument(session Session, row agentplans.Row) bool {
 }
 
 func planColumn(provider Provider) plugin.Column {
-	return sessionColumn(provider, agentplans.StatusColumn, func(rows []plugin.Row) map[string]matcher {
-		matchers := map[string]matcher{}
-		for _, row := range rows {
-			if documentRow, isDocument := row.(agentplans.Row); isDocument {
-				matchers[row.Key()] = func(session Session) bool { return worksOnDocument(session, documentRow) }
-			}
-		}
-		return matchers
-	})
+	return sessionColumn(provider, agentplans.StatusColumn, matchRows(worksOnDocument))
 }
 
 func planMessageAction(provider Provider) plugin.Action {
