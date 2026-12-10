@@ -1,10 +1,10 @@
 ---
 title: Sessions and watcher on plans
-status: active
+status: completed
 tags: [agent-sessions, watcher, agent-plans]
 created: 2026-12-10
 updated: 2026-12-10
-next_step: Watcher on the plans board dispatched on watcher-plans, based on agent-sessions-plans
+next_step: Merge #48, then #49 (point it at main first), then tag a patch release
 ---
 # Sessions and watcher on plans
 
@@ -52,7 +52,7 @@ built. The session scan already collects the apl documents each session mentions
    the matched session; the screen's help lists `c` only when it applies; an `ActionLabel` host
    test. Verify with `make test` and `--once` against the real checkouts (🤖 on a plan an open
    session mentions).
-2. **Watcher on the plans board** (branch `watcher-plans`, from step 1). `C` on the plans board and
+2. **Watcher on the plans board** (done: pull request #49, branch `watcher-plans`, from step 1). `C` on the plans board and
    `read_document` with the instruction line. Tests: `C` queues the edited plan message;
    `read_document` returns a listed document's text and refuses one the board does not list. Verify
    with `make test` and `--once`.
@@ -70,3 +70,6 @@ built. The session scan already collects the apl documents each session mentions
 - 2026-12-10: Step 1 is pull request #48. Against real sessions one of 220 documents is marked, a
   gazebo plan a live gazebo session has open. A selection now carries all the board's actions, for
   `Selection.ActionLabel`.
+- 2026-12-10: Step 2 is pull request #49, stacked on #48. `agentplanstest` holds the stub plans
+  provider for other packages' tests. The watcher test reaches the plans board by tab position,
+  because the host has no way to select a board by name in tests.
