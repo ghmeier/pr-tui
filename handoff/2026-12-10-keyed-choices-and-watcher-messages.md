@@ -39,5 +39,5 @@ as pull requests: #46 (keyed choices, against main) and #47 (watcher messages, s
 
 ## Next steps
 
-- Merge #46, then #47 (GitHub retargets it to main).
+- #46 and #47 are merged (main at bb96c64).
 - Tag a patch release once both land; upgrade with `brew upgrade --cask prs`.

@@ -3,7 +3,7 @@ title: Keyed choices and messages to the watcher
 type: plan
 status: completed
 created: 2026-12-10
-next_step: Merge #46, then #47 (it retargets to main)
+next_step: Tag a patch release
 tags: [host, watcher]
 updated: 2026-12-10
 ---
