@@ -1,10 +1,10 @@
 ---
 title: Sessions and watcher on plans
-status: draft
+status: active
 tags: [agent-sessions, watcher, agent-plans]
 created: 2026-12-10
 updated: 2026-12-10
-next_step: Get approval, then dispatch the sessions on the plans board step
+next_step: Sessions on the plans board dispatched on agent-sessions-plans
 ---
 # Sessions and watcher on plans
 
