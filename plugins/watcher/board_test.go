@@ -34,6 +34,13 @@ type liveWatcher struct {
 // extra plugins run beside them.
 func startWatcher(t *testing.T, watcherSettings string, extras ...plugin.Plugin) *liveWatcher {
 	t.Helper()
+	return startWatcherWithPlugins(t, watcherSettings, nil, extras...)
+}
+
+// startWatcherWithPlugins is startWatcher with more plugins switched on by name, for plugins that
+// are already registered, and with the tables that those plugins read in watcherSettings.
+func startWatcherWithPlugins(t *testing.T, watcherSettings string, registeredNames []string, extras ...plugin.Plugin) *liveWatcher {
+	t.Helper()
 	original := settleDelay
 	settleDelay = time.Millisecond
 	t.Cleanup(func() { settleDelay = original })
@@ -46,6 +53,9 @@ func startWatcher(t *testing.T, watcherSettings string, extras ...plugin.Plugin)
 	pullRequestProvider := &pullrequeststest.Provider{Source: source, Open: []pullrequests.PullRequest{signIn, tidy}}
 	publisher := &publisherPlugin{}
 	names := []string{`"` + pullrequests.BoardName + `"`, `"watcher"`, `"publisher"`}
+	for _, name := range registeredNames {
+		names = append(names, fmt.Sprintf("%q", name))
+	}
 	for _, extra := range extras {
 		names = append(names, fmt.Sprintf("%q", extra.Name()))
 	}

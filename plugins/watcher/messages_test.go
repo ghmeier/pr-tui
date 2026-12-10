@@ -1,14 +1,20 @@
 package watcher
 
 import (
+	"encoding/json"
 	"flag"
+	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/ghmeier/pr-tui/internal/plugin"
+	"github.com/ghmeier/pr-tui/internal/shell"
+	"github.com/ghmeier/pr-tui/plugins/agentplans"
 	"github.com/ghmeier/pr-tui/plugins/pullrequests"
 )
 
@@ -78,6 +84,82 @@ func TestWatcherMessageSaysItWaitsWhileWakingIsPaused(t *testing.T) {
 	live.press("C")
 
 	live.waitFor("The watcher is paused; it reads this when it resumes")
+}
+
+// planProvider names nobody, because no test of the plans board needs an author's account.
+type planProvider struct{}
+
+func (planProvider) Logins(string, map[string]string) (map[string]string, error) {
+	return map[string]string{}, nil
+}
+
+var registerPlanProviderOnce sync.Once
+
+const planProviderName = "no-accounts"
+
+// registerPlanProvider makes the agent plans provider selectable for the rest of the test run.
+func registerPlanProvider() {
+	registerPlanProviderOnce.Do(func() {
+		agentplans.RegisterProvider(planProviderName, func() (agentplans.Provider, error) { return planProvider{}, nil })
+	})
+}
+
+const (
+	samplePlanFile  = "plan/2026-12-10-sign-in.md"
+	samplePlanTitle = "Plan the sign-in form"
+)
+
+// startWatcherOnPlans runs the watcher beside the pull request board and a plans board that lists
+// one plan in a checkout named storefront, and shows the plans board.
+func startWatcherOnPlans(t *testing.T) (live *liveWatcher, storefront string) {
+	t.Helper()
+	registerPlanProvider()
+	storefront = filepath.Join(t.TempDir(), "storefront")
+	if err := os.MkdirAll(filepath.Join(storefront, ".apl", "plan"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(storefront, ".apl", samplePlanFile), []byte("# Sign in\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	listing, err := json.Marshal(map[string]any{"files": []map[string]any{{
+		"file": samplePlanFile, "type": "plan", "links": []any{},
+		"meta": map[string]any{"title": samplePlanTitle, "status": "active", "tags": []string{}, "updated": "2026-12-10"},
+	}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	original := shell.RunIn
+	t.Cleanup(func() { shell.RunIn = original })
+	shell.RunIn = func(_ string, arguments ...string) ([]byte, error) {
+		switch {
+		case arguments[0] == "git":
+			return nil, fmt.Errorf("no history")
+		case arguments[1] == "types":
+			return []byte(`{"types":[{"name":"plan","statuses":["draft","active"]}]}`), nil
+		}
+		return listing, nil
+	}
+	settings := fmt.Sprintf("[agent_plans]\nprovider = %q\nrepositories = [%q]\n", planProviderName, storefront)
+	live = startWatcherWithPlugins(t, settings, []string{agentplans.BoardName})
+	live.press("tab", "tab", "tab")
+	live.waitFor(samplePlanTitle)
+	return live, storefront
+}
+
+func TestMessageWatcherKeyOnAPlanQueuesTheEditedTextOpeningWithTheDocumentPrefill(t *testing.T) {
+	live, storefront := startWatcherOnPlans(t)
+	opening := fmt.Sprintf("About plan: %s\nFile: .apl/%s\nRepository: %s\nStatus: active\n\n", samplePlanTitle, samplePlanFile, filepath.Base(storefront))
+	edited := opening + "Please cover password resets."
+	opened := editorSaves(t, edited)
+
+	live.press("C")
+
+	if prompt := live.nextPrompt(); !strings.Contains(prompt, "The user says:\n"+edited) {
+		t.Fatalf("prompt = %q", prompt)
+	}
+	if len(*opened) != 1 || (*opened)[0] != opening {
+		t.Fatalf("the editor opened with %q, expected %q", *opened, opening)
+	}
 }
 
 // commentProbe stands in for the diff and description screens: a screen opened with "z" from the

@@ -24,7 +24,7 @@ func fixedInstructions(tiers []string) string {
 - A pull request that is not a draft, is approved, has CI passing and no conflict, whose agents_may_change is true, and whose review comments have all been answered (pull_request_conversation): enable auto-merge with enable_auto_merge. If a reviewer approved but left comments, message the session to address them instead, and enable auto-merge in a later turn once they are answered.
 - The reply tool is for sessions answering you. Never call it yourself, because that would publish a reply that wakes you again.
 - A session_reply: read it and decide whether anything else needs doing.
-- "The user says:" is the user talking to you: do what it asks within these limits.
+- "The user says:" is the user talking to you: do what it asks within these limits. A message may be about an apl document (a plan, research note, or handoff) named by repository and file; read it with read_document.
 - You cannot mark a pull request ready for review or merge it, and must not try another way; those are the user's decisions. When a pull request looks ready to be marked ready for review, or to be merged, call suggest with a one-sentence reason, at most once per pull request and action unless something changed.
 - Start a workflow with start_workflow only when the user's instructions or message say to, for example after a pull request merges, and only once for each time they asked.
 - End every turn with a summary: one line for each action you took, saying what you did and why, or only "Nothing to do" when you took none.`

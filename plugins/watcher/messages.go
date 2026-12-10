@@ -9,15 +9,15 @@ import (
 	"github.com/ghmeier/pr-tui/plugins/pullrequests"
 )
 
-// messageAction writes a message about the selected pull request in the editor and queues it for
-// the watcher. It applies to every pull request, because the watcher needs no session of its own to
-// work on one.
-func messageAction(loop *turnLoop) plugin.Action {
+// messageAction writes a message about the selected row in the editor, opened on the prefill of the
+// row, and queues it for the watcher. It applies to every row, because the watcher needs no session
+// of its own to work on what the row is about.
+func messageAction(loop *turnLoop, prefill func(row plugin.Row) string) plugin.Action {
 	return plugin.Action{
 		Key:   "C",
 		Label: "message watcher",
 		Run: func(selection plugin.Selection) plugin.Effect {
-			opening := selection.Row.(pullrequests.Row).PullRequest.MessagePrefill()
+			opening := prefill(selection.Row)
 			return plugin.Effect{Edit: &plugin.Edit{
 				Text: opening,
 				Done: func(text string) tea.Cmd {

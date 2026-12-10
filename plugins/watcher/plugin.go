@@ -13,6 +13,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/ghmeier/pr-tui/internal/plugin"
+	"github.com/ghmeier/pr-tui/plugins/agentplans"
 	"github.com/ghmeier/pr-tui/plugins/pullrequests"
 )
 
@@ -71,8 +72,15 @@ func (*watcherPlugin) Setup(host *plugin.Host) error {
 	if host.Enabled(pullrequests.BoardName) {
 		host.AddColumn(pullrequests.BoardName, suggestionColumn(suggestions))
 		host.AddAction(pullrequests.BoardName, suggestionAction(suggestions))
-		host.AddAction(pullrequests.BoardName, messageAction(loop))
+		host.AddAction(pullrequests.BoardName, messageAction(loop, func(row plugin.Row) string {
+			return row.(pullrequests.Row).PullRequest.MessagePrefill()
+		}))
 		host.AddAction(pullrequests.BoardName, commentAction(loop))
+	}
+	if host.Enabled(agentplans.BoardName) {
+		host.AddAction(agentplans.BoardName, messageAction(loop, func(row plugin.Row) string {
+			return row.(agentplans.Row).MessagePrefill()
+		}))
 	}
 	host.Subscribe(func(events []plugin.Event) tea.Cmd {
 		loop.receive(events)

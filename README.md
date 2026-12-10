@@ -260,7 +260,9 @@ the rest of the board works with older versions. When `pull_requests` is on too,
 <document> --branch <name>`, and `+N` when more documents are linked.
 
 When `agent_sessions` is on too, a document that a live agent session has mentioned gets a 🤖 at the
-end of its Status column, and `c` messages that session, from the board or from the document.
+end of its Status column, and `c` messages that session, from the board or from the document. When
+`watcher` is on too, `C` writes the same message and queues it for the watcher instead, from the
+board or from the document.
 
 ## Agent sessions
 
@@ -444,6 +446,7 @@ The tools:
 | `list_pull_requests` | The open pull requests on the board: repository, number, title, address, author, whether you are the author, draft, branches, review decision, conflict, auto-merge, requested reviewers, the tier the `order` setting places it in, every tier it is in (`tiers`), whether `agent_tiers` lets agents change it (`agents_may_change`), and the text of every column's cell. |
 | `pull_request_conversation` | A pull request's description, its conversation, and its review comments. |
 | `enable_auto_merge` | Turns on auto-merge with a squash commit. It refuses a draft, and a pull request outside `agent_tiers`. |
+| `read_document` | An `.apl` document that the plans board lists, by `repository` and `file`: its type, title, status, tags, author, update date, the pull requests it mentions, and its text without front matter. Needs `agent_plans`. |
 | `list_sessions` | The live agent sessions, with the pull requests and the `.apl` documents each has mentioned. Needs `agent_sessions`. |
 | `message_session` | Sends a message to a session by its id. Needs `agent_sessions`. |
 | `start_session` | Opens a new terminal tab with a session in a pull request's checkout, for a pull request in `agent_tiers` that no live session works on. Needs `agent_sessions` and its `window_command`. |
@@ -494,7 +497,8 @@ request and action replaces the old one. On the pull request board, `w` opens th
 the selected pull request with their reasons; the key is only offered while there is one. `C` writes
 a message about the selected pull request in your editor, opened on the same few lines as `c` does
 for a session, and queues it for the watcher, which reads it on its next turn; saving it unchanged
-sends nothing. It works for any pull request, whether or not a session works on it.
+sends nothing. It works for any pull request, whether or not a session works on it, and on the plans
+board with the lines that name the document, which the watcher reads with `read_document`.
 
 Its scope is `[watcher] tiers`, by default your own pull requests. `[pull_requests] agent_tiers` is
 the hard limit for every agent, so a tier listed in `tiers` that `agent_tiers` lacks can be read and
