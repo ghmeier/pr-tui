@@ -71,6 +71,8 @@ func (*watcherPlugin) Setup(host *plugin.Host) error {
 	if host.Enabled(pullrequests.BoardName) {
 		host.AddColumn(pullrequests.BoardName, suggestionColumn(suggestions))
 		host.AddAction(pullrequests.BoardName, suggestionAction(suggestions))
+		host.AddAction(pullrequests.BoardName, messageAction(loop))
+		host.AddAction(pullrequests.BoardName, commentAction(loop))
 	}
 	host.Subscribe(func(events []plugin.Event) tea.Cmd {
 		loop.receive(events)

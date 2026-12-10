@@ -30,8 +30,9 @@ type liveWatcher struct {
 	tidy     pullrequests.PullRequest
 }
 
-// startWatcher runs both boards, with turns that start a millisecond after the first event.
-func startWatcher(t *testing.T, watcherSettings string) *liveWatcher {
+// startWatcher runs both boards, with turns that start a millisecond after the first event. The
+// extra plugins run beside them.
+func startWatcher(t *testing.T, watcherSettings string, extras ...plugin.Plugin) *liveWatcher {
 	t.Helper()
 	original := settleDelay
 	settleDelay = time.Millisecond
@@ -44,9 +45,13 @@ func startWatcher(t *testing.T, watcherSettings string) *liveWatcher {
 	tidy := pullrequests.PullRequest{Repository: source, Number: 2, Title: "Tidy the build scripts", URL: "https://example.test/pull/2", Author: "viewer", UpdatedAt: updated.Add(-time.Hour)}
 	pullRequestProvider := &pullrequeststest.Provider{Source: source, Open: []pullrequests.PullRequest{signIn, tidy}}
 	publisher := &publisherPlugin{}
-	text := fmt.Sprintf("plugins = [%q, \"watcher\", \"publisher\"]\n[pull_requests]\nprovider = %q\n[watcher]\nprovider = \"fake\"\n%s[mcp]\naddress = %q\n",
-		pullrequests.BoardName, pullrequeststest.Register(t, pullRequestProvider), watcherSettings, plugintest.FreeAddress(t))
-	host, err := plugin.NewHost("config.toml", configtest.Load(t, text), append(plugin.Registered(), publisher))
+	names := fmt.Sprintf("%q, \"watcher\", \"publisher\"", pullrequests.BoardName)
+	for _, extra := range extras {
+		names += fmt.Sprintf(", %q", extra.Name())
+	}
+	text := fmt.Sprintf("plugins = ["+names+"]\n[pull_requests]\nprovider = %q\n[watcher]\nprovider = \"fake\"\n%s[mcp]\naddress = %q\n",
+		pullrequeststest.Register(t, pullRequestProvider), watcherSettings, plugintest.FreeAddress(t))
+	host, err := plugin.NewHost("config.toml", configtest.Load(t, text), append(append(plugin.Registered(), publisher), extras...))
 	if err != nil {
 		t.Fatal(err)
 	}
