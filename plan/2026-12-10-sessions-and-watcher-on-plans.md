@@ -4,7 +4,7 @@ status: completed
 tags: [agent-sessions, watcher, agent-plans]
 created: 2026-12-10
 updated: 2026-12-10
-next_step: Tag a patch release
+next_step: User tests main locally; release after that
 ---
 # Sessions and watcher on plans
 
