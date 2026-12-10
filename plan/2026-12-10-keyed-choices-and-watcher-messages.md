@@ -3,7 +3,7 @@ title: Keyed choices and messages to the watcher
 type: plan
 status: active
 created: 2026-12-10
-next_step: Keyed choices step dispatched to an implementer on keyed-choices
+next_step: Watcher messages step dispatched to an implementer on watcher-messages, based on keyed-choices
 tags: [host, watcher]
 updated: 2026-12-10
 ---
@@ -78,7 +78,7 @@ Keys at each call site:
 
 ## Steps
 
-1. **Keyed choices** (branch `keyed-choices`, from `main`). Host type and assignment, the offer
+1. **Keyed choices** (done: pull request #46, branch `keyed-choices`, from `main`). Host type and assignment, the offer
    key, every call site above, README lines that say "press its number". Tests in
    `internal/plugin`: an option keeps its key when an earlier option is missing; keyless options
    are numbered; a repeated key falls back to a number; an offer carries its action's key.
@@ -98,3 +98,6 @@ Keys at each call site:
 
 - 2026-12-10: The user chose to offer the watcher always rather than only without a session, and
   `C` for the board key.
+- 2026-12-10: Keyed choices is in pull request #46. The setup check that refused a key on an
+  action that takes a value was removed, because that key is now how an offer gets its key.
+  `plugin.UnkeyedOptions` builds label-only options for menus and the session choice.
