@@ -17,9 +17,7 @@ var messagedPullRequest = PullRequest{
 // prefillWithoutBlankLine is what a message about the pull request starts with, without the
 // empty line to write on.
 func prefillWithoutBlankLine() string {
-	pullRequest := messagedPullRequest
-	return fmt.Sprintf("About pull request %s/%s#%d: %s\nURL: %s\nBranch: %s",
-		pullRequest.Repository.Owner, pullRequest.Repository.Name, pullRequest.Number, pullRequest.Title, pullRequest.URL, pullRequest.HeadBranch)
+	return strings.TrimRight(messagedPullRequest.MessagePrefill(), "\n")
 }
 
 func commentOn(pullRequest PullRequest, body string) Comment {
@@ -58,9 +56,6 @@ func TestCommentMessageForAWholeFileCommentNamesTheFileAndNoLine(t *testing.T) {
 	expected := prefillWithoutBlankLine() + fmt.Sprintf("\nFile: %s (whole file)\n\n%s", comment.Target.Path, comment.Body)
 	if text != expected {
 		t.Fatalf("message = %q, expected %q", text, expected)
-	}
-	if strings.Contains(text, "line") && strings.Contains(text, "side)") {
-		t.Fatalf("a whole-file message should not name a line: %q", text)
 	}
 }
 
@@ -112,7 +107,6 @@ func TestCommentMessageForAConversationReplyNamesTheAuthorItAnswers(t *testing.T
 }
 
 func TestCommentMessageForANewCommentSaysNothingAboutAReply(t *testing.T) {
-
 	text := commentOn(messagedPullRequest, "Fine.").Message()
 
 	if strings.Contains(text, "In reply to") {

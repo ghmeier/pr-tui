@@ -45,12 +45,12 @@ func startWatcher(t *testing.T, watcherSettings string, extras ...plugin.Plugin)
 	tidy := pullrequests.PullRequest{Repository: source, Number: 2, Title: "Tidy the build scripts", URL: "https://example.test/pull/2", Author: "viewer", UpdatedAt: updated.Add(-time.Hour)}
 	pullRequestProvider := &pullrequeststest.Provider{Source: source, Open: []pullrequests.PullRequest{signIn, tidy}}
 	publisher := &publisherPlugin{}
-	names := fmt.Sprintf("%q, \"watcher\", \"publisher\"", pullrequests.BoardName)
+	names := []string{`"` + pullrequests.BoardName + `"`, `"watcher"`, `"publisher"`}
 	for _, extra := range extras {
-		names += fmt.Sprintf(", %q", extra.Name())
+		names = append(names, fmt.Sprintf("%q", extra.Name()))
 	}
-	text := fmt.Sprintf("plugins = ["+names+"]\n[pull_requests]\nprovider = %q\n[watcher]\nprovider = \"fake\"\n%s[mcp]\naddress = %q\n",
-		pullrequeststest.Register(t, pullRequestProvider), watcherSettings, plugintest.FreeAddress(t))
+	text := fmt.Sprintf("plugins = [%s]\n[pull_requests]\nprovider = %q\n[watcher]\nprovider = \"fake\"\n%s[mcp]\naddress = %q\n",
+		strings.Join(names, ", "), pullrequeststest.Register(t, pullRequestProvider), watcherSettings, plugintest.FreeAddress(t))
 	host, err := plugin.NewHost("config.toml", configtest.Load(t, text), append(append(plugin.Registered(), publisher), extras...))
 	if err != nil {
 		t.Fatal(err)
