@@ -46,7 +46,7 @@ as pull requests: #46 (keyed choices, against main) and #47 (watcher messages, s
 
 [Plan](../plan/2026-12-10-sessions-and-watcher-on-plans.md). Pull requests #48 (🤖 and `c` on the agent
 plans board, `Selection.ActionLabel`, `documents` in `list_sessions`) and #49 (`C` on plans,
-`read_document`), stacked. Merge #48 first and point #49 at main before deleting its branch.
+`read_document`), merged; main at 826e3ec.
 - A selection carries all of the board's actions now; `Offers` and `ActionLabel` filter them.
 - The document screen forwards `c` and `C` to the board and shows them only when they apply.
 - `agentplanstest.List` stands up the plans board in another package's tests.

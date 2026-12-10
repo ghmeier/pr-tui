@@ -4,7 +4,7 @@ status: completed
 tags: [agent-sessions, watcher, agent-plans]
 created: 2026-12-10
 updated: 2026-12-10
-next_step: Merge #48, then #49 (point it at main first), then tag a patch release
+next_step: Tag a patch release
 ---
 # Sessions and watcher on plans
 
