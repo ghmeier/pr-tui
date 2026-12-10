@@ -2,13 +2,17 @@ package watcher
 
 import (
 	"flag"
+	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/ghmeier/pr-tui/internal/plugin"
+	"github.com/ghmeier/pr-tui/plugins/agentplans"
+	"github.com/ghmeier/pr-tui/plugins/agentplans/agentplanstest"
 	"github.com/ghmeier/pr-tui/plugins/pullrequests"
 )
 
@@ -78,6 +82,44 @@ func TestWatcherMessageSaysItWaitsWhileWakingIsPaused(t *testing.T) {
 	live.press("C")
 
 	live.waitFor("The watcher is paused; it reads this when it resumes")
+}
+
+const (
+	samplePlanFile  = "plan/2026-12-10-sign-in.md"
+	samplePlanTitle = "Plan the sign-in form"
+)
+
+// showPlans moves from the pull request board to the plans board, which is the last tab and
+// three presses of tab from the pull request board.
+func (live *liveWatcher) showPlans() {
+	live.press("tab", "tab", "tab")
+	live.waitFor(samplePlanTitle)
+}
+
+// startWatcherOnPlans runs the watcher beside the pull request board and a plans board that lists
+// one plan in a checkout named storefront, and shows the plans board.
+func startWatcherOnPlans(t *testing.T) (live *liveWatcher, storefront string) {
+	t.Helper()
+	storefront, settings := agentplanstest.List(t, agentplanstest.Plan{File: samplePlanFile, Title: samplePlanTitle, Updated: "2026-12-10"})
+	live = startWatcherWithPlugins(t, settings, []string{agentplans.BoardName})
+	live.showPlans()
+	return live, storefront
+}
+
+func TestMessageWatcherKeyOnAPlanQueuesTheEditedTextOpeningWithTheDocumentPrefill(t *testing.T) {
+	live, storefront := startWatcherOnPlans(t)
+	opening := fmt.Sprintf("About plan: %s\nFile: .apl/%s\nRepository: %s\nStatus: active\n\n", samplePlanTitle, samplePlanFile, filepath.Base(storefront))
+	edited := opening + "Please cover password resets."
+	opened := editorSaves(t, edited)
+
+	live.press("C")
+
+	if prompt := live.nextPrompt(); !strings.Contains(prompt, "The user says:\n"+edited) {
+		t.Fatalf("prompt = %q", prompt)
+	}
+	if len(*opened) != 1 || (*opened)[0] != opening {
+		t.Fatalf("the editor opened with %q, expected %q", *opened, opening)
+	}
 }
 
 // commentProbe stands in for the diff and description screens: a screen opened with "z" from the

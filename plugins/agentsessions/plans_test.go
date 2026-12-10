@@ -1,39 +1,14 @@
 package agentsessions
 
 import (
-	"encoding/json"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/ghmeier/pr-tui/internal/plugin"
 	"github.com/ghmeier/pr-tui/internal/plugin/plugintest"
-	"github.com/ghmeier/pr-tui/internal/shell"
-	"github.com/ghmeier/pr-tui/plugins/agentplans"
+	"github.com/ghmeier/pr-tui/plugins/agentplans/agentplanstest"
 )
-
-// planProvider names nobody, because no test of the plans board needs an author's account.
-type planProvider struct{}
-
-func (planProvider) Logins(string, map[string]string) (map[string]string, error) {
-	return map[string]string{}, nil
-}
-
-var registerPlanProviderOnce sync.Once
-
-const planProviderName = "no-accounts"
-
-// registerPlanProvider makes the agent plans provider selectable for the rest of the test run, and
-// returns its name.
-func registerPlanProvider() string {
-	registerPlanProviderOnce.Do(func() {
-		agentplans.RegisterProvider(planProviderName, func() (agentplans.Provider, error) { return planProvider{}, nil })
-	})
-	return planProviderName
-}
 
 // samplePlan is the document that the sessions in these tests mention.
 const samplePlan = "plan/2026-11-25-sign-in.md"
@@ -41,33 +16,9 @@ const samplePlan = "plan/2026-11-25-sign-in.md"
 // planFixture is a fixture whose agent plans board lists one plan in a checkout named storefront.
 func planFixture(t *testing.T) boardFixture {
 	t.Helper()
-	checkout := filepath.Join(t.TempDir(), "storefront")
-	if err := os.MkdirAll(filepath.Join(checkout, ".apl", "plan"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(checkout, ".apl", samplePlan), []byte("# Sign in\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	listing, err := json.Marshal(map[string]any{"files": []map[string]any{{
-		"file": samplePlan, "type": "plan", "links": []any{},
-		"meta": map[string]any{"title": "Plan the sign-in form", "status": "active", "tags": []string{}, "updated": "2026-11-25"},
-	}}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	original := shell.RunIn
-	t.Cleanup(func() { shell.RunIn = original })
-	shell.RunIn = func(_ string, arguments ...string) ([]byte, error) {
-		switch {
-		case arguments[0] == "git":
-			return nil, fmt.Errorf("no history")
-		case arguments[1] == "types":
-			return []byte(`{"types":[{"name":"plan","statuses":["draft","active"]}]}`), nil
-		}
-		return listing, nil
-	}
+	_, settings := agentplanstest.List(t, agentplanstest.Plan{File: samplePlan, Title: "Plan the sign-in form", Updated: "2026-11-25"})
 	fixture := newBoardFixture()
-	fixture.planCheckout = checkout
+	fixture.planSettings = settings
 	return fixture
 }
 
