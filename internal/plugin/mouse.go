@@ -95,5 +95,5 @@ func (m *Model) handleClick(x, y int) tea.Cmd {
 	if text == "" {
 		return nil
 	}
-	return m.copyToClipboard(clicked.board, text, copiedNotice(text))
+	return m.copyToClipboard(clicked.board, text, copiedNotice(text), nil)
 }

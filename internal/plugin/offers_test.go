@@ -39,7 +39,7 @@ func newOffering(label string) *offering {
 
 // offerScreen is a screen that records the labels the selection offers when it receives "g", and
 // runs the offer with the given label for the value when it receives "o".
-func offerScreen(selection *Selection, offers *[]string, label string, value any) *fakeScreen {
+func offerScreen(selection *Selection, offers *[]ChoiceOption, label string, value any) *fakeScreen {
 	screen := &fakeScreen{title: "details"}
 	screen.onKey = func(pressed string) (Screen, tea.Cmd, bool) {
 		switch pressed {
@@ -56,10 +56,10 @@ func offerScreen(selection *Selection, offers *[]string, label string, value any
 
 // modelWithOfferScreen opens, from the action on "x", a screen on a board that also has the
 // actions that take values.
-func modelWithOfferScreen(t *testing.T, label string, value any, offered ...*offering) (*Model, *[]string) {
+func modelWithOfferScreen(t *testing.T, label string, value any, offered ...*offering) (*Model, *[]ChoiceOption) {
 	t.Helper()
 	var selection Selection
-	var offers []string
+	var offers []ChoiceOption
 	board := boardOpeningScreen(&selection, offerScreen(&selection, &offers, label, value))
 	for _, each := range offered {
 		board.Actions = append(board.Actions, each.action())
@@ -75,7 +75,7 @@ func TestOffersListsTheActionsThatTakeTheKindInTheOrderTheyWereAdded(t *testing.
 
 	plugintest.Press(t, model, "g")
 
-	if expected := []string{first.label, second.label}; !slices.Equal(*offers, expected) {
+	if expected := []ChoiceOption{{Label: first.label}, {Label: second.label}}; !slices.Equal(*offers, expected) {
 		t.Fatalf("offers = %v, expected %v", *offers, expected)
 	}
 }
@@ -87,7 +87,7 @@ func TestOffersLeavesOutAnActionWhoseAppliesIsFalseForTheSelection(t *testing.T)
 
 	plugintest.Press(t, model, "g")
 
-	if expected := []string{applies.label}; !slices.Equal(*offers, expected) {
+	if expected := []ChoiceOption{{Label: applies.label}}; !slices.Equal(*offers, expected) {
 		t.Fatalf("offers = %v, expected %v", *offers, expected)
 	}
 }
@@ -99,7 +99,7 @@ func TestOffersLeavesOutAnActionThatTakesAnotherKind(t *testing.T) {
 
 	plugintest.Press(t, model, "g")
 
-	if expected := []string{matching.label}; !slices.Equal(*offers, expected) {
+	if expected := []ChoiceOption{{Label: matching.label}}; !slices.Equal(*offers, expected) {
 		t.Fatalf("offers = %v, expected %v", *offers, expected)
 	}
 }
@@ -173,15 +173,30 @@ func TestAnActionThatTakesAKindDoesNotRunFromAnEmptyKey(t *testing.T) {
 	}
 }
 
-func TestAnActionThatTakesAKindCannotHaveAKey(t *testing.T) {
-	offered := newOffering("keyed").action()
-	offered.Key = "k1"
-	board := groceryBoard(newRowSource())
-	board.Actions = []Action{offered}
+func TestAnOfferedActionsKeyPicksItInTheChoiceThatOffersItAndDoesNothingOnTheBoard(t *testing.T) {
+	offered := newOffering("send elsewhere")
+	action := offered.action()
+	action.Key = "s"
+	var selection Selection
+	var offers []ChoiceOption
+	board := boardOpeningScreen(&selection, offerScreen(&selection, &offers, "", nil))
+	board.Actions = append(board.Actions, action)
+	model := modelForBoard(t, board)
+	plugintest.Press(t, model, "s")
+	ranOnBoard := len(offered.ranWith)
+	plugintest.Press(t, model, "x", "g")
+	options := offers
 
-	_, err := buildHost(t, `plugins = ["owner"]`, boardPlugin("owner", board))
+	choosing := Effect{Choice: &Choice{Question: "Where?", Options: options, Pick: func(label string) Effect {
+		offered.ranWith = append(offered.ranWith, label)
+		return Effect{}
+	}}}
+	model.applyEffect(question{board: 0, effect: choosing})
+	plugintest.Press(t, model, "s")
 
-	assertRejectedNamingTheFileOnce(t, err, offered.Label, offered.Key)
+	if ranOnBoard != 0 || !slices.Equal(offered.ranWith, []any{offered.label}) {
+		t.Fatalf("ran %d times on the board, then picked %v", ranOnBoard, offered.ranWith)
+	}
 }
 
 func TestAnActionThatTakesAKindNeedsALabel(t *testing.T) {
@@ -257,10 +272,10 @@ func TestEffectThenDeliversItsMessageToTheOpenScreens(t *testing.T) {
 
 // modelWithOfferScreenOnStock is like modelWithOfferScreen on a board that also has a Stock
 // column, whose data the stock delivers once it is switched on, and the source the rows come from.
-func modelWithOfferScreenOnStock(t *testing.T, stock *switchableStock, label string, offered *offering) (*Model, *[]string, *rowSource) {
+func modelWithOfferScreenOnStock(t *testing.T, stock *switchableStock, label string, offered *offering) (*Model, *[]ChoiceOption, *rowSource) {
 	t.Helper()
 	var selection Selection
-	var offers []string
+	var offers []ChoiceOption
 	source := newRowSource(groceries()...)
 	board := boardOpeningScreen(&selection, offerScreen(&selection, &offers, label, "value"))
 	board.Load = source.load
@@ -288,7 +303,7 @@ func TestOffersIncludesAnActionWhoseAppliesNeedsDataThatLoadedAfterTheScreenOpen
 	if len(offeredBeforeLoad) != 0 {
 		t.Fatalf("offers before the data loaded = %v", offeredBeforeLoad)
 	}
-	if expected := []string{needsStock.label}; !slices.Equal(*offers, expected) {
+	if expected := []ChoiceOption{{Label: needsStock.label}}; !slices.Equal(*offers, expected) {
 		t.Fatalf("offers = %v, expected %v", *offers, expected)
 	}
 }
@@ -317,7 +332,7 @@ func TestRunOfferSaysTheActionNoLongerAppliesWhenAppliesTurnedFalseAfterItWasOff
 
 	plugintest.Press(t, model, "o")
 
-	if expected := []string{offered.label}; !slices.Equal(*offers, expected) {
+	if expected := []ChoiceOption{{Label: offered.label}}; !slices.Equal(*offers, expected) {
 		t.Fatalf("offers = %v, expected %v", *offers, expected)
 	}
 	if len(offered.ranWith) != 0 {

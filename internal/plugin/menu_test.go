@@ -14,7 +14,7 @@ var fruitNames = []string{"apple", "banana", "cherry", "date", "elderberry", "fi
 
 // choosingFruit asks for a fruit in a menu and records what is picked.
 func choosingFruit(options []string, picked *[]string) Effect {
-	return Effect{Choice: &Choice{Question: "Fruit?", Menu: true, Options: options, Pick: func(option string) Effect {
+	return Effect{Choice: &Choice{Question: "Fruit?", Menu: true, Options: UnkeyedOptions(options), Pick: func(option string) Effect {
 		*picked = append(*picked, option)
 		return Effect{}
 	}}}

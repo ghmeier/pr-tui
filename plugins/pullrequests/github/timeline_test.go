@@ -13,11 +13,6 @@ const cannedTimeline = `{"data": {"repository": {"pullRequests": {"nodes": [
   {"number": 7, "url": "https://example.test/storefront/7", "timelineItems": {"nodes": [
     {"__typename": "IssueComment", "id": "comment-1", "author": {"login": "renovate", "__typename": "Bot"}, "createdAt": "2026-11-10T08:00:00Z"},
     {"__typename": "IssueComment", "id": "comment-2", "author": null, "createdAt": "2026-11-10T08:30:00Z"},
-    {"__typename": "PullRequestReview", "id": "review-1", "author": {"login": "reviewer", "__typename": "User"}, "state": "CHANGES_REQUESTED", "submittedAt": "2026-11-10T09:00:00Z"},
-    {"__typename": "PullRequestReview", "id": "review-4", "author": {"login": "reviewer", "__typename": "User"}, "state": "COMMENTED", "body": "", "submittedAt": "2026-11-10T09:20:00Z"},
-    {"__typename": "PullRequestReview", "id": "review-5", "author": {"login": "reviewer", "__typename": "User"}, "state": "COMMENTED", "body": "Looks fine overall.", "submittedAt": "2026-11-10T09:30:00Z"},
-    {"__typename": "PullRequestReview", "id": "review-2", "author": {"login": "reviewer", "__typename": "User"}, "state": "PENDING", "submittedAt": null},
-    {"__typename": "PullRequestReview", "id": "review-3", "author": {"login": "reviewer", "__typename": "User"}, "state": "DISMISSED", "submittedAt": "2026-11-10T09:10:00Z"},
     {"__typename": "ReadyForReviewEvent", "id": "ready-1", "actor": {"login": "person", "__typename": "User"}, "createdAt": "2026-11-10T10:00:00Z"},
     {"__typename": "ConvertToDraftEvent", "id": "draft-1", "actor": {"login": "person", "__typename": "User"}, "createdAt": "2026-11-10T10:05:00Z"},
     {"__typename": "ReviewRequestedEvent", "id": "request-1", "actor": {"login": "person", "__typename": "User"}, "createdAt": "2026-11-10T10:10:00Z", "requestedReviewer": {"login": "carol"}},
@@ -25,8 +20,15 @@ const cannedTimeline = `{"data": {"repository": {"pullRequests": {"nodes": [
     {"__typename": "AutoMergeEnabledEvent", "id": "enabled-1", "actor": {"login": "person", "__typename": "User"}, "createdAt": "2026-11-10T10:15:00Z"},
     {"__typename": "AutoMergeDisabledEvent", "id": "disabled-1", "actor": {"login": "person", "__typename": "User"}, "createdAt": "2026-11-10T10:20:00Z"},
     {"__typename": "SomethingNew", "id": "new-1"}
+  ]}, "reviews": {"nodes": [
+    {"id": "review-5", "author": {"login": "reviewer", "__typename": "User"}, "state": "COMMENTED", "body": "Looks fine overall.", "submittedAt": "2026-11-10T09:30:00Z"},
+    {"id": "review-2", "author": {"login": "reviewer", "__typename": "User"}, "state": "PENDING", "submittedAt": null},
+    {"id": "review-3", "author": {"login": "reviewer", "__typename": "User"}, "state": "DISMISSED", "submittedAt": "2026-11-10T09:10:00Z"},
+    {"id": "review-1", "author": {"login": "reviewer", "__typename": "User"}, "state": "CHANGES_REQUESTED", "submittedAt": "2026-11-10T09:00:00Z"},
+    {"id": "review-4", "author": {"login": "reviewer", "__typename": "User"}, "state": "COMMENTED", "body": "", "submittedAt": "2026-11-10T09:20:00Z", "comments": {"nodes": [{"replyTo": null}]}},
+    {"id": "review-6", "author": {"login": "reviewer", "__typename": "User"}, "state": "COMMENTED", "body": "", "submittedAt": "2026-11-10T09:40:00Z", "comments": {"nodes": [{"replyTo": {"id": "thread-comment"}}]}}
   ]}},
-  {"number": 8, "url": "https://example.test/storefront/8", "timelineItems": {"nodes": []}}
+  {"number": 8, "url": "https://example.test/storefront/8", "timelineItems": {"nodes": []}, "reviews": {"nodes": []}}
 ]}}}}`
 
 func TestTimelineAsksForTheRepositoryUnderItsOwnOwner(t *testing.T) {
@@ -69,6 +71,7 @@ func TestTimelineTranslatesEachKindOfItemWithItsActorAndSubject(t *testing.T) {
 	review.Review = pullrequests.ReviewStateChangesRequested
 	spoken := common("review-5", pullrequests.TimelineReview, "reviewer", at(9, 30))
 	spoken.Review = pullrequests.ReviewStateCommented
+	reply := common("review-6", pullrequests.TimelineDiffReply, "reviewer", at(9, 40))
 	person := common("request-1", pullrequests.TimelineReviewRequested, "person", at(10, 10))
 	person.Subject = "carol"
 	team := common("request-2", pullrequests.TimelineReviewRequested, "person", at(10, 10))
@@ -79,6 +82,7 @@ func TestTimelineTranslatesEachKindOfItemWithItsActorAndSubject(t *testing.T) {
 		review,
 		common("review-4", pullrequests.TimelineDiffComment, "reviewer", at(9, 20)),
 		spoken,
+		reply,
 		common("ready-1", pullrequests.TimelineReadyForReview, "person", at(10, 0)),
 		common("draft-1", pullrequests.TimelineConvertedToDraft, "person", at(10, 5)),
 		person,
@@ -88,6 +92,21 @@ func TestTimelineTranslatesEachKindOfItemWithItsActorAndSubject(t *testing.T) {
 	}
 	if !reflect.DeepEqual(items, expected) {
 		t.Fatalf("items = %+v\nexpected %+v", items, expected)
+	}
+}
+
+func TestTimelineListsTheTimelineItemsAndReviewsOfAPullRequestInTimeOrder(t *testing.T) {
+	stubShell(t, cannedTimeline)
+
+	items, err := providerFor(storefront).Timeline(storefront)
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	for index := 1; index < len(items); index++ {
+		if items[index].Time.Before(items[index-1].Time) {
+			t.Errorf("item %q at %v comes after item %q at %v", items[index].ID, items[index].Time, items[index-1].ID, items[index-1].Time)
+		}
 	}
 }
 

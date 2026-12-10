@@ -17,6 +17,8 @@ func timelineEvent(item TimelineItem) (plugin.Event, bool) {
 		kind, verb = EventCommented, "commented"
 	case TimelineDiffComment:
 		kind, verb = EventCommented, "commented on the diff"
+	case TimelineDiffReply:
+		kind, verb = EventCommented, "replied on the diff"
 	case TimelineReview:
 		kind, verb = EventReviewed, item.Review.label()
 	case TimelineReadyForReview:

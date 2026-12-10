@@ -22,7 +22,7 @@ type commentProbe struct {
 	// value is what is offered instead of the comment, when it is set.
 	value   any
 	label   string
-	offered []string
+	offered []plugin.ChoiceOption
 }
 
 func (*commentProbe) Name() string { return "probe" }
@@ -201,7 +201,7 @@ func TestCommentIsOfferedWhenASessionWorksOnThePullRequest(t *testing.T) {
 
 	plugintest.Press(t, model, "g")
 
-	if expected := []string{"send to agent session"}; !slices.Equal(probe.offered, expected) {
+	if expected := []plugin.ChoiceOption{{Key: "s", Label: "send to agent session"}}; !slices.Equal(probe.offered, expected) {
 		t.Fatalf("offered = %v, expected %v", probe.offered, expected)
 	}
 }

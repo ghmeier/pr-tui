@@ -185,7 +185,10 @@ func (board *pullRequestBoard) chooseMerge(selection plugin.Selection) plugin.Ef
 	}
 	return plugin.Effect{Choice: &plugin.Choice{
 		Question: "Merge " + pr.Label(),
-		Options:  []string{mergeNowOption, autoMergeOption},
+		Options: []plugin.ChoiceOption{
+			{Key: "m", Label: mergeNowOption},
+			{Key: "a", Label: autoMergeOption},
+		},
 		Pick: func(option string) plugin.Effect {
 			if option == mergeNowOption {
 				return board.mergeNow(selection)
@@ -237,7 +240,7 @@ func (board *pullRequestBoard) chooseReviewer(selection plugin.Selection) plugin
 	pr := pullRequestOf(selection)
 	return plugin.Effect{Choice: &plugin.Choice{
 		Question: "Request review on " + pr.Label() + " from",
-		Options:  board.reviewerOptions(selection.Row.(Row)),
+		Options:  plugin.UnkeyedOptions(board.reviewerOptions(selection.Row.(Row))),
 		Menu:     true,
 		Pick: func(option string) plugin.Effect {
 			if option == board.teamOption() {

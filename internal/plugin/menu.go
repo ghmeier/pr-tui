@@ -21,14 +21,11 @@ func (m *Model) menuOpen() bool {
 
 // matching are the options that contain the typed text, ignoring case, in their own order.
 func (choice *Choice) matching(typed string) []string {
-	if typed == "" {
-		return choice.Options
-	}
 	typed = strings.ToLower(typed)
 	var matches []string
 	for _, option := range choice.Options {
-		if strings.Contains(strings.ToLower(option), typed) {
-			matches = append(matches, option)
+		if strings.Contains(strings.ToLower(option.Label), typed) {
+			matches = append(matches, option.Label)
 		}
 	}
 	return matches
@@ -36,17 +33,23 @@ func (choice *Choice) matching(typed string) []string {
 
 // closeChoice ends the pending choice and forgets what was typed into it.
 func (m *Model) closeChoice() {
-	m.mode, m.choice, m.choiceTyped, m.choiceCursor = boardMode, nil, "", 0
+	m.mode, m.choice, m.choiceTyped, m.choiceCursor, m.asked = boardMode, nil, "", 0, question{}
+}
+
+// closeConfirmation ends the pending confirmation.
+func (m *Model) closeConfirmation() {
+	m.mode, m.question, m.asked = boardMode, "", question{}
 }
 
 // cancelChoice closes the pending choice and carries out what its Cancel says, if it has one.
 func (m *Model) cancelChoice() tea.Cmd {
-	choice, index := m.choice, m.pendingBoard
+	choice, asked := m.choice, m.asked
 	m.closeChoice()
 	if choice.Cancel == nil {
+		m.askNextWaiting()
 		return nil
 	}
-	return m.applyEffect(index, choice.Cancel())
+	return m.answered(question{board: asked.board, effect: choice.Cancel(), offered: asked.offered})
 }
 
 // handleMenuKey gives a key to the open menu. Printable characters are typed, so none of them
@@ -69,9 +72,9 @@ func (m *Model) handleMenuKey(key string) tea.Cmd {
 		if m.choiceCursor >= len(matches) {
 			return nil
 		}
-		choice, index, picked := m.choice, m.pendingBoard, matches[m.choiceCursor]
+		choice, asked, picked := m.choice, m.asked, matches[m.choiceCursor]
 		m.closeChoice()
-		return m.applyEffect(index, choice.Pick(picked))
+		return m.answered(question{board: asked.board, effect: choice.Pick(picked), offered: asked.offered})
 	default:
 		if character, _ := utf8.DecodeRuneInString(key); utf8.RuneCountInString(key) == 1 && unicode.IsPrint(character) {
 			m.choiceTyped += key

@@ -44,6 +44,7 @@ func pullRequestMessageAction(provider Provider) plugin.Action {
 // request. The text is already written, so no editor opens.
 func commentAction(provider Provider) plugin.Action {
 	return plugin.Action{
+		Key:     "s",
 		Takes:   pullrequests.CommentKind,
 		Label:   "send to agent session",
 		Applies: hasSessions,

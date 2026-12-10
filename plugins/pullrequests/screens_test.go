@@ -114,7 +114,7 @@ func TestDiffViewRightArrowChoosesTheNewSideAgainAfterTheOldSide(t *testing.T) {
 	editorWrites(t, "Looks good", "")
 	model := loadedBoardWith(t, provider)
 
-	press(t, model, append(pressToTheAddedLine(), "left", "right", "c", chooseAddToReview, "a", "3", "y")...)
+	press(t, model, append(pressToTheAddedLine(), "left", "right", "c", chooseAddToReview, "a", "c", "y")...)
 
 	review := Review{Event: ReviewEventComment, Comments: []DraftComment{draftAt(addedLineTarget, "Looks good")}}
 	assertCalls(t, provider, reviewCall(provider.pullRequest(1), review))
@@ -125,7 +125,7 @@ func TestDiffViewTabDoesNotChangeTheSideOfAComment(t *testing.T) {
 	editorWrites(t, "Looks good", "")
 	model := loadedBoardWith(t, provider)
 
-	press(t, model, append(pressToTheAddedLine(), "tab", "c", chooseAddToReview, "a", "3", "y")...)
+	press(t, model, append(pressToTheAddedLine(), "tab", "c", chooseAddToReview, "a", "c", "y")...)
 
 	review := Review{Event: ReviewEventComment, Comments: []DraftComment{draftAt(addedLineTarget, "Looks good")}}
 	assertCalls(t, provider, reviewCall(provider.pullRequest(1), review))
@@ -802,7 +802,7 @@ func TestMergeKeyOnAScreenOffersTheMergeChoices(t *testing.T) {
 
 			press(t, model, "m")
 			asked := view(model)
-			press(t, model, "2")
+			press(t, model, "a")
 
 			if !strings.Contains(asked, "Merge "+selected.Label()) || !strings.Contains(asked, enableAutoMergeOption) {
 				t.Fatalf("view while asking:\n%s", asked)

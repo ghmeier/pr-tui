@@ -63,7 +63,7 @@ func TestCommentOnTheFileRowOffersPostingAndOfferedActionsButNotTheReview(t *tes
 
 	press(t, model, append(openedOnTheFileRow(), "c")...)
 
-	assertShows(t, model, commentQuestion, postOptionLine, "2 "+recipient.label)
+	assertShows(t, model, commentQuestion, postOptionLine, "1 "+recipient.label)
 	assertDoesNotShow(t, model, addToReviewOption)
 }
 
@@ -81,7 +81,7 @@ func TestChoosingToPostAWholeFileCommentPostsItWithAWholeFileTarget(t *testing.T
 	editorWrites(t, wholeFileRemark)
 	model := modelWithRecipient(t, provider, newCommentRecipient())
 
-	press(t, model, append(openedOnTheFileRow(), "c", "1")...)
+	press(t, model, append(openedOnTheFileRow(), "c", "p")...)
 
 	assertCalls(t, provider, postCommentCall(provider.pullRequest(1), wholeFileTarget, wholeFileRemark))
 	assertShows(t, model, "Comment posted on "+wholeFileTarget.label())

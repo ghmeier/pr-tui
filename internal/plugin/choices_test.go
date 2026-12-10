@@ -1,6 +1,7 @@
 package plugin
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -15,7 +16,7 @@ var sizes = []string{"small", "medium", "large"}
 
 // choosingSize is an effect that asks for a size, and picks the effect the function returns.
 func choosingSize(current string, pick func(option string) Effect) Effect {
-	return Effect{Choice: &Choice{Question: "Size?", Options: sizes, Current: current, Pick: pick}}
+	return Effect{Choice: &Choice{Question: "Size?", Options: UnkeyedOptions(sizes), Current: current, Pick: pick}}
 }
 
 // commandsByOption makes each option's effect run a command of its own, counted separately.
@@ -77,7 +78,7 @@ func TestChoiceShowsNoMoreThanNineOptions(t *testing.T) {
 	var picked []string
 	options := strings.Split("a b c d e f g h i j", " ")
 	model := modelForBoard(t, boardWithEffect(func(fakeRow) Effect {
-		return Effect{Choice: &Choice{Question: "Letter?", Options: options, Pick: func(option string) Effect {
+		return Effect{Choice: &Choice{Question: "Letter?", Options: UnkeyedOptions(options), Pick: func(option string) Effect {
 			picked = append(picked, option)
 			return Effect{}
 		}}}
@@ -171,5 +172,66 @@ func TestChoiceFromRunActionCanBeCancelledAndLeavesTheScreenOpen(t *testing.T) {
 
 	if counters[sizes[0]].runs != 0 || len(model.screens) != 1 || lines(model)[0] != "screen "+screen.title {
 		t.Fatalf("view = %q", screenText(model))
+	}
+}
+
+// choosingLetters asks a choice over the options and records the labels that are picked.
+func choosingLetters(options []ChoiceOption, picked *[]string) Effect {
+	return Effect{Choice: &Choice{Question: "Letter?", Options: options, Pick: func(label string) Effect {
+		*picked = append(*picked, label)
+		return Effect{}
+	}}}
+}
+
+func TestChoiceOptionKeepsItsKeyWhenAnEarlierOptionIsAbsent(t *testing.T) {
+	failed, all := ChoiceOption{Key: "f", Label: "failed jobs"}, ChoiceOption{Key: "a", Label: "all jobs"}
+	var picked []string
+	options := []ChoiceOption{failed, all}
+	model := modelForBoard(t, boardWithEffect(func(fakeRow) Effect { return choosingLetters(options, &picked) }))
+	plugintest.Press(t, model, "x")
+	withBoth := statusLine(model)
+	plugintest.Press(t, model, "esc")
+	options = []ChoiceOption{all}
+
+	plugintest.Press(t, model, "x")
+	withoutFirst := statusLine(model)
+	plugintest.Press(t, model, "1", "a")
+
+	if !strings.Contains(withBoth, "a "+all.Label) || !strings.Contains(withoutFirst, "a "+all.Label) {
+		t.Fatalf("statuses = %q and %q", withBoth, withoutFirst)
+	}
+	if !slices.Equal(picked, []string{all.Label}) {
+		t.Fatalf("picked %v", picked)
+	}
+}
+
+func TestChoiceNumbersOptionsWithoutKeysFromOneSkippingNumbersTheKeysHold(t *testing.T) {
+	var picked []string
+	options := []ChoiceOption{{Label: "first"}, {Key: "2", Label: "held"}, {Label: "second"}, {Label: "third"}}
+	model := modelForBoard(t, boardWithEffect(func(fakeRow) Effect { return choosingLetters(options, &picked) }))
+
+	plugintest.Press(t, model, "x")
+	status := statusLine(model)
+	plugintest.Press(t, model, "3")
+
+	expected := "Letter?  1 first  2 held  3 second  4 third  esc cancel"
+	if status != expected || !slices.Equal(picked, []string{options[2].Label}) {
+		t.Fatalf("status = %q, expected %q, picked %v", status, expected, picked)
+	}
+}
+
+func TestChoiceOptionWhoseKeyAnEarlierOptionHoldsIsNumberedSoBothCanBePicked(t *testing.T) {
+	var picked []string
+	options := []ChoiceOption{{Key: "a", Label: "approve"}, {Key: "a", Label: "also a"}, {Key: "esc", Label: "escape"}}
+	model := modelForBoard(t, boardWithEffect(func(fakeRow) Effect { return choosingLetters(options, &picked) }))
+
+	plugintest.Press(t, model, "x")
+	status := statusLine(model)
+	plugintest.Press(t, model, "a", "x", "2")
+	plugintest.Press(t, model, "x", "1")
+
+	expected := "Letter?  a approve  1 also a  2 escape  esc cancel"
+	if status != expected || !slices.Equal(picked, []string{options[0].Label, options[2].Label, options[1].Label}) {
+		t.Fatalf("status = %q, expected %q, picked %v", status, expected, picked)
 	}
 }

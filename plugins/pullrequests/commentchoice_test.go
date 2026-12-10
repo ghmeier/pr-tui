@@ -19,6 +19,8 @@ type commentRecipient struct {
 	received []Comment
 	// effect is what the action returns, which is nothing unless a test sets it.
 	effect plugin.Effect
+	// effectFor, when set, decides what the action returns for each comment instead of effect.
+	effectFor func(comment Comment) plugin.Effect
 }
 
 func newCommentRecipient() *commentRecipient {
@@ -35,7 +37,11 @@ func (recipient *commentRecipient) Setup(host *plugin.Host) error {
 		Label:   recipient.label,
 		Applies: func(plugin.Selection) bool { return recipient.applies },
 		Run: func(selection plugin.Selection) plugin.Effect {
-			recipient.received = append(recipient.received, selection.Value.(Comment))
+			comment := selection.Value.(Comment)
+			recipient.received = append(recipient.received, comment)
+			if recipient.effectFor != nil {
+				return recipient.effectFor(comment)
+			}
 			return recipient.effect
 		},
 	})
@@ -49,12 +55,12 @@ func modelWithRecipient(t *testing.T, provider *fakeProvider, recipient *comment
 
 const (
 	commentQuestion = "Where should this comment go?"
-	postOptionLine  = "1 " + postCommentOption
+	postOptionLine  = "p " + postCommentOption
 	reviewOptionRow = chooseAddToReview + " " + addToReviewOption
 )
 
-// chooseAddToReview is the key of the second option of the question a new comment asks.
-const chooseAddToReview = "2"
+// chooseAddToReview is the key of the review option of the question a new comment asks.
+const chooseAddToReview = "r"
 
 func TestNewCommentAsksWhereItGoesWithPostingAndTheReviewAsOptions(t *testing.T) {
 	provider := newFakeProvider()
@@ -74,7 +80,7 @@ func TestNewCommentAlsoOffersTheActionsOfOtherPluginsAfterTheTwoOptions(t *testi
 
 	press(t, model, append(pressToTheAddedLine(), "c")...)
 
-	assertShows(t, model, postOptionLine, reviewOptionRow, "3 "+recipient.label)
+	assertShows(t, model, postOptionLine, reviewOptionRow, "1 "+recipient.label)
 }
 
 func TestNewCommentDoesNotOfferAnActionThatDoesNotApply(t *testing.T) {
@@ -94,7 +100,7 @@ func TestChoosingToPostPostsTheNewCommentOnItsLine(t *testing.T) {
 	editorWrites(t, "Looks good")
 	model := loadedBoardWith(t, provider)
 
-	press(t, model, append(pressToTheAddedLine(), "c", "1")...)
+	press(t, model, append(pressToTheAddedLine(), "c", "p")...)
 
 	assertCalls(t, provider, postCommentCall(provider.pullRequest(1), addedLineTarget, "Looks good"))
 	assertShows(t, model, "Comment posted on first.py line 2 (new)")
@@ -107,7 +113,7 @@ func TestPostingACommentReloadsItsPullRequestSoTheBoardCanReportIt(t *testing.T)
 	model := loadedBoardWith(t, provider)
 	_, reloadedBefore := provider.loads()
 
-	press(t, model, append(pressToTheAddedLine(), "c", "1")...)
+	press(t, model, append(pressToTheAddedLine(), "c", "p")...)
 
 	_, reloaded := provider.loads()
 	if expected := []string{provider.pullRequest(1).URL}; !slices.Equal(reloaded[len(reloadedBefore):], expected) {
@@ -132,7 +138,7 @@ func TestChoosingAnotherPluginsActionRunsItWithTheComment(t *testing.T) {
 	editorWrites(t, "Looks good")
 	model := modelWithRecipient(t, provider, recipient)
 
-	press(t, model, append(pressToTheAddedLine(), "c", "3")...)
+	press(t, model, append(pressToTheAddedLine(), "c", "1")...)
 
 	expected := Comment{PullRequest: provider.pullRequest(1), Target: addedLineTarget, Body: "Looks good"}
 	if len(recipient.received) != 1 || !reflect.DeepEqual(recipient.received[0], expected) {
@@ -148,7 +154,7 @@ func TestAnotherPluginsSuccessfulSendDropsTheCommentAndSaysSo(t *testing.T) {
 	session := editorWrites(t, "Looks good", "")
 	model := modelWithRecipient(t, newFakeProvider(), recipient)
 
-	press(t, model, append(pressToTheAddedLine(), "c", "3")...)
+	press(t, model, append(pressToTheAddedLine(), "c", "1")...)
 	notice := view(model)
 	press(t, model, "c")
 
@@ -166,7 +172,7 @@ func TestAnotherPluginsFailedSendKeepsTheCommentAndOffersAnotherTry(t *testing.T
 	session := editorWrites(t, "Looks good", "")
 	model := modelWithRecipient(t, newFakeProvider(), recipient)
 
-	press(t, model, append(pressToTheAddedLine(), "c", "3")...)
+	press(t, model, append(pressToTheAddedLine(), "c", "1")...)
 	notice := view(model)
 	press(t, model, "c")
 
@@ -180,11 +186,11 @@ func TestAnotherPluginsFailedSendKeepsTheCommentAndOffersAnotherTry(t *testing.T
 
 func TestCancellingAChoiceTheOtherPluginsActionAsksKeepsTheComment(t *testing.T) {
 	recipient := newCommentRecipient()
-	recipient.effect = plugin.Effect{Choice: &plugin.Choice{Question: "Which one?", Options: []string{"first", "second"}}}
+	recipient.effect = plugin.Effect{Choice: &plugin.Choice{Question: "Which one?", Options: []plugin.ChoiceOption{{Label: "first"}, {Label: "second"}}}}
 	session := editorWrites(t, "Looks good", "")
 	model := modelWithRecipient(t, newFakeProvider(), recipient)
 
-	press(t, model, append(pressToTheAddedLine(), "c", "3", "esc", "c")...)
+	press(t, model, append(pressToTheAddedLine(), "c", "1", "esc", "c")...)
 
 	if len(session.opened) != 2 || session.opened[1] != "Looks good" {
 		t.Fatalf("the editor was opened with %q", session.opened)
@@ -193,11 +199,11 @@ func TestCancellingAChoiceTheOtherPluginsActionAsksKeepsTheComment(t *testing.T)
 
 func TestHandingTheCommentToAnotherPluginsActionIsShownWhileItAsks(t *testing.T) {
 	recipient := newCommentRecipient()
-	recipient.effect = plugin.Effect{Choice: &plugin.Choice{Question: "Which one?", Options: []string{"first", "second"}}}
+	recipient.effect = plugin.Effect{Choice: &plugin.Choice{Question: "Which one?", Options: []plugin.ChoiceOption{{Label: "first"}, {Label: "second"}}}}
 	editorWrites(t, "Looks good")
 	model := modelWithRecipient(t, newFakeProvider(), recipient)
 
-	press(t, model, append(pressToTheAddedLine(), "c", "3", "esc")...)
+	press(t, model, append(pressToTheAddedLine(), "c", "1", "esc")...)
 
 	assertShows(t, model, "Handing to "+recipient.label+"…")
 }
@@ -238,7 +244,7 @@ func TestReplyOffersPostingAndAnotherPluginsActionButNotTheReview(t *testing.T) 
 
 	press(t, model, append(postedThreadRows, "c")...)
 
-	assertShows(t, model, commentQuestion, postOptionLine, "2 "+recipient.label)
+	assertShows(t, model, commentQuestion, postOptionLine, "1 "+recipient.label)
 	assertDoesNotShow(t, model, addToReviewOption)
 }
 
@@ -247,7 +253,7 @@ func TestChoosingToPostAReplyPostsItInTheThread(t *testing.T) {
 	editorWrites(t, "Thanks")
 	model := modelWithRecipient(t, provider, newCommentRecipient())
 
-	press(t, model, append(postedThreadRows, "c", "1")...)
+	press(t, model, append(postedThreadRows, "c", "p")...)
 
 	root := provider.comments[0]
 	target := CommentTarget{Path: root.Path, Line: root.Line, Side: root.Side, ReplyTo: root.ID, ReplyAuthor: root.Author}
@@ -260,7 +266,7 @@ func TestChoosingAnotherPluginsActionForAReplyPassesTheThreadTarget(t *testing.T
 	editorWrites(t, "Thanks")
 	model := modelWithRecipient(t, provider, recipient)
 
-	press(t, model, append(postedThreadRows, "c", "2")...)
+	press(t, model, append(postedThreadRows, "c", "1")...)
 
 	root := provider.comments[0]
 	expectedTarget := CommentTarget{Path: root.Path, Line: root.Line, Side: root.Side, ReplyTo: root.ID, ReplyAuthor: root.Author}
@@ -287,10 +293,65 @@ func TestFailedNewCommentIsOfferedAgainOnTheNextComment(t *testing.T) {
 	session := editorWrites(t, "Looks good", "")
 	model := loadedBoardWith(t, provider)
 
-	press(t, model, append(pressToTheAddedLine(), "c", "1")...)
+	press(t, model, append(pressToTheAddedLine(), "c", "p")...)
 	press(t, model, "c")
 
 	if len(session.opened) != 2 || session.opened[1] != "Looks good" {
 		t.Fatalf("the editor was opened with %q", session.opened)
+	}
+}
+
+// gatedSend is a send that does not finish until it is released, and then fails with err.
+type gatedSend struct {
+	started chan struct{}
+	release chan struct{}
+	err     error
+}
+
+func newGatedSend(err error) *gatedSend {
+	return &gatedSend{started: make(chan struct{}), release: make(chan struct{}), err: err}
+}
+
+func (send *gatedSend) command() error {
+	close(send.started)
+	<-send.release
+	return send.err
+}
+
+func TestAFailedSendKeepsItsCommentWhenAnEarlierSendOfAnotherCommentFinishesFirst(t *testing.T) {
+	const firstBody, secondBody = "First comment", "Second comment"
+	firstSend, secondSend := newGatedSend(nil), newGatedSend(errorForTests)
+	recipient := newCommentRecipient()
+	recipient.effectFor = func(comment Comment) plugin.Effect {
+		if comment.Body == firstBody {
+			return plugin.Effect{Command: firstSend.command}
+		}
+		return plugin.Effect{Command: secondSend.command}
+	}
+	session := editorWrites(t, firstBody, secondBody, "")
+	model := modelWithRecipient(t, newFakeProvider(), recipient)
+	// Each send blocks inside its own goroutine, as a slow send does in the program, while the
+	// next comment is written. The channels hand the model from one goroutine to the next.
+	firstReturned, secondReturned := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(firstReturned)
+		press(t, model, append(pressToTheAddedLine(), "c", "1")...)
+	}()
+	<-firstSend.started
+	go func() {
+		defer close(secondReturned)
+		press(t, model, "up", "c", "1")
+	}()
+	<-secondSend.started
+
+	close(firstSend.release)
+	<-firstReturned
+	close(secondSend.release)
+	<-secondReturned
+
+	assertShows(t, model, "Failed: "+errorForTests.Error()+" · press c to try again")
+	press(t, model, "c")
+	if len(session.opened) != 3 || session.opened[2] != secondBody {
+		t.Fatalf("the editor was opened with %q, expected the second comment's text last", session.opened)
 	}
 }

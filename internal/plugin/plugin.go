@@ -174,12 +174,13 @@ func (selection Selection) Latest() Selection {
 	return selection
 }
 
-// Offers lists the labels of the board's actions that take the kind of value and apply to the
-// row as the board has it now, in the order they were added. A screen with a value of that kind
-// shows them as choices. The row's data may have loaded since the screen opened, so Applies sees
-// the board's current data rather than this selection's copy, as RunOffer does. It runs the
-// actions' Applies functions, so call it only on the update loop.
-func (selection Selection) Offers(kind string) []string {
+// Offers lists the board's actions that take the kind of value and apply to the row as the board
+// has it now, in the order they were added, as the options of a choice: each has the action's key
+// and label. A screen with a value of that kind shows them as a Choice. The row's data may have
+// loaded since the screen opened, so Applies sees the board's current data rather than this
+// selection's copy, as RunOffer does. It runs the actions' Applies functions, so call it only on
+// the update loop.
+func (selection Selection) Offers(kind string) []ChoiceOption {
 	if selection.latest != nil {
 		latest, found := selection.latest()
 		if !found {
@@ -187,13 +188,13 @@ func (selection Selection) Offers(kind string) []string {
 		}
 		selection = latest
 	}
-	var labels []string
+	var offers []ChoiceOption
 	for _, action := range selection.offerable {
 		if action.Takes == kind && action.offeredFor(selection) {
-			labels = append(labels, action.Label)
+			offers = append(offers, ChoiceOption{Key: action.Key, Label: action.Label})
 		}
 	}
-	return labels
+	return offers
 }
 
 // RunOffer has the host run the board's action with that label for the value, on the row as the
@@ -214,11 +215,13 @@ func (action Action) offeredFor(selection Selection) bool {
 // Action is something that can be done to the selected row, either with a key on the board or,
 // when it takes a kind of value, as an offer from a screen.
 type Action struct {
-	// Key is the key that runs the action. An action that takes a value has none.
+	// Key is the key that runs the action on the board. For an action that takes a value it is
+	// instead the key that picks the action in a choice that offers it, and the board never binds
+	// it.
 	Key string
-	// Takes, when set, is the kind of value the action works on, such as "comment". Such an
-	// action has no key: a screen offers it, by its label, for a value of that kind, and its Run
-	// reads the value from Selection.Value. It is not shown in the help line.
+	// Takes, when set, is the kind of value the action works on, such as "comment". A screen
+	// offers such an action, by its label, for a value of that kind, and its Run reads the value
+	// from Selection.Value. The board does not bind its key and the help line does not show it.
 	Takes string
 	// Applies, when set, says whether the action applies to the selection: a screen offers an
 	// action that takes a value only if it does, and a keyed action that does not apply is hidden
@@ -258,12 +261,31 @@ func (action Action) LabelOf(selection Selection) (label string, applies bool) {
 	return label, label != ""
 }
 
-// Choice asks for one of a few options in the status line, numbered from 1. A number key picks
-// one and esc cancels. Options past the ninth are not shown, unless Menu is set.
+// ChoiceOption is one option of a choice.
+type ChoiceOption struct {
+	// Key picks the option. Without one, the option gets the next free number from 1. A key that
+	// an earlier option already holds, and esc, count as no key.
+	Key   string
+	Label string
+}
+
+// UnkeyedOptions makes an option of each label with no key, so that a choice numbers them.
+func UnkeyedOptions(labels []string) []ChoiceOption {
+	options := make([]ChoiceOption, len(labels))
+	for index, label := range labels {
+		options[index].Label = label
+	}
+	return options
+}
+
+// Choice asks for one of a few options in the status line. Each option is picked with its key,
+// so an option keeps its key whichever other options are offered, and esc cancels. Options
+// without a key take the numbers 1 to 9 in order, skipping numbers that another option holds;
+// those past the ninth number are not shown. Menu ignores the keys.
 type Choice struct {
 	Question string
-	Options  []string
-	// Current is marked among the options, or empty.
+	Options  []ChoiceOption
+	// Current is the label of the option to mark, or empty.
 	Current string
 	// Cancel, when set, returns what esc does. Without it esc does nothing.
 	Cancel func() Effect
@@ -273,8 +295,8 @@ type Choice struct {
 	// arrows move the cursor, enter picks the option under it, backspace removes a typed
 	// character, and esc cancels. Every key but ctrl+c goes to the menu, q included.
 	Menu bool
-	// Pick returns what choosing the option does. It runs on the update loop, so it must return
-	// quickly; slow work belongs in the returned Effect's Command.
+	// Pick returns what choosing the option with that label does. It runs on the update loop, so
+	// it must return quickly; slow work belongs in the returned Effect's Command.
 	Pick func(option string) Effect
 }
 
@@ -343,10 +365,11 @@ type Typing interface {
 }
 
 // Screen is a full-screen view above the board, or the drawing of a pane when a board sets
-// Board.Screen. While any screen is open it receives every key except ctrl+c, a CommandFinished whenever a command started by an effect finishes, and every
-// message the host does not recognise, because screens run their own background commands. A
-// screen must ignore messages that are not its own. A screen shows a notice by running an effect
-// through its selection, so that the notice is the board's and appears where every notice does.
+// Board.Screen. While any screen is open it receives every key except ctrl+c, a CommandFinished
+// whenever a command started by an effect finishes, and every message the host does not
+// recognise, because screens run their own background commands. A screen must ignore messages
+// that are not its own. A screen shows a notice by running an effect through its selection, so
+// that the notice is the board's and appears where every notice does.
 type Screen interface {
 	Init() tea.Cmd
 	// Update returns a nil Screen to close itself, or, in a pane, to give the focus to the next pane.
@@ -366,8 +389,15 @@ type Screen interface {
 
 // CommandFinished is delivered to every open screen when a command that an effect started has
 // finished, after the host has shown its outcome. A screen can use it to show what the command
-// changed, because nothing else tells it. Err is the command's failure, or nil.
-type CommandFinished struct{ Err error }
+// changed, because nothing else tells it. Err is the command's failure, or nil. Offered is the
+// value that was given to Selection.RunOffer when the command came from the effect of that
+// offered action, including an effect reached through a choice or confirmation the action
+// asked, and nil for every other command. It lets a screen that handed a value over tell whose
+// command finished when several are running.
+type CommandFinished struct {
+	Err     error
+	Offered any
+}
 
 // FacetOption is one choice of a facet.
 type FacetOption struct {

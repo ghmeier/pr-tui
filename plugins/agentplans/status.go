@@ -3,6 +3,7 @@ package agentplans
 import (
 	"errors"
 	"strings"
+	"unicode"
 
 	"github.com/ghmeier/pr-tui/internal/plugin"
 	"github.com/ghmeier/pr-tui/internal/shell"
@@ -18,10 +19,29 @@ func (settings settings) chooseStatus(row Row) plugin.Effect {
 	}
 	return plugin.Effect{Choice: &plugin.Choice{
 		Question: "Status of " + row.Doc.File,
-		Options:  row.Statuses,
+		Options:  statusOptions(row.Statuses),
 		Current:  row.Doc.Status,
 		Pick:     func(status string) plugin.Effect { return settings.setStatus(row, status) },
 	}}
+}
+
+// statusOptions gives each status the first of its letters that no earlier status has taken, so
+// a status keeps its key whichever statuses a document type has. A status with no letter left has
+// no key and is numbered.
+func statusOptions(statuses []string) []plugin.ChoiceOption {
+	taken := map[rune]bool{}
+	options := make([]plugin.ChoiceOption, len(statuses))
+	for index, status := range statuses {
+		options[index].Label = status
+		for _, letter := range strings.ToLower(status) {
+			if unicode.IsLetter(letter) && !taken[letter] {
+				taken[letter] = true
+				options[index].Key = string(letter)
+				break
+			}
+		}
+	}
+	return options
 }
 
 // setStatus runs apl set in the checkout that holds the document, and reloads the board.

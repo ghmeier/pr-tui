@@ -101,7 +101,7 @@ func TestStatusKeyAsksForTheStatusesOfTheDocumentsType(t *testing.T) {
 
 	plugintest.Press(t, model, "s")
 
-	expected := "Status of plan/active.md  1 draft  2 active  3 completed  4 archived  esc cancel"
+	expected := "Status of plan/active.md  d draft  a active  c completed  r archived  esc cancel"
 	if status := statusText(model); status != expected {
 		t.Fatalf("status line = %q, expected %q", status, expected)
 	}
@@ -114,7 +114,7 @@ func TestPickingAnotherStatusRunsAplSetInTheDocumentsCheckoutAndRefreshes(t *tes
 	model := startedModel(t, storefront, warehouse)
 	loadsBefore := apl.loadCount()
 
-	plugintest.Press(t, model, "s", "3")
+	plugintest.Press(t, model, "s", "c")
 
 	expected := []call{{directory: storefront, arguments: []string{"apl", "set", "plan/active.md", "--status", "completed"}}}
 	if !reflect.DeepEqual(apl.setCalls(), expected) {
@@ -131,7 +131,7 @@ func TestPickingTheStatusInTheOtherCheckoutRunsInThatCheckout(t *testing.T) {
 	warehouse := apl.newCheckout(t, "warehouse", doc{file: "plan/other.md", kind: "plan", title: "Warehouse plan", status: "draft", updated: "2026-11-01"})
 	model := startedModel(t, storefront, warehouse)
 
-	plugintest.Press(t, model, "down", "s", "2")
+	plugintest.Press(t, model, "down", "s", "a")
 
 	expected := []call{{directory: warehouse, arguments: []string{"apl", "set", "plan/other.md", "--status", "active"}}}
 	if !reflect.DeepEqual(apl.setCalls(), expected) {
@@ -145,7 +145,7 @@ func TestPickingTheCurrentStatusRunsNothingAndSaysSo(t *testing.T) {
 	model := startedModel(t, apl.newCheckout(t, "storefront", example))
 	loadsBefore := apl.loadCount()
 
-	plugintest.Press(t, model, "s", "2")
+	plugintest.Press(t, model, "s", "a")
 
 	if len(apl.setCalls()) != 0 || apl.loadCount() != loadsBefore {
 		t.Fatalf("set calls = %v, reloads = %d", apl.setCalls(), apl.loadCount()-loadsBefore)
@@ -162,7 +162,7 @@ func TestStatusKeyOnATypeWithoutStatusesShowsANoticeAndRunsNothing(t *testing.T)
 
 	plugintest.Press(t, model, "s")
 	status := statusText(model)
-	plugintest.Press(t, model, "1")
+	plugintest.Press(t, model, "d")
 
 	if !strings.Contains(status, "plan docs have no statuses to choose from") {
 		t.Fatalf("status line = %q", status)
@@ -177,7 +177,7 @@ func TestStatusChangeWithAnAplThatHasNoSetCommandSaysItNeedsANewerApl(t *testing
 	apl.setError = errors.New("error: unknown command 'set'")
 	model := startedModel(t, apl.newCheckout(t, "storefront", activePlan()))
 
-	plugintest.Press(t, model, "s", "1")
+	plugintest.Press(t, model, "s", "d")
 
 	status := statusText(model)
 	if !strings.Contains(status, "Failed: changing a status needs apl 0.9.0 or later") {
@@ -190,7 +190,7 @@ func TestStatusChangeShowsAnyOtherAplFailureAsItIs(t *testing.T) {
 	apl.setError = errors.New("Invalid status")
 	model := startedModel(t, apl.newCheckout(t, "storefront", activePlan()))
 
-	plugintest.Press(t, model, "s", "1")
+	plugintest.Press(t, model, "s", "d")
 
 	status := statusText(model)
 	if !strings.Contains(status, "Failed: Invalid status") || strings.Contains(status, "0.9.0") {
@@ -206,9 +206,9 @@ func TestStatusKeyOnTheDocumentScreenAsksTheSameChoiceAndRunsAplSet(t *testing.T
 
 	plugintest.Press(t, model, "s")
 	asked := screenLines(model)
-	plugintest.Press(t, model, "1")
+	plugintest.Press(t, model, "d")
 
-	if question := asked[len(asked)-2]; !strings.Contains(question, "Status of plan/active.md  1 draft  2 active") {
+	if question := asked[len(asked)-2]; !strings.Contains(question, "Status of plan/active.md  d draft  a active") {
 		t.Fatalf("status line = %q", question)
 	}
 	expected := []call{{directory: checkoutPath, arguments: []string{"apl", "set", "plan/active.md", "--status", "draft"}}}
@@ -238,5 +238,17 @@ func TestStatusKeyIsListedInTheBoardsHelp(t *testing.T) {
 
 	if help := lines[len(lines)-1]; !strings.Contains(help, "s status") {
 		t.Fatalf("help line = %q", help)
+	}
+}
+
+func TestStatusOptionsKeyEachStatusByItsFirstLetterNotTakenByAnEarlierOne(t *testing.T) {
+	options := statusOptions([]string{"draft", "dormant", "done", "-"})
+
+	keys := make([]string, len(options))
+	for index, option := range options {
+		keys[index] = option.Key
+	}
+	if expected := []string{"d", "o", "n", ""}; !reflect.DeepEqual(keys, expected) {
+		t.Fatalf("keys = %q, expected %q", keys, expected)
 	}
 }

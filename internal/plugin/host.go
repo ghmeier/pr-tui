@@ -204,9 +204,6 @@ func validateBoard(board Board, owner string) error {
 			return fmt.Errorf("board %q has an action on %q without a Run function", board.Name, cmp.Or(action.Key, action.Label))
 		}
 		if action.Takes != "" {
-			if action.Key != "" {
-				return fmt.Errorf("board %q has the action %q that takes %q values and also a key, %q; it is offered by a screen, so it has none", board.Name, action.Label, action.Takes, action.Key)
-			}
 			if action.Label == "" {
 				return fmt.Errorf("board %q has an action that takes %q values without a Label, which is what a screen offers", board.Name, action.Takes)
 			}

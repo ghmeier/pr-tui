@@ -24,15 +24,17 @@ type commentOutbox struct {
 	// the review, such as one that failed to post or whose choice was cancelled, so that the next
 	// comment on the same target starts from it.
 	keptComments map[CommentTarget]string
-	// awaitingOffer is the comment that was handed to another plugin's action and has not yet had
-	// its command finish. The text stays in keptComments until then, so that a send that fails or
-	// a choice that is cancelled does not lose it.
-	awaitingOffer *awaitedOffer
+	// handedOff holds, for each comment that was handed to another plugin's action and has not
+	// yet had its command finish, the label of that action. The text stays in keptComments until
+	// then, so that a send that fails or a choice that is cancelled does not lose it. Several
+	// comments can be on their way at once, because the editor runs beside prs.
+	handedOff map[CommentTarget]string
 }
 
 func newCommentOutbox(board *pullRequestBoard, selection plugin.Selection) commentOutbox {
 	return commentOutbox{
 		board: board, pullRequest: pullRequestOf(selection), selection: selection, keptComments: map[CommentTarget]string{},
+		handedOff: map[CommentTarget]string{},
 	}
 }
 
@@ -42,8 +44,6 @@ func (outbox *commentOutbox) say(notice string) tea.Cmd {
 }
 
 func (outbox *commentOutbox) editComment(text string, done func(text string) tea.Cmd) tea.Cmd {
-	// A new comment means the last hand-off was cancelled, since its command never ran.
-	outbox.awaitingOffer = nil
 	return outbox.selection.Run(plugin.Effect{Edit: &plugin.Edit{Text: text, Done: done}})
 }
 
@@ -58,9 +58,9 @@ func (outbox *commentOutbox) askWhere(target CommentTarget, body string, addToRe
 		return outbox.postComment(target, body)
 	}
 	outbox.keptComments[target] = body
-	options := []string{postCommentOption}
+	options := []plugin.ChoiceOption{{Key: "p", Label: postCommentOption}}
 	if addToReview != nil {
-		options = append(options, addToReviewOption)
+		options = append(options, plugin.ChoiceOption{Key: "r", Label: addToReviewOption})
 	}
 	options = append(options, offered...)
 	return outbox.selection.Run(plugin.Effect{Choice: &plugin.Choice{
@@ -74,7 +74,7 @@ func (outbox *commentOutbox) askWhere(target CommentTarget, body string, addToRe
 				delete(outbox.keptComments, target)
 				return plugin.Effect{Notice: addToReview(target, body)}
 			}
-			outbox.awaitingOffer = &awaitedOffer{target: target, option: option}
+			outbox.handedOff[target] = option
 			comment := Comment{PullRequest: outbox.pullRequest, Target: target, Body: body}
 			return plugin.Effect{Notice: "Handing to " + option + "…", Then: outbox.selection.RunOffer(option, comment)}
 		},
@@ -84,26 +84,25 @@ func (outbox *commentOutbox) askWhere(target CommentTarget, body string, addToRe
 	}})
 }
 
-// awaitedOffer names the comment and the offered action it was handed to.
-type awaitedOffer struct {
-	target CommentTarget
-	option string
-}
-
 // finishOffer drops the kept text of a comment handed to another plugin once that plugin's
 // command has succeeded, and keeps it for another try when the command failed. It returns the
-// command that shows the outcome, or nil when no comment was handed over.
-func (outbox *commentOutbox) finishOffer(commandErr error) tea.Cmd {
-	offer := outbox.awaitingOffer
-	if offer == nil {
+// command that shows the outcome, or nil when the finished command was not for a comment handed
+// over from this screen's pull request.
+func (outbox *commentOutbox) finishOffer(message plugin.CommandFinished) tea.Cmd {
+	comment, isComment := message.Offered.(Comment)
+	if !isComment || comment.PullRequest.URL != outbox.pullRequest.URL {
 		return nil
 	}
-	outbox.awaitingOffer = nil
-	if commandErr != nil {
-		return outbox.say("Failed: " + ui.FirstLine(commandErr) + " · press c to try again")
+	option, handedOff := outbox.handedOff[comment.Target]
+	if !handedOff {
+		return nil
 	}
-	delete(outbox.keptComments, offer.target)
-	return outbox.say("Sent with " + offer.option + ".")
+	delete(outbox.handedOff, comment.Target)
+	if message.Err != nil {
+		return outbox.say("Failed: " + ui.FirstLine(message.Err) + " · press c to try again")
+	}
+	delete(outbox.keptComments, comment.Target)
+	return outbox.say("Sent with " + option + ".")
 }
 
 func (outbox *commentOutbox) postComment(target CommentTarget, body string) tea.Cmd {

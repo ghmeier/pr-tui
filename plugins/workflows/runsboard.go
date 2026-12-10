@@ -113,9 +113,9 @@ func rerunEffect(provider Provider, run Run) plugin.Effect {
 	if !run.Status.finished() {
 		return plugin.Effect{Notice: run.Workflow + " is still running"}
 	}
-	options := []string{rerunAllJobs}
+	options := []plugin.ChoiceOption{{Key: "a", Label: rerunAllJobs}}
 	if run.Status == RunStatusFailed {
-		options = []string{rerunFailedJobs, rerunAllJobs}
+		options = []plugin.ChoiceOption{{Key: "f", Label: rerunFailedJobs}, {Key: "a", Label: rerunAllJobs}}
 	}
 	return plugin.Effect{Choice: &plugin.Choice{
 		Question: "Re-run " + run.Workflow + " in " + run.Repository.Name,
