@@ -4,7 +4,7 @@ status: active
 tags: [agent-sessions, watcher, agent-plans]
 created: 2026-12-10
 updated: 2026-12-10
-next_step: Sessions on the plans board dispatched on agent-sessions-plans
+next_step: Watcher on the plans board dispatched on watcher-plans, based on agent-sessions-plans
 ---
 # Sessions and watcher on plans
 
@@ -45,7 +45,7 @@ built. The session scan already collects the apl documents each session mentions
 
 ## Steps
 
-1. **Sessions on the plans board** (branch `agent-sessions-plans`, from `main`).
+1. **Sessions on the plans board** (done: pull request #48, branch `agent-sessions-plans`, from `main`).
    `Row.MessagePrefill`, the 🤖 mark, `c`, `documents` in `list_sessions`, `Selection.ActionLabel`,
    and the document screen forwarding `c` and `C`. Tests: a session mentioning the document in the
    same repository marks it and one in another repository does not; `c` sends the edited text to
@@ -67,3 +67,6 @@ built. The session scan already collects the apl documents each session mentions
 
 - 2026-12-10: The user chose a `read_document` tool for the watcher and `c`/`C` on the document
   screen as well as the board.
+- 2026-12-10: Step 1 is pull request #48. Against real sessions one of 220 documents is marked, a
+  gazebo plan a live gazebo session has open. A selection now carries all the board's actions, for
+  `Selection.ActionLabel`.
