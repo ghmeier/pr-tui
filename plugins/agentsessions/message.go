@@ -38,14 +38,12 @@ func withSession(sessions matchedSessions, question string, next func(session Se
 		return next(sessions[0])
 	}
 	labels := make([]string, len(sessions))
-	options := make([]plugin.ChoiceOption, len(sessions))
 	for index, session := range sessions {
 		labels[index] = sessionOption(session)
-		options[index] = plugin.ChoiceOption{Label: labels[index]}
 	}
 	return plugin.Effect{Choice: &plugin.Choice{
 		Question: question,
-		Options:  options,
+		Options:  plugin.UnkeyedOptions(labels),
 		Cancel:   func() plugin.Effect { return plugin.Effect{Notice: "Nothing sent"} },
 		Pick: func(option string) plugin.Effect {
 			if index := slices.Index(labels, option); index >= 0 {

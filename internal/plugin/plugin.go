@@ -176,9 +176,10 @@ func (selection Selection) Latest() Selection {
 
 // Offers lists the board's actions that take the kind of value and apply to the row as the board
 // has it now, in the order they were added, as the options of a choice: each has the action's key
-// and label. A screen with a value of that kind shows them as a Choice. The row's data may have loaded since the screen opened, so Applies sees
-// the board's current data rather than this selection's copy, as RunOffer does. It runs the
-// actions' Applies functions, so call it only on the update loop.
+// and label. A screen with a value of that kind shows them as a Choice. The row's data may have
+// loaded since the screen opened, so Applies sees the board's current data rather than this
+// selection's copy, as RunOffer does. It runs the actions' Applies functions, so call it only on
+// the update loop.
 func (selection Selection) Offers(kind string) []ChoiceOption {
 	if selection.latest != nil {
 		latest, found := selection.latest()
@@ -268,6 +269,15 @@ type ChoiceOption struct {
 	Label string
 }
 
+// UnkeyedOptions makes an option of each label with no key, so that a choice numbers them.
+func UnkeyedOptions(labels []string) []ChoiceOption {
+	options := make([]ChoiceOption, len(labels))
+	for index, label := range labels {
+		options[index].Label = label
+	}
+	return options
+}
+
 // Choice asks for one of a few options in the status line. Each option is picked with its key,
 // so an option keeps its key whichever other options are offered, and esc cancels. Options
 // without a key take the numbers 1 to 9 in order, skipping numbers that another option holds;
@@ -285,8 +295,8 @@ type Choice struct {
 	// arrows move the cursor, enter picks the option under it, backspace removes a typed
 	// character, and esc cancels. Every key but ctrl+c goes to the menu, q included.
 	Menu bool
-	// Pick returns what choosing the option with that label does. It runs on the update loop, so it must return
-	// quickly; slow work belongs in the returned Effect's Command.
+	// Pick returns what choosing the option with that label does. It runs on the update loop, so
+	// it must return quickly; slow work belongs in the returned Effect's Command.
 	Pick func(option string) Effect
 }
 

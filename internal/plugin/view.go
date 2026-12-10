@@ -202,30 +202,29 @@ type keyedOption struct {
 // that picks it. An option with an unusable key is numbered like one without a key.
 func (choice *Choice) shownOptions() []keyedOption {
 	held := map[string]bool{"esc": true}
-	keyed := make([]bool, len(choice.Options))
+	shown := make([]keyedOption, len(choice.Options))
 	for index, option := range choice.Options {
+		shown[index].label = option.Label
 		if option.Key != "" && !held[option.Key] {
 			held[option.Key] = true
-			keyed[index] = true
+			shown[index].key = option.Key
 		}
 	}
-	var shown []keyedOption
 	nextNumber := 1
-	for index, option := range choice.Options {
-		if keyed[index] {
-			shown = append(shown, keyedOption{key: option.Key, label: option.Label})
+	for index := range shown {
+		if shown[index].key != "" {
 			continue
 		}
-		for nextNumber <= maxNumberedOptions && held[strconv.Itoa(nextNumber)] {
+		for held[strconv.Itoa(nextNumber)] {
 			nextNumber++
 		}
 		if nextNumber > maxNumberedOptions {
-			continue
+			break
 		}
-		shown = append(shown, keyedOption{key: strconv.Itoa(nextNumber), label: option.Label})
+		shown[index].key = strconv.Itoa(nextNumber)
 		nextNumber++
 	}
-	return shown
+	return slices.DeleteFunc(shown, func(option keyedOption) bool { return option.key == "" })
 }
 
 // line is the status line of a pending choice: the question, the options with their keys and

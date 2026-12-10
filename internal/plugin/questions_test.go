@@ -12,7 +12,7 @@ import (
 func askingEffect(question string, count *counter) Effect {
 	return Effect{Choice: &Choice{
 		Question: question,
-		Options:  unkeyed(sizes),
+		Options:  UnkeyedOptions(sizes),
 		Pick:     func(string) Effect { return Effect{Command: count.command} },
 	}}
 }
@@ -56,7 +56,7 @@ func TestFollowUpChoiceFromAPickIsAskedBeforeTheWaitingOne(t *testing.T) {
 	followUp, waiting := &counter{}, &counter{}
 	first := Effect{Choice: &Choice{
 		Question: "First?",
-		Options:  unkeyed(sizes),
+		Options:  UnkeyedOptions(sizes),
 		Pick:     func(string) Effect { return askingEffect("Follow-up?", followUp) },
 	}}
 	model := modelForBoard(t, boardWithEffect(func(fakeRow) Effect { return Effect{} }))

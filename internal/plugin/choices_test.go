@@ -14,18 +14,9 @@ import (
 
 var sizes = []string{"small", "medium", "large"}
 
-// unkeyed makes options that have only labels, so they are numbered.
-func unkeyed(labels []string) []ChoiceOption {
-	options := make([]ChoiceOption, len(labels))
-	for index, label := range labels {
-		options[index].Label = label
-	}
-	return options
-}
-
 // choosingSize is an effect that asks for a size, and picks the effect the function returns.
 func choosingSize(current string, pick func(option string) Effect) Effect {
-	return Effect{Choice: &Choice{Question: "Size?", Options: unkeyed(sizes), Current: current, Pick: pick}}
+	return Effect{Choice: &Choice{Question: "Size?", Options: UnkeyedOptions(sizes), Current: current, Pick: pick}}
 }
 
 // commandsByOption makes each option's effect run a command of its own, counted separately.
@@ -87,7 +78,7 @@ func TestChoiceShowsNoMoreThanNineOptions(t *testing.T) {
 	var picked []string
 	options := strings.Split("a b c d e f g h i j", " ")
 	model := modelForBoard(t, boardWithEffect(func(fakeRow) Effect {
-		return Effect{Choice: &Choice{Question: "Letter?", Options: unkeyed(options), Pick: func(option string) Effect {
+		return Effect{Choice: &Choice{Question: "Letter?", Options: UnkeyedOptions(options), Pick: func(option string) Effect {
 			picked = append(picked, option)
 			return Effect{}
 		}}}
