@@ -50,3 +50,16 @@ plans board, `Selection.ActionLabel`, `documents` in `list_sessions`) and #49 (`
 - A selection carries all of the board's actions now; `Offers` and `ActionLabel` filter them.
 - The document screen forwards `c` and `C` to the board and shows them only when they apply.
 - `agentplanstest.List` stands up the plans board in another package's tests.
+
+## Follow-up: start_session beyond pull requests
+
+Pull request #50. `start_session` takes `pull_request`, or `repository` with `file` (an apl document),
+or `repository` alone. Only pull requests are gated by `agent_tiers`; the user chose to let the
+watcher judge documents and repositories. A repository's checkout comes from any row on either board
+with that name, so a repository with no open pull request and no apl documents cannot be started in.
+A repository start does not check for a live session already there, and its duplicate guard is keyed
+by repository and prompt.
+
+The user's watcher instructions in `~/.config/prs/config.toml` gained a line about plans (backup at
+`config.toml.bak-2026-12-10`). The installed prs needs a release before the watcher can use
+`read_document` or the new `start_session` targets.
