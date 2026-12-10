@@ -287,9 +287,15 @@ on the model `relay_model`, which takes a few seconds. A session is addressed by
 fails when two live sessions share one; rename one with `/rename`.
 
 When the `[mcp] address` tool server is on, agents can also start a session with the `start_session`
-tool, for a pull request that needs work and has no live session. It opens a new terminal tab in the
-pull request's checkout (`<clone_root>/<repository name>`) running an interactive `claude` session
-named `<repository>-<number>`, with the agent's prompt and a line saying how to answer `prs`.
+tool, for a pull request, an apl document, or a repository, when no live session works on it. It opens
+a new terminal tab in the checkout running an interactive `claude` session, with the agent's prompt and
+a line saying how to answer `prs`. A pull request (`pull_request`, its address) uses its checkout
+(`<clone_root>/<repository name>`) and the session name `<repository>-<number>`. A document
+(`repository` and `file`, as the agent plans board names them) uses the checkout that holds it and
+the name `<repository>-<file name without .md>`. A repository alone uses the checkout of any pull
+request or document of that repository on the boards, and the name `<repository>-<month day>-<hour minute>`;
+an unknown repository is refused with the names the boards have. Only pull requests are limited to
+`agent_tiers`.
 Opening windows depends on your terminal, so it is off until you set `window_command`: the command
 that opens a window or tab. `prs` adds the session's command line at the end and replaces
 `{directory}` in any argument with the checkout. The command must return once the window or tab is
@@ -449,7 +455,7 @@ The tools:
 | `read_document` | An `.apl` document that the plans board lists, by `repository` and `file`: its type, title, status, tags, author, update date, the pull requests it mentions, and its text without front matter. Needs `agent_plans`. |
 | `list_sessions` | The live agent sessions, with the pull requests and the `.apl` documents each has mentioned. Needs `agent_sessions`. |
 | `message_session` | Sends a message to a session by its id. Needs `agent_sessions`. |
-| `start_session` | Opens a new terminal tab with a session in a pull request's checkout, for a pull request in `agent_tiers` that no live session works on. Needs `agent_sessions` and its `window_command`. |
+| `start_session` | Opens a new terminal tab with a session in the checkout of a pull request (in `agent_tiers`), an apl document, or a repository, when no live session works on it. Needs `agent_sessions` and its `window_command`. |
 | `suggest` | Suggests that you mark a pull request ready or merge it, with a reason. Needs `watcher`. |
 | `search_events` | Searches the history of board events kept on disk, newest first, by words in the summary or detail, board, kind, a start time (`since`, RFC 3339), and `limit` (default 50, at most 500). Needs `events`. |
 | `list_workflows` | The workflows that can be started by hand in the configured repositories, with their inputs and whether agents may start them. Needs `workflows`. |

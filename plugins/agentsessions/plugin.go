@@ -66,11 +66,13 @@ func (sessions *agentSessionsPlugin) Setup(host *plugin.Host) error {
 	for _, tool := range tools(host, provider) {
 		host.AddTool(tool)
 	}
-	if host.Enabled(pullrequests.BoardName) {
+	if host.Enabled(pullrequests.BoardName) || host.Enabled(agentplans.BoardName) {
 		if len(settings.windowCommand) > 0 {
 			host.AddCheck(windowCommandCheck(settings.windowCommand))
 		}
 		host.AddTool(newSessionStarter(provider, settings.windowCommand, sessions.now).tool())
+	}
+	if host.Enabled(pullrequests.BoardName) {
 		host.AddColumn(pullrequests.BoardName, pullRequestColumn(provider))
 		host.AddAction(pullrequests.BoardName, pullRequestMessageAction(provider))
 		host.AddAction(pullrequests.BoardName, commentAction(provider))

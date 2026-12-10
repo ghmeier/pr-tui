@@ -28,6 +28,8 @@ type Doc struct {
 type Row struct {
 	// Repository is the base name of the checkout.
 	Repository string
+	// Checkout is the absolute path of the local clone that holds the document.
+	Checkout string
 	// Path is the absolute path of the document's file.
 	Path string
 	Doc  Doc
