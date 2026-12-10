@@ -21,14 +21,11 @@ func (m *Model) menuOpen() bool {
 
 // matching are the options that contain the typed text, ignoring case, in their own order.
 func (choice *Choice) matching(typed string) []string {
-	if typed == "" {
-		return choice.Options
-	}
 	typed = strings.ToLower(typed)
 	var matches []string
 	for _, option := range choice.Options {
-		if strings.Contains(strings.ToLower(option), typed) {
-			matches = append(matches, option)
+		if strings.Contains(strings.ToLower(option.Label), typed) {
+			matches = append(matches, option.Label)
 		}
 	}
 	return matches

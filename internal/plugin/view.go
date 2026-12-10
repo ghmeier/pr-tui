@@ -189,25 +189,56 @@ func (m *Model) viewTopScreen() string {
 	return strings.Join(lines, "\n")
 }
 
-// maxShownOptions is how many options a choice can number with one key.
-const maxShownOptions = 9
+// maxNumberedOptions is how many options without a key a choice can number.
+const maxNumberedOptions = 9
 
-// shownOptions are the options that have a number key.
-func (choice *Choice) shownOptions() []string {
-	return choice.Options[:min(len(choice.Options), maxShownOptions)]
+// keyedOption is an option of a choice with the key that picks it.
+type keyedOption struct {
+	key   string
+	label string
 }
 
-// line is the status line of a pending choice: the question, the numbered options with the
-// current one in bold, and how to cancel.
+// shownOptions are the options a status-line choice shows, in their order, each with the key
+// that picks it. An option with an unusable key is numbered like one without a key.
+func (choice *Choice) shownOptions() []keyedOption {
+	held := map[string]bool{"esc": true}
+	keyed := make([]bool, len(choice.Options))
+	for index, option := range choice.Options {
+		if option.Key != "" && !held[option.Key] {
+			held[option.Key] = true
+			keyed[index] = true
+		}
+	}
+	var shown []keyedOption
+	nextNumber := 1
+	for index, option := range choice.Options {
+		if keyed[index] {
+			shown = append(shown, keyedOption{key: option.Key, label: option.Label})
+			continue
+		}
+		for nextNumber <= maxNumberedOptions && held[strconv.Itoa(nextNumber)] {
+			nextNumber++
+		}
+		if nextNumber > maxNumberedOptions {
+			continue
+		}
+		shown = append(shown, keyedOption{key: strconv.Itoa(nextNumber), label: option.Label})
+		nextNumber++
+	}
+	return shown
+}
+
+// line is the status line of a pending choice: the question, the options with their keys and
+// the current one in bold, and how to cancel.
 func (choice *Choice) line() string {
 	options := choice.shownOptions()
 	labels := make([]string, len(options))
 	for index, option := range options {
-		label := option
-		if option == choice.Current {
-			label = ui.BoldStyle.Render(option)
+		label := option.label
+		if label == choice.Current {
+			label = ui.BoldStyle.Render(label)
 		}
-		labels[index] = ui.KeyStyle.Render(strconv.Itoa(index+1)) + " " + label
+		labels[index] = ui.KeyStyle.Render(option.key) + " " + label
 	}
 	return ui.KeyStyle.Render(choice.Question) + "  " + strings.Join(labels, "  ") + "  " + ui.HelpLine("esc", "cancel")
 }

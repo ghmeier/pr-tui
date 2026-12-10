@@ -58,9 +58,9 @@ func (outbox *commentOutbox) askWhere(target CommentTarget, body string, addToRe
 		return outbox.postComment(target, body)
 	}
 	outbox.keptComments[target] = body
-	options := []string{postCommentOption}
+	options := []plugin.ChoiceOption{{Key: "p", Label: postCommentOption}}
 	if addToReview != nil {
-		options = append(options, addToReviewOption)
+		options = append(options, plugin.ChoiceOption{Key: "r", Label: addToReviewOption})
 	}
 	options = append(options, offered...)
 	return outbox.selection.Run(plugin.Effect{Choice: &plugin.Choice{

@@ -302,7 +302,7 @@ for every other value its loaded rows have, so a plugin need not know the values
 An action is a key and a `Run` function. `Run` does not do the work. It returns a
 `plugin.Effect` that describes it, and the host carries it out: `Notice` goes in the status
 line, `Command` runs on a background goroutine and a returned error shows as `Failed: ...`,
-`Confirm` asks a question first, `Choice` asks for one of a few numbered options and applies the
+`Confirm` asks a question first, `Choice` asks for one of a few keyed options and applies the
 effect that its `Pick` returns for the one chosen, `Refresh` reloads the board after the command
 succeeds, `After` starts a command once `Command` has succeeded, and `Screen` opens a full-screen
 view. Every board's cells can be copied to the
@@ -510,9 +510,9 @@ hidden from the help line and its key does nothing.
 
 A screen can also offer a board's actions for a value it holds, such as a comment the person
 just wrote, without knowing which plugin supplies them. An action with `Takes` set to a kind
-of value, such as `"comment"`, has no key and is not in the help line. It needs a `Label`, and
+of value, such as `"comment"`, is not bound on the board and is not in the help line; its `Key` is the key that picks it in a choice that offers it. It needs a `Label`, and
 its optional `Applies(selection)` says whether it fits the row. The screen calls
-`selection.Offers(kind)` to list the labels of the actions that take the kind and apply, shows
+`selection.Offers(kind)` to list the actions that take the kind and apply as `ChoiceOption` values, shows
 them as the options of a `Choice`, and calls `selection.RunOffer(label, value)` for the one
 picked. The action reads the value from `selection.Value` in `Run`, and its effect is applied
 like any other. The kind and the value's type are agreed between the plugin that owns the screen

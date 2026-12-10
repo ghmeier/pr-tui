@@ -73,6 +73,15 @@ func (board *pullRequestBoard) reviewerOptions(row Row) []string {
 	return options
 }
 
+// unkeyedOptions are the labels as the options of a choice that has no keys for them.
+func unkeyedOptions(labels []string) []plugin.ChoiceOption {
+	options := make([]plugin.ChoiceOption, len(labels))
+	for index, label := range labels {
+		options[index].Label = label
+	}
+	return options
+}
+
 // reviewLabel counts the comments waiting to be submitted, so that they are not forgotten.
 func (board *pullRequestBoard) reviewLabel(row plugin.Row) string {
 	pending := board.reviews.count(row.(Row).PullRequest.URL)
@@ -185,7 +194,10 @@ func (board *pullRequestBoard) chooseMerge(selection plugin.Selection) plugin.Ef
 	}
 	return plugin.Effect{Choice: &plugin.Choice{
 		Question: "Merge " + pr.Label(),
-		Options:  []string{mergeNowOption, autoMergeOption},
+		Options: []plugin.ChoiceOption{
+			{Key: "m", Label: mergeNowOption},
+			{Key: "a", Label: autoMergeOption},
+		},
 		Pick: func(option string) plugin.Effect {
 			if option == mergeNowOption {
 				return board.mergeNow(selection)
@@ -237,7 +249,7 @@ func (board *pullRequestBoard) chooseReviewer(selection plugin.Selection) plugin
 	pr := pullRequestOf(selection)
 	return plugin.Effect{Choice: &plugin.Choice{
 		Question: "Request review on " + pr.Label() + " from",
-		Options:  board.reviewerOptions(selection.Row.(Row)),
+		Options:  unkeyedOptions(board.reviewerOptions(selection.Row.(Row))),
 		Menu:     true,
 		Pick: func(option string) plugin.Effect {
 			if option == board.teamOption() {

@@ -217,7 +217,7 @@ func TestChoosingToEnableAutoMergeOnADraftMarksItReadyThenEnablesItWithoutAsking
 	model := loadedBoardWith(t, provider)
 	draft := provider.pullRequest(1)
 
-	press(t, model, "m", "2")
+	press(t, model, "m", "a")
 
 	assertCalls(t, provider, draftCall(draft, false), autoMergeCall(draft, true))
 }
@@ -227,7 +227,7 @@ func TestChoosingToDisableAutoMergeDisablesItWithoutAsking(t *testing.T) {
 	model := loadedBoardWith(t, provider)
 	selected := provider.pullRequest(3)
 
-	press(t, model, "down", "m", "2")
+	press(t, model, "down", "m", "a")
 
 	assertCalls(t, provider, autoMergeCall(selected, false))
 }
@@ -237,7 +237,7 @@ func TestChoosingToMergeNowAsksBeforeMerging(t *testing.T) {
 	model := loadedBoardWith(t, provider)
 	selected := provider.pullRequest(3)
 
-	press(t, model, "down", "m", "1")
+	press(t, model, "down", "m", "m")
 	asked := view(model)
 	callsWhileAsking := provider.recorded()
 	press(t, model, "y")
@@ -253,7 +253,7 @@ func TestChoosingToMergeNowOnADraftSaysItIsMarkedReadyThenMarksItReadyAndMerges(
 	model := loadedBoardWith(t, provider)
 	draft := provider.pullRequest(1)
 
-	press(t, model, "m", "1")
+	press(t, model, "m", "m")
 	asked := view(model)
 	press(t, model, "y")
 
@@ -268,7 +268,7 @@ func TestMergingADraftNowDoesNotMergeWhenMarkingItReadyFails(t *testing.T) {
 	provider.fail("SetDraft", errorForTests)
 	model := loadedBoardWith(t, provider)
 
-	press(t, model, "m", "1", "y")
+	press(t, model, "m", "m", "y")
 
 	assertCalls(t, provider, draftCall(provider.pullRequest(1), false))
 	if !strings.Contains(view(model), "Failed: "+errorForTests.Error()) {
@@ -280,7 +280,7 @@ func TestDecliningTheMergeConfirmationMergesNothing(t *testing.T) {
 	provider := newFakeProvider()
 	model := loadedBoardWith(t, provider)
 
-	press(t, model, "m", "1", "n")
+	press(t, model, "m", "m", "n")
 
 	assertCalls(t, provider)
 	if strings.Contains(view(model), "now (squash)?") {
@@ -378,9 +378,9 @@ func TestEditorKeyShowsTheFailureWhenTheWorktreeCannotBeOpened(t *testing.T) {
 var rowRefreshingActions = map[string][]string{
 	"draft":             {"d"},
 	"request review":    {"t", "enter"},
-	"review":            {"a", "1", "y"},
-	"merge now":         {"m", "1", "y"},
-	"enable auto-merge": {"m", "2"},
+	"review":            {"a", "a", "y"},
+	"merge now":         {"m", "m", "y"},
+	"enable auto-merge": {"m", "a"},
 }
 
 func TestActionsReloadOnlyTheChangedPullRequest(t *testing.T) {
@@ -426,7 +426,7 @@ func TestMergedPullRequestDisappearsFromTheBoard(t *testing.T) {
 	model := loadedBoardWith(t, provider)
 	merged, others := provider.pullRequest(1), []PullRequest{provider.pullRequest(3)}
 
-	press(t, model, "m", "1", "y")
+	press(t, model, "m", "m", "y")
 
 	if strings.Contains(view(model), merged.Title) {
 		t.Fatalf("the merged pull request is still listed:\n%s", view(model))
@@ -442,7 +442,7 @@ func TestPullRequestThatStaysOpenAfterAnActionStaysOnTheBoard(t *testing.T) {
 	provider := newFakeProvider()
 	model := loadedBoardWith(t, provider)
 
-	press(t, model, "m", "2")
+	press(t, model, "m", "a")
 
 	assertShown(t, model, provider, provider.pullRequest(1), provider.pullRequest(3))
 }

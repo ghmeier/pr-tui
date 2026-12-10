@@ -174,12 +174,12 @@ func (selection Selection) Latest() Selection {
 	return selection
 }
 
-// Offers lists the labels of the board's actions that take the kind of value and apply to the
-// row as the board has it now, in the order they were added. A screen with a value of that kind
-// shows them as choices. The row's data may have loaded since the screen opened, so Applies sees
+// Offers lists the board's actions that take the kind of value and apply to the row as the board
+// has it now, in the order they were added, as the options of a choice: each has the action's key
+// and label. A screen with a value of that kind shows them as a Choice. The row's data may have loaded since the screen opened, so Applies sees
 // the board's current data rather than this selection's copy, as RunOffer does. It runs the
 // actions' Applies functions, so call it only on the update loop.
-func (selection Selection) Offers(kind string) []string {
+func (selection Selection) Offers(kind string) []ChoiceOption {
 	if selection.latest != nil {
 		latest, found := selection.latest()
 		if !found {
@@ -187,13 +187,13 @@ func (selection Selection) Offers(kind string) []string {
 		}
 		selection = latest
 	}
-	var labels []string
+	var offers []ChoiceOption
 	for _, action := range selection.offerable {
 		if action.Takes == kind && action.offeredFor(selection) {
-			labels = append(labels, action.Label)
+			offers = append(offers, ChoiceOption{Key: action.Key, Label: action.Label})
 		}
 	}
-	return labels
+	return offers
 }
 
 // RunOffer has the host run the board's action with that label for the value, on the row as the
@@ -214,11 +214,13 @@ func (action Action) offeredFor(selection Selection) bool {
 // Action is something that can be done to the selected row, either with a key on the board or,
 // when it takes a kind of value, as an offer from a screen.
 type Action struct {
-	// Key is the key that runs the action. An action that takes a value has none.
+	// Key is the key that runs the action on the board. For an action that takes a value it is
+	// instead the key that picks the action in a choice that offers it, and the board never binds
+	// it.
 	Key string
-	// Takes, when set, is the kind of value the action works on, such as "comment". Such an
-	// action has no key: a screen offers it, by its label, for a value of that kind, and its Run
-	// reads the value from Selection.Value. It is not shown in the help line.
+	// Takes, when set, is the kind of value the action works on, such as "comment". A screen
+	// offers such an action, by its label, for a value of that kind, and its Run reads the value
+	// from Selection.Value. The board does not bind its key and the help line does not show it.
 	Takes string
 	// Applies, when set, says whether the action applies to the selection: a screen offers an
 	// action that takes a value only if it does, and a keyed action that does not apply is hidden
@@ -258,12 +260,22 @@ func (action Action) LabelOf(selection Selection) (label string, applies bool) {
 	return label, label != ""
 }
 
-// Choice asks for one of a few options in the status line, numbered from 1. A number key picks
-// one and esc cancels. Options past the ninth are not shown, unless Menu is set.
+// ChoiceOption is one option of a choice.
+type ChoiceOption struct {
+	// Key picks the option. Without one, the option gets the next free number from 1. A key that
+	// an earlier option already holds, and esc, count as no key.
+	Key   string
+	Label string
+}
+
+// Choice asks for one of a few options in the status line. Each option is picked with its key,
+// so an option keeps its key whichever other options are offered, and esc cancels. Options
+// without a key take the numbers 1 to 9 in order, skipping numbers that another option holds;
+// those past the ninth number are not shown. Menu ignores the keys.
 type Choice struct {
 	Question string
-	Options  []string
-	// Current is marked among the options, or empty.
+	Options  []ChoiceOption
+	// Current is the label of the option to mark, or empty.
 	Current string
 	// Cancel, when set, returns what esc does. Without it esc does nothing.
 	Cancel func() Effect
@@ -273,7 +285,7 @@ type Choice struct {
 	// arrows move the cursor, enter picks the option under it, backspace removes a typed
 	// character, and esc cancels. Every key but ctrl+c goes to the menu, q included.
 	Menu bool
-	// Pick returns what choosing the option does. It runs on the update loop, so it must return
+	// Pick returns what choosing the option with that label does. It runs on the update loop, so it must return
 	// quickly; slow work belongs in the returned Effect's Command.
 	Pick func(option string) Effect
 }

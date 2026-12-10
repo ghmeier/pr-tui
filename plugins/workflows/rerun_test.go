@@ -34,7 +34,7 @@ func TestRerunKeyOnARunStillGoingShowsANoticeAndAsksNothing(t *testing.T) {
 			plugintest.Press(t, model, "x")
 			assertShows(t, model, run.Workflow+" is still running")
 			assertHides(t, model, rerunAllJobs)
-			plugintest.Press(t, model, "1", "y")
+			plugintest.Press(t, model, "f", "y")
 
 			if reruns := provider.rerunRequests(); len(reruns) != 0 {
 				t.Fatalf("re-ran %v", reruns)
@@ -68,7 +68,7 @@ func TestPickingTheFailedJobsAsksToConfirmAndThenRerunsOnlyThose(t *testing.T) {
 	run := runWithStatus(provider, RunStatusFailed)
 	model := startedRunsModel(t, provider, RunStatusFailed)
 
-	plugintest.Press(t, model, "x", "1")
+	plugintest.Press(t, model, "x", "f")
 
 	assertShows(t, model, "Re-run the failed jobs of "+run.Workflow+" "+run.Title+"?")
 	if reruns := provider.rerunRequests(); len(reruns) != 0 {
@@ -88,7 +88,7 @@ func TestPickingAllJobsOfAFailedRunRerunsThemAll(t *testing.T) {
 	run := runWithStatus(provider, RunStatusFailed)
 	model := startedRunsModel(t, provider, RunStatusFailed)
 
-	plugintest.Press(t, model, "x", "2")
+	plugintest.Press(t, model, "x", "a")
 
 	assertShows(t, model, "Re-run all jobs of "+run.Workflow+" "+run.Title+"?")
 
@@ -104,7 +104,7 @@ func TestDecliningTheRerunConfirmationRunsNothingAgain(t *testing.T) {
 	provider := newFakeProvider()
 	model := startedRunsModel(t, provider, RunStatusFailed)
 
-	plugintest.Press(t, model, "x", "1", "n")
+	plugintest.Press(t, model, "x", "f", "n")
 
 	if reruns := provider.rerunRequests(); len(reruns) != 0 {
 		t.Fatalf("re-ran %v", reruns)

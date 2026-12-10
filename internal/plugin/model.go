@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"math"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -975,14 +974,14 @@ func (m *Model) handleChoiceKey(key string) tea.Cmd {
 	if key == "esc" {
 		return m.cancelChoice()
 	}
-	number, err := strconv.Atoi(key)
-	options := m.choice.shownOptions()
-	if err != nil || number < 1 || number > len(options) {
+	shown := m.choice.shownOptions()
+	index := slices.IndexFunc(shown, func(option keyedOption) bool { return option.key == key })
+	if index < 0 {
 		return nil
 	}
-	choice, asked := m.choice, m.asked
+	choice, asked, picked := m.choice, m.asked, shown[index]
 	m.closeChoice()
-	return m.answered(question{board: asked.board, effect: choice.Pick(options[number-1]), offered: asked.offered})
+	return m.answered(question{board: asked.board, effect: choice.Pick(picked.label), offered: asked.offered})
 }
 
 func (m *Model) handleConfirmKey(key string) tea.Cmd {

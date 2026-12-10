@@ -54,7 +54,7 @@ func TestPendingCommentIsSubmittedWithTheLineAndSideItWasWrittenOn(t *testing.T)
 	editorWrites(t, "Looks good", "Overall")
 	model := loadedBoardWith(t, provider)
 
-	press(t, model, append(pressToTheAddedLine(), "c", chooseAddToReview, "a", "3", "y")...)
+	press(t, model, append(pressToTheAddedLine(), "c", chooseAddToReview, "a", "c", "y")...)
 
 	review := Review{Event: ReviewEventComment, Body: "Overall", Comments: []DraftComment{draftAt(addedLineTarget, "Looks good")}}
 	assertCalls(t, provider, reviewCall(provider.pullRequest(1), review))
@@ -65,7 +65,7 @@ func TestLeftArrowMovesAPendingCommentToTheRemovedLine(t *testing.T) {
 	editorWrites(t, "Why remove this?", "")
 	model := loadedBoardWith(t, provider)
 
-	press(t, model, append(pressToTheAddedLine(), "left", "c", chooseAddToReview, "a", "3", "y")...)
+	press(t, model, append(pressToTheAddedLine(), "left", "c", chooseAddToReview, "a", "c", "y")...)
 
 	removedLineTarget := CommentTarget{Path: "first.py", Line: 2, Side: CommentSideOld}
 	review := Review{Event: ReviewEventComment, Comments: []DraftComment{draftAt(removedLineTarget, "Why remove this?")}}
@@ -258,7 +258,7 @@ func TestRequestingChangesWithAnEmptyBodySubmitsNothingAndSaysWhy(t *testing.T) 
 	editorWrites(t, "\n")
 	model := loadedBoardWith(t, provider)
 
-	press(t, model, "a", "2")
+	press(t, model, "a", "r")
 
 	assertCalls(t, provider)
 	assertShows(t, model, "A review that requests changes needs a body.")
@@ -270,7 +270,7 @@ func TestCommentReviewWithoutABodyOrPendingCommentsSubmitsNothingAndSaysWhy(t *t
 	editorWrites(t, "\n")
 	model := loadedBoardWith(t, provider)
 
-	press(t, model, "a", "3")
+	press(t, model, "a", "c")
 
 	assertCalls(t, provider)
 	assertShows(t, model, "A comment review needs a body or pending comments.")
@@ -282,7 +282,7 @@ func TestCommentReviewWithPendingCommentsAndNoBodyIsAcceptedAndNamesTheirCount(t
 	model := loadedBoardWith(t, provider)
 	selected := provider.pullRequest(1)
 
-	press(t, model, append(pressToTheAddedLine(), "c", chooseAddToReview, "a", "3")...)
+	press(t, model, append(pressToTheAddedLine(), "c", chooseAddToReview, "a", "c")...)
 	asked := view(model)
 	press(t, model, "y")
 
@@ -298,7 +298,7 @@ func TestApprovalWithoutABodyIsAskedWithoutMentioningPendingComments(t *testing.
 	model := loadedBoardWith(t, provider)
 	selected := provider.pullRequest(1)
 
-	press(t, model, "a", "1")
+	press(t, model, "a", "a")
 	asked := view(model)
 	press(t, model, "y")
 
@@ -314,7 +314,7 @@ func TestConfirmingSubmitsTheEventTheBodyAndAllDrafts(t *testing.T) {
 	model := loadedBoardWith(t, provider)
 	selected := provider.pullRequest(1)
 
-	press(t, model, append(pressToTheAddedLine(), "c", chooseAddToReview, "left", "c", chooseAddToReview, "a", "2", "y")...)
+	press(t, model, append(pressToTheAddedLine(), "c", chooseAddToReview, "left", "c", chooseAddToReview, "a", "r", "y")...)
 
 	removedLineTarget := CommentTarget{Path: "first.py", Line: 2, Side: CommentSideOld}
 	review := Review{
@@ -329,7 +329,7 @@ func TestSubmittingNamesThePullRequestInItsNoticeWhileItWorks(t *testing.T) {
 	editorWrites(t, "")
 	model := loadedBoardWith(t, provider)
 
-	press(t, model, "a", "1")
+	press(t, model, "a", "a")
 	model.Update(keyMessage("y"))
 
 	assertShows(t, model, "Submitting review of "+provider.pullRequest(1).Label())
@@ -339,11 +339,11 @@ func TestDecliningTheReviewSubmitsNothingAndKeepsTheDraftsAndTheBody(t *testing.
 	provider := newFakeProvider()
 	session := editorWrites(t, "Draft", "My body", "")
 	model := loadedBoardWith(t, provider)
-	press(t, model, append(pressToTheAddedLine(), "c", chooseAddToReview, "a", "3", "n")...)
+	press(t, model, append(pressToTheAddedLine(), "c", chooseAddToReview, "a", "c", "n")...)
 
 	assertCalls(t, provider)
 	assertShows(t, model, "· 1 pending")
-	press(t, model, "a", "3")
+	press(t, model, "a", "c")
 
 	if len(session.opened) != 3 || session.opened[2] != "My body" {
 		t.Fatalf("the editor was opened with %q", session.opened)
@@ -355,9 +355,9 @@ func TestSuccessfulSubmissionClearsTheDraftsAndTheBody(t *testing.T) {
 	session := editorWrites(t, "Draft", "My body", "")
 	model := loadedBoardWith(t, provider)
 
-	press(t, model, append(pressToTheAddedLine(), "c", chooseAddToReview, "a", "3", "y")...)
+	press(t, model, append(pressToTheAddedLine(), "c", chooseAddToReview, "a", "c", "y")...)
 	assertDoesNotShow(t, model, "pending")
-	press(t, model, "a", "3")
+	press(t, model, "a", "c")
 
 	if len(session.opened) != 3 || session.opened[2] != "" {
 		t.Fatalf("the editor was opened with %q", session.opened)
@@ -370,9 +370,9 @@ func TestFailedSubmissionKeepsTheDraftsAndTheBody(t *testing.T) {
 	session := editorWrites(t, "Draft", "My body", "")
 	model := loadedBoardWith(t, provider)
 
-	press(t, model, append(pressToTheAddedLine(), "c", chooseAddToReview, "a", "3", "y")...)
+	press(t, model, append(pressToTheAddedLine(), "c", chooseAddToReview, "a", "c", "y")...)
 	assertShows(t, model, "Failed: "+errorForTests.Error(), "· 1 pending")
-	press(t, model, "a", "3")
+	press(t, model, "a", "c")
 
 	if len(session.opened) != 3 || session.opened[2] != "My body" {
 		t.Fatalf("the editor was opened with %q", session.opened)
@@ -388,7 +388,7 @@ func TestReviewKeyOnAScreenAsksThenSubmits(t *testing.T) {
 			selected := provider.pullRequest(1)
 			press(t, model, opener...)
 
-			press(t, model, "a", "1")
+			press(t, model, "a", "a")
 			asked := view(model)
 			press(t, model, "y")
 
@@ -411,7 +411,7 @@ func TestDiffScreenShowsPostedReviewCommentsAsSoonAsTheSubmissionFinishes(t *tes
 	press(t, model, "up")
 	assertDoesNotShow(t, model, "Posted by the review")
 
-	press(t, model, "a", "3", "y")
+	press(t, model, "a", "c", "y")
 
 	assertShows(t, model, "Posted by the review")
 }

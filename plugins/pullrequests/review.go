@@ -8,6 +8,17 @@ import (
 	"github.com/ghmeier/pr-tui/internal/plugin"
 )
 
+// key picks the event in the choice of review kinds.
+func (event ReviewEvent) key() string {
+	switch event {
+	case ReviewEventRequestChanges:
+		return "r"
+	case ReviewEventComment:
+		return "c"
+	}
+	return "a"
+}
+
 func (event ReviewEvent) label() string {
 	switch event {
 	case ReviewEventRequestChanges:
@@ -28,9 +39,9 @@ func (board *pullRequestBoard) review(selection plugin.Selection) plugin.Effect 
 	if pr.Author == row.Viewer {
 		return board.writeReviewBody(selection, ReviewEventComment)
 	}
-	options := make([]string, len(reviewEvents))
+	options := make([]plugin.ChoiceOption, len(reviewEvents))
 	for index, event := range reviewEvents {
-		options[index] = event.label()
+		options[index] = plugin.ChoiceOption{Key: event.key(), Label: event.label()}
 	}
 	return plugin.Effect{Choice: &plugin.Choice{
 		Question: "Review " + pr.Label(),

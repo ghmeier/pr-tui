@@ -190,7 +190,7 @@ func TestSavingAReplyOffersPostingAndOtherPluginsButNotTheReview(t *testing.T) {
 
 	press(t, model, "p", "j", "c")
 
-	assertShows(t, model, commentQuestion, postOptionLine, "2 "+recipient.label)
+	assertShows(t, model, commentQuestion, postOptionLine, "1 "+recipient.label)
 	assertDoesNotShow(t, model, addToReviewOption)
 	assertCalls(t, provider)
 }
@@ -226,7 +226,7 @@ func TestPostingLoadsTheConversationAgainAndKeepsTheSelectedEntry(t *testing.T) 
 	posted := ConversationEntry{Author: "me", Body: "Thanks", Created: time.Now()}
 	provider.conversation = append(slices.Clone(provider.conversation), posted)
 
-	press(t, model, "1")
+	press(t, model, "p")
 
 	assertShows(t, model, posted.Body)
 	assertOnlyMarked(t, model, provider.conversation[1])
@@ -239,7 +239,7 @@ func TestChoosingAnotherPluginsActionHandsItTheReplyTarget(t *testing.T) {
 	editorWrites(t, "Thanks")
 	model := modelWithRecipient(t, provider, recipient)
 
-	press(t, model, "p", "j", "c", "2")
+	press(t, model, "p", "j", "c", "1")
 
 	expected := Comment{PullRequest: provider.pullRequest(1), Target: replyTargetFor(provider.conversation[0]), Body: "Thanks"}
 	if len(recipient.received) != 1 || !reflect.DeepEqual(recipient.received[0], expected) {
