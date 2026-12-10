@@ -33,29 +33,29 @@ func readDocumentTool() plugin.Tool {
 	}
 }
 
+// documentContents is a document as an agent reads it.
+type documentContents struct {
+	Repository   string   `json:"repository"`
+	File         string   `json:"file"`
+	Type         string   `json:"type"`
+	Title        string   `json:"title"`
+	Status       string   `json:"status"`
+	Tags         []string `json:"tags"`
+	Author       string   `json:"author"`
+	Updated      string   `json:"updated"`
+	PullRequests []int    `json:"pull_requests"`
+	Text         string   `json:"text"`
+}
+
 func readDocument(row Row) (any, error) {
 	body, err := os.ReadFile(row.Path)
 	if err != nil {
 		return nil, fmt.Errorf("read %s in %s: %w", row.Doc.File, row.Repository, err)
 	}
-	tags := row.Doc.Tags
-	if tags == nil {
-		tags = []string{}
-	}
-	pullRequests := row.Doc.PullRequestNumbers
-	if pullRequests == nil {
-		pullRequests = []int{}
-	}
-	return map[string]any{
-		"repository":    row.Repository,
-		"file":          row.Doc.File,
-		"type":          row.Doc.Type,
-		"title":         row.Doc.Title,
-		"status":        row.Doc.Status,
-		"tags":          tags,
-		"author":        row.Doc.Author,
-		"updated":       row.Doc.Updated,
-		"pull_requests": pullRequests,
-		"text":          withoutFrontMatter(string(body)),
+	return documentContents{
+		Repository: row.Repository, File: row.Doc.File, Type: row.Doc.Type, Title: row.Doc.Title,
+		Status: row.Doc.Status, Tags: append([]string{}, row.Doc.Tags...), Author: row.Doc.Author,
+		Updated: row.Doc.Updated, PullRequests: append([]int{}, row.Doc.PullRequestNumbers...),
+		Text: withoutFrontMatter(string(body)),
 	}, nil
 }

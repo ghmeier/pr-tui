@@ -82,9 +82,9 @@ type boardFixture struct {
 	signIn pullrequests.PullRequest
 	// tidy is on a branch that no session is on.
 	tidy pullrequests.PullRequest
-	// planCheckout is the path of a checkout whose documents the agent plans board lists, or
+	// planSettings is the [agent_plans] table that lists documents on the agent plans board, or
 	// empty to leave that board out.
-	planCheckout string
+	planSettings string
 }
 
 func newBoardFixture() boardFixture {
@@ -145,7 +145,7 @@ func (fixture boardFixture) host(t *testing.T, provider *fakeProvider, others ..
 	registerFake(t, provider)
 	pullRequestProvider := &pullrequeststest.Provider{Source: fixture.source, Open: []pullrequests.PullRequest{fixture.signIn, fixture.tidy}}
 	enabled := []string{fmt.Sprintf("%q", pullrequests.BoardName), fmt.Sprintf("%q", pluginName)}
-	if fixture.planCheckout != "" {
+	if fixture.planSettings != "" {
 		enabled = append(enabled, fmt.Sprintf("%q", agentplans.BoardName))
 	}
 	for _, other := range others {
@@ -163,8 +163,8 @@ func (fixture boardFixture) host(t *testing.T, provider *fakeProvider, others ..
 		}
 		text = strings.Replace(text, "provider = \"fake\"\n", "provider = \"fake\"\nwindow_command = ["+strings.Join(quoted, ", ")+"]\n", 1)
 	}
-	if fixture.planCheckout != "" {
-		text += fmt.Sprintf("[agent_plans]\nprovider = %q\nrepositories = [%q]\n", registerPlanProvider(), fixture.planCheckout)
+	if fixture.planSettings != "" {
+		text += fixture.planSettings
 	}
 	if fixture.toolAddress != "" {
 		text += fmt.Sprintf("[mcp]\naddress = %q\n", fixture.toolAddress)
