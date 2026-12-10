@@ -1,9 +1,9 @@
 ---
 title: Keyed choices and messages to the watcher
 type: plan
-status: draft
+status: active
 created: 2026-12-10
-next_step: Get approval, then dispatch the keyed choices step
+next_step: Keyed choices step dispatched to an implementer on keyed-choices
 tags: [host, watcher]
 updated: 2026-12-10
 ---
