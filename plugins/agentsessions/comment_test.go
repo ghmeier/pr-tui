@@ -2,7 +2,6 @@ package agentsessions
 
 import (
 	"flag"
-	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -82,96 +81,6 @@ func (fixture boardFixture) replyTo(pullRequest pullrequests.PullRequest, author
 	return comment
 }
 
-func TestCommentMessageNamesThePullRequestTheLineAndHasTheCommentLast(t *testing.T) {
-	fixture := newBoardFixture()
-	comment := fixture.commentOn(fixture.signIn, "Please rename this.")
-	target := comment.Target
-
-	text := commentMessage(comment)
-
-	expected := prefillFor(fixture) + fmt.Sprintf("\nFile: %s, line %d (new side)\n\n%s", target.Path, target.Line, comment.Body)
-	if text != expected {
-		t.Fatalf("message = %q, expected %q", text, expected)
-	}
-}
-
-func TestCommentMessageForAWholeFileCommentNamesTheFileAndNoLine(t *testing.T) {
-	fixture := newBoardFixture()
-	comment := fixture.commentOn(fixture.signIn, "This file should be split up.")
-	comment.Target = pullrequests.CommentTarget{Path: comment.Target.Path, WholeFile: true}
-
-	text := commentMessage(comment)
-
-	expected := prefillFor(fixture) + fmt.Sprintf("\nFile: %s (whole file)\n\n%s", comment.Target.Path, comment.Body)
-	if text != expected {
-		t.Fatalf("message = %q, expected %q", text, expected)
-	}
-	if strings.Contains(text, "line") && strings.Contains(text, "side)") {
-		t.Fatalf("a whole-file message should not name a line: %q", text)
-	}
-}
-
-func TestCommentMessageOnTheOldSideSaysSo(t *testing.T) {
-	fixture := newBoardFixture()
-	comment := fixture.commentOn(fixture.signIn, "Why remove this?")
-	comment.Target.Side = pullrequests.CommentSideOld
-
-	text := commentMessage(comment)
-
-	if !strings.Contains(text, fmt.Sprintf("File: %s, line %d (old side)", comment.Target.Path, comment.Target.Line)) {
-		t.Fatalf("message = %q", text)
-	}
-}
-
-func TestCommentMessageForAReplyNamesWhoseCommentItAnswers(t *testing.T) {
-	fixture := newBoardFixture()
-	comment := fixture.replyTo(fixture.signIn, "reviewer", "Done.")
-	target := comment.Target
-
-	text := commentMessage(comment)
-
-	expected := prefillFor(fixture) + fmt.Sprintf("\nFile: %s, line %d (new side)\nIn reply to %s's comment\n\n%s", target.Path, target.Line, target.ReplyAuthor, comment.Body)
-	if text != expected {
-		t.Fatalf("message = %q, expected %q", text, expected)
-	}
-}
-
-func TestCommentMessageForAConversationCommentReplacesTheFileLine(t *testing.T) {
-	fixture := newBoardFixture()
-	comment := fixture.commentOn(fixture.signIn, "Thanks.")
-	comment.Target = pullrequests.CommentTarget{Conversation: true}
-
-	text := commentMessage(comment)
-
-	expected := prefillFor(fixture) + "\nComment on the conversation\n\n" + comment.Body
-	if text != expected || strings.Contains(text, "File:") {
-		t.Fatalf("message = %q, expected %q", text, expected)
-	}
-}
-
-func TestCommentMessageForAConversationReplyNamesTheAuthorItAnswers(t *testing.T) {
-	fixture := newBoardFixture()
-	comment := fixture.commentOn(fixture.signIn, "Thanks.")
-	comment.Target = pullrequests.CommentTarget{Conversation: true, ReplyAuthor: "reviewer"}
-
-	text := commentMessage(comment)
-
-	expected := prefillFor(fixture) + "\nComment on the conversation, in reply to " + comment.Target.ReplyAuthor + "\n\n" + comment.Body
-	if text != expected {
-		t.Fatalf("message = %q, expected %q", text, expected)
-	}
-}
-
-func TestCommentMessageForANewCommentSaysNothingAboutAReply(t *testing.T) {
-	fixture := newBoardFixture()
-
-	text := commentMessage(fixture.commentOn(fixture.signIn, "Fine."))
-
-	if strings.Contains(text, "In reply to") {
-		t.Fatalf("message = %q", text)
-	}
-}
-
 // probedModel opens the probe screen on the first pull request, which is the sign-in one.
 func probedModel(t *testing.T, fixture boardFixture, provider *fakeProvider, probe *commentProbe) *plugin.Model {
 	t.Helper()
@@ -216,7 +125,7 @@ func TestOfferedCommentGoesToTheOnlySessionAtOnceWithoutAnEditor(t *testing.T) {
 
 	plugintest.Press(t, model, "o")
 
-	if len(provider.sent) != 1 || provider.sent[0].session.ID != session.ID || provider.sent[0].text != commentMessage(probe.comment) {
+	if len(provider.sent) != 1 || provider.sent[0].session.ID != session.ID || provider.sent[0].text != probe.comment.Message() {
 		t.Fatalf("sent = %+v", provider.sent)
 	}
 	if len(editor.opened) != 0 {
@@ -241,7 +150,7 @@ func TestOfferedCommentAsksWhichSessionWhenSeveralWorkOnThePullRequest(t *testin
 	if !strings.Contains(asked, "Send to which session?") || !strings.Contains(asked, first.Name) || !strings.Contains(asked, second.Name) || sentBeforeAnswer != 0 {
 		t.Fatalf("status = %q, sent before the answer = %d", asked, sentBeforeAnswer)
 	}
-	if len(provider.sent) != 1 || provider.sent[0].session.ID != second.ID || provider.sent[0].text != commentMessage(probe.comment) {
+	if len(provider.sent) != 1 || provider.sent[0].session.ID != second.ID || provider.sent[0].text != probe.comment.Message() {
 		t.Fatalf("sent = %+v", provider.sent)
 	}
 }

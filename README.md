@@ -203,7 +203,7 @@ Diff view keys:
 | `↑` / `↓`, mouse wheel | Move the line cursor by a line |
 | `pgup` / `pgdn`, `b` / `space` | Move the line cursor by a page |
 | `s` | Toggle split and unified layouts; a file that was added or deleted opens unified, and the key changes only that file |
-| `c` | Write a comment in your editor on the line under the cursor, then choose where it goes: post it now (`p`), add it to the pending review (`r`), or, when the agent sessions plugin finds a session working on the pull request, send it to that session (`s`). Esc keeps the text for the next `c` on that line. Each file starts with a dim "whole file" row; `c` on it comments on the file as a whole, which is posted at once (or sent to a session) because a review cannot carry it, and comments already on the file show under that row. On a posted thread it replies, with the same choice minus the review (a reply is posted at once when nothing else is offered), and on a pending comment it edits it (saving nothing removes it) |
+| `c` | Write a comment in your editor on the line under the cursor, then choose where it goes: post it now (`p`), add it to the pending review (`r`), or, when the agent sessions plugin finds a session working on the pull request, send it to that session (`s`) or, when the watcher plugin is on, to the watcher (`w`). Esc keeps the text for the next `c` on that line. Each file starts with a dim "whole file" row; `c` on it comments on the file as a whole, which is posted at once (or sent to a session) because a review cannot carry it, and comments already on the file show under that row. On a posted thread it replies, with the same choice minus the review (a reply is posted at once when nothing else is offered), and on a pending comment it edits it (saving nothing removes it) |
 | `d` | Mark a draft ready for review, or convert a ready pull request back to draft; the help line shows which |
 | `t` | Request review from the team or one of its members, as on the board; hidden when nobody is left to ask |
 | `m` | Merge now (squash, after a confirmation, key `m`), or enable or disable auto-merge (squash, key `a`). A draft is marked ready for review first |
@@ -229,7 +229,7 @@ Description view keys:
 | --- | --- |
 | `j` / `k` | Select the next or previous comment, and scroll to it; `k` from the first comment selects none. Scrolling with the arrow keys, the mouse wheel, `space`, `b`, `home`, or `end` does not change the selection |
 | `↑` / `↓`, `pgup` / `pgdn`, `space` / `b` | Scroll by a line or a page; `home` and `end` go to the ends, and the status line shows which lines are on screen |
-| `c` | Write a comment on the conversation in your editor. With a comment selected it is a reply: the editor opens with `@author` and the start of that comment quoted, as the quote reply on github.com does. A conversation has no threads, so the reply is a new comment. Saving asks where it goes: post it to the pull request, or hand it to another plugin's action when one is offered. Escaping that question keeps the text for the next `c` on the same comment |
+| `c` | Write a comment on the conversation in your editor. With a comment selected it is a reply: the editor opens with `@author` and the start of that comment quoted, as the quote reply on github.com does. A conversation has no threads, so the reply is a new comment. Saving asks where it goes: post it to the pull request, or hand it to another plugin's action when one is offered, such as sending it to the watcher (`w`) when the watcher plugin is on. Escaping that question keeps the text for the next `c` on the same comment |
 | `e` | Edit the title and the description in your editor: the title on the first line, a blank line, then the description. Saving changes either or both; an empty title is refused. Comments are not part of what you edit |
 | `d` | Mark a draft ready for review, or convert a ready pull request back to draft; the help line shows which |
 | `t` | Request review from the team or one of its members, as on the board; hidden when nobody is left to ask |
@@ -486,7 +486,10 @@ request's State column and as a row on the Watcher board, and you act on it with
 board's own keys, `d` to mark it ready and `m` to merge. A suggestion clears itself when anything
 happens to that pull request, including it leaving the board, and a new suggestion for the same pull
 request and action replaces the old one. On the pull request board, `w` opens the suggestions for
-the selected pull request with their reasons; the key is only offered while there is one.
+the selected pull request with their reasons; the key is only offered while there is one. `C` writes
+a message about the selected pull request in your editor, opened on the same few lines as `c` does
+for a session, and queues it for the watcher, which reads it on its next turn; saving it unchanged
+sends nothing. It works for any pull request, whether or not a session works on it.
 
 Its scope is `[watcher] tiers`, by default your own pull requests. `[pull_requests] agent_tiers` is
 the hard limit for every agent, so a tier listed in `tiers` that `agent_tiers` lacks can be read and

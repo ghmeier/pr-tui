@@ -2,6 +2,7 @@ package pullrequests
 
 import (
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -74,6 +75,14 @@ type PullRequest struct {
 	UpdatedAt      time.Time
 	RequestedUsers []string
 	RequestedTeams []string
+}
+
+// MessagePrefill is what a message about the pull request starts with: enough to tell the
+// receiver exactly which pull request the text is about, and an empty line to write on.
+func (pullRequest PullRequest) MessagePrefill() string {
+	repository := pullRequest.Repository
+	return fmt.Sprintf("About pull request %s/%s#%d: %s\nURL: %s\nBranch: %s\n\n",
+		repository.Owner, repository.Name, pullRequest.Number, pullRequest.Title, pullRequest.URL, pullRequest.HeadBranch)
 }
 
 // TimelineKind is what happened in a TimelineItem.
@@ -150,6 +159,34 @@ type Comment struct {
 	PullRequest PullRequest
 	Target      CommentTarget
 	Body        string
+}
+
+// Message is the text sent for a comment: the pull request it is on, where in the diff it
+// is, and the comment.
+func (comment Comment) Message() string {
+	return strings.TrimRight(comment.PullRequest.MessagePrefill(), "\n") + "\n" + commentLines(comment.Target) + "\n\n" + comment.Body
+}
+
+// commentLines say where the comment is, which is a line of a file or the conversation, and who it answers.
+func commentLines(target CommentTarget) string {
+	if target.Conversation {
+		if target.ReplyAuthor != "" {
+			return "Comment on the conversation, in reply to " + target.ReplyAuthor
+		}
+		return "Comment on the conversation"
+	}
+	lines := fmt.Sprintf("File: %s (whole file)", target.Path)
+	if !target.WholeFile {
+		side := "new"
+		if target.Side == CommentSideOld {
+			side = "old"
+		}
+		lines = fmt.Sprintf("File: %s, line %d (%s side)", target.Path, target.Line, side)
+	}
+	if target.ReplyTo != 0 {
+		lines += fmt.Sprintf("\nIn reply to %s's comment", target.ReplyAuthor)
+	}
+	return lines
 }
 
 func (target CommentTarget) label() string {
