@@ -367,3 +367,41 @@ func TestRunOfferSaysTheActionNoLongerAppliesWhenTheBoardLostTheRow(t *testing.T
 		t.Fatalf("ran with %v, notice = %q", offered.ranWith, model.current().notice)
 	}
 }
+
+func ranNothing(Selection) Effect { return Effect{} }
+
+// selectionOnBoardWith is the selection that an action on "x" received, on a board that also has
+// the actions.
+func selectionOnBoardWith(t *testing.T, actions ...Action) Selection {
+	t.Helper()
+	var selection Selection
+	board := boardOpeningScreen(&selection, &fakeScreen{title: "details"})
+	board.Actions = append(board.Actions, actions...)
+	plugintest.Press(t, modelForBoard(t, board), "x")
+	return selection
+}
+
+func TestActionLabelIsTheLabelOfTheKeyedActionThatApplies(t *testing.T) {
+	selection := selectionOnBoardWith(t, Action{Key: "c", Label: "message", Run: ranNothing})
+
+	label, applies := selection.ActionLabel("c")
+
+	if !applies || label != "message" {
+		t.Fatalf("label = %q, applies = %v", label, applies)
+	}
+}
+
+func TestActionLabelReportsNothingForAKeyWhoseActionsDoNotApply(t *testing.T) {
+	selection := selectionOnBoardWith(t,
+		Action{Key: "c", Label: "declined", Applies: func(Selection) bool { return false }, Run: ranNothing},
+		Action{Key: "n", Label: "takes a value", Takes: offeredKind, Run: ranNothing},
+	)
+
+	_, appliesDeclined := selection.ActionLabel("c")
+	_, appliesTakingValue := selection.ActionLabel("n")
+	_, appliesMissing := selection.ActionLabel("z")
+
+	if appliesDeclined || appliesTakingValue || appliesMissing {
+		t.Fatalf("applies = %v, %v, %v", appliesDeclined, appliesTakingValue, appliesMissing)
+	}
+}

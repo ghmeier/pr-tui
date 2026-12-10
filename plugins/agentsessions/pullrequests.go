@@ -19,16 +19,9 @@ func worksOnPullRequest(session Session, pullRequest pullrequests.PullRequest) b
 }
 
 func pullRequestColumn(provider Provider) plugin.Column {
-	return sessionColumn(provider, pullrequests.StateColumn, func(rows []plugin.Row) map[string]matcher {
-		matchers := map[string]matcher{}
-		for _, row := range rows {
-			if pullRequestRow, isPullRequest := row.(pullrequests.Row); isPullRequest {
-				pullRequest := pullRequestRow.PullRequest
-				matchers[row.Key()] = func(session Session) bool { return worksOnPullRequest(session, pullRequest) }
-			}
-		}
-		return matchers
-	})
+	return sessionColumn(provider, pullrequests.StateColumn, matchRows(func(session Session, row pullrequests.Row) bool {
+		return worksOnPullRequest(session, row.PullRequest)
+	}))
 }
 
 func pullRequestMessageAction(provider Provider) plugin.Action {

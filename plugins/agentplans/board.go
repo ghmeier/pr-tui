@@ -12,6 +12,10 @@ import (
 // rest.
 const shownPullRequests = 3
 
+// StatusColumn is the header of the Status column, which other plugins can add their own marks to
+// by setting Column.Within to it.
+const StatusColumn = "Status"
+
 // noStatus is the facet value of a document that has no status.
 const noStatus = "none"
 
@@ -41,7 +45,7 @@ func board(settings settings) plugin.Board {
 			plugin.TextColumn("Type", 12, false, func(row plugin.Row) string { return row.(Row).Doc.Type }),
 			plugin.TextColumn("Title", 0, true, func(row plugin.Row) string { return row.(Row).Doc.Title }),
 			plugin.TextColumn("Author", 20, false, func(row plugin.Row) string { return row.(Row).Doc.Author }),
-			plugin.TextColumn("Status", 12, false, func(row plugin.Row) string { return row.(Row).Doc.Status }),
+			plugin.TextColumn(StatusColumn, 12, false, func(row plugin.Row) string { return row.(Row).Doc.Status }),
 			plugin.TextColumn("Tags", 30, false, func(row plugin.Row) string { return strings.Join(row.(Row).Doc.Tags, ", ") }),
 			plugin.TextColumn("Updated", 0, false, func(row plugin.Row) string { return row.(Row).Doc.Updated }),
 			{Header: "Pull requests", Cell: func(row plugin.Row, _ any) []ui.Segment {

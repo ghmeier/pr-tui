@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -108,6 +109,7 @@ func TestListSessionsReportsEachSessionAndTheNewestComesFirst(t *testing.T) {
 	newer := fixture.mentioning("storefront-2", fixture.tidy)
 	newer.LastActive = older.LastActive.Add(time.Hour)
 	newer.Status = StatusBusy
+	newer.Documents = []string{"plan/2026-11-25-sign-in.md"}
 	client := fixture.serve(t, &fakeProvider{sessions: []Session{older, newer}})
 
 	text, failed := client.Call(t, "list_sessions", nil)
@@ -122,6 +124,9 @@ func TestListSessionsReportsEachSessionAndTheNewestComesFirst(t *testing.T) {
 	mention := fmt.Sprintf("%s/%s#%d", fixture.source.Owner, fixture.source.Name, fixture.tidy.Number)
 	if len(listed[0].PullRequests) != 1 || listed[0].PullRequests[0] != mention {
 		t.Fatalf("pull requests = %v, expected %q", listed[0].PullRequests, mention)
+	}
+	if !slices.Equal(listed[0].Documents, newer.Documents) || len(listed[1].Documents) != 0 {
+		t.Fatalf("documents = %v and %v, expected %v and none", listed[0].Documents, listed[1].Documents, newer.Documents)
 	}
 }
 

@@ -44,6 +44,20 @@ func sessionColumn(provider Provider, within string, matchersFor func(rows []plu
 	}
 }
 
+// matchRows makes the matchers for the rows of type Row from whether a session works on a row.
+// Rows of any other type are left out, because another plugin's rows may share the board.
+func matchRows[Row plugin.Row](works func(Session, Row) bool) func([]plugin.Row) map[string]matcher {
+	return func(rows []plugin.Row) map[string]matcher {
+		matchers := map[string]matcher{}
+		for _, row := range rows {
+			if typed, isType := row.(Row); isType {
+				matchers[row.Key()] = func(session Session) bool { return works(session, typed) }
+			}
+		}
+		return matchers
+	}
+}
+
 // matchingSessions lists the sessions once and delivers, for each row key, the ones that match.
 func matchingSessions(provider Provider, matchers map[string]matcher) (map[string]any, error) {
 	sessions, err := provider.Sessions()

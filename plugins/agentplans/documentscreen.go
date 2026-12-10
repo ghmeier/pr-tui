@@ -10,6 +10,13 @@ import (
 	"github.com/ghmeier/pr-tui/internal/ui"
 )
 
+// messageKey and watchKey are keys that other plugins add to the board, and that the document
+// screen passes on to them.
+const (
+	messageKey = "c"
+	watchKey   = "C"
+)
+
 type documentLoadedMessage struct {
 	key  string
 	body string
@@ -117,8 +124,8 @@ func (screen *documentScreen) handleKey(key string) (plugin.Screen, tea.Cmd) {
 		return nil, nil
 	case "v":
 		return screen, screen.selection.Run(screen.settings.openInEditor(screen.row))
-	case statusKey:
-		return screen, screen.selection.RunAction(statusKey)
+	case statusKey, messageKey, watchKey:
+		return screen, screen.selection.RunAction(key)
 	}
 	return screen, nil
 }
@@ -142,6 +149,13 @@ func (screen *documentScreen) Status() string {
 	return screen.viewport.Position(len(screen.lines), screen.rows())
 }
 
+// Help lists the keys that other plugins add to the board only while they apply to the document.
 func (screen *documentScreen) Help() []string {
-	return []string{"↑/↓", "scroll", "pgup/pgdn", "page", "v", screen.settings.editor.Name, statusKey, "status"}
+	help := []string{"↑/↓", "scroll", "pgup/pgdn", "page", "v", screen.settings.editor.Name, statusKey, "status"}
+	for _, key := range []string{messageKey, watchKey} {
+		if label, applies := screen.selection.ActionLabel(key); applies {
+			help = append(help, key, label)
+		}
+	}
+	return help
 }

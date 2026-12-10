@@ -259,18 +259,23 @@ the rest of the board works with older versions. When `pull_requests` is on too,
 `Plan` column with the title of the document linked to each pull request's branch with `apl link
 <document> --branch <name>`, and `+N` when more documents are linked.
 
+When `agent_sessions` is on too, a document that a live agent session has mentioned gets a 🤖 at the
+end of its Status column, and `c` messages that session, from the board or from the document.
+
 ## Agent sessions
 
 The `agent_sessions` plugin finds the live Claude Code sessions (the ones `claude agents` lists)
 that are working on each pull request, and sends them a message. It is off until you add
 `"agent_sessions"` to `plugins`, it needs `claude` on your `PATH` and logged in, and it adds to the
-pull request board when `pull_requests` is on.
+pull request board when `pull_requests` is on, and to the plans board when `agent_plans` is on.
 
 A pull request with one or more matching sessions gets a 🤖 at the end of its State column. A
 session matches a pull request when it has mentioned the pull request's address (prs reads the last
 2 MiB of the session's transcript under `~/.claude/projects`), or when it is on the pull request's
 head branch in a checkout of the same repository. A session in a worktree counts as a session of the
-main checkout.
+main checkout. On the plans board, a document is marked when a session in a checkout of the same
+repository has mentioned its `.apl` path; `c` there names the document, its file, its repository,
+and its status.
 
 `c` writes a message about the selected pull request in your editor, opened on a few lines naming
 the pull request, its address, and its branch, and sends what you save to the session. With several
@@ -439,7 +444,7 @@ The tools:
 | `list_pull_requests` | The open pull requests on the board: repository, number, title, address, author, whether you are the author, draft, branches, review decision, conflict, auto-merge, requested reviewers, the tier the `order` setting places it in, every tier it is in (`tiers`), whether `agent_tiers` lets agents change it (`agents_may_change`), and the text of every column's cell. |
 | `pull_request_conversation` | A pull request's description, its conversation, and its review comments. |
 | `enable_auto_merge` | Turns on auto-merge with a squash commit. It refuses a draft, and a pull request outside `agent_tiers`. |
-| `list_sessions` | The live agent sessions, with the pull requests each has mentioned. Needs `agent_sessions`. |
+| `list_sessions` | The live agent sessions, with the pull requests and the `.apl` documents each has mentioned. Needs `agent_sessions`. |
 | `message_session` | Sends a message to a session by its id. Needs `agent_sessions`. |
 | `start_session` | Opens a new terminal tab with a session in a pull request's checkout, for a pull request in `agent_tiers` that no live session works on. Needs `agent_sessions` and its `window_command`. |
 | `suggest` | Suggests that you mark a pull request ready or merge it, with a reason. Needs `watcher`. |

@@ -14,6 +14,7 @@ import (
 	"github.com/ghmeier/pr-tui/internal/config/configtest"
 	"github.com/ghmeier/pr-tui/internal/plugin"
 	"github.com/ghmeier/pr-tui/internal/plugin/plugintest"
+	"github.com/ghmeier/pr-tui/plugins/agentplans"
 	"github.com/ghmeier/pr-tui/plugins/pullrequests"
 	"github.com/ghmeier/pr-tui/plugins/pullrequests/pullrequeststest"
 )
@@ -81,6 +82,9 @@ type boardFixture struct {
 	signIn pullrequests.PullRequest
 	// tidy is on a branch that no session is on.
 	tidy pullrequests.PullRequest
+	// planCheckout is the path of a checkout whose documents the agent plans board lists, or
+	// empty to leave that board out.
+	planCheckout string
 }
 
 func newBoardFixture() boardFixture {
@@ -141,6 +145,9 @@ func (fixture boardFixture) host(t *testing.T, provider *fakeProvider, others ..
 	registerFake(t, provider)
 	pullRequestProvider := &pullrequeststest.Provider{Source: fixture.source, Open: []pullrequests.PullRequest{fixture.signIn, fixture.tidy}}
 	enabled := []string{fmt.Sprintf("%q", pullrequests.BoardName), fmt.Sprintf("%q", pluginName)}
+	if fixture.planCheckout != "" {
+		enabled = append(enabled, fmt.Sprintf("%q", agentplans.BoardName))
+	}
 	for _, other := range others {
 		enabled = append(enabled, fmt.Sprintf("%q", other.Name()))
 	}
@@ -155,6 +162,9 @@ func (fixture boardFixture) host(t *testing.T, provider *fakeProvider, others ..
 			quoted[index] = fmt.Sprintf("%q", argument)
 		}
 		text = strings.Replace(text, "provider = \"fake\"\n", "provider = \"fake\"\nwindow_command = ["+strings.Join(quoted, ", ")+"]\n", 1)
+	}
+	if fixture.planCheckout != "" {
+		text += fmt.Sprintf("[agent_plans]\nprovider = %q\nrepositories = [%q]\n", registerPlanProvider(), fixture.planCheckout)
 	}
 	if fixture.toolAddress != "" {
 		text += fmt.Sprintf("[mcp]\naddress = %q\n", fixture.toolAddress)

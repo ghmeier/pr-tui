@@ -1,5 +1,7 @@
 package agentplans
 
+import "fmt"
+
 // Doc is one apl document.
 type Doc struct {
 	// File is relative to the checkout's .apl directory.
@@ -36,3 +38,13 @@ type Row struct {
 
 // Key is the repository and file, which stay the same across refreshes.
 func (row Row) Key() string { return row.Repository + "/" + row.Doc.File }
+
+// MessagePrefill is what a message about the document starts with: enough to tell the receiver
+// exactly which document the text is about, and an empty line to write on.
+func (row Row) MessagePrefill() string {
+	text := fmt.Sprintf("About %s: %s\nFile: .apl/%s\nRepository: %s\n", row.Doc.Type, row.Doc.Title, row.Doc.File, row.Repository)
+	if row.Doc.Status != "" {
+		text += "Status: " + row.Doc.Status + "\n"
+	}
+	return text + "\n"
+}
