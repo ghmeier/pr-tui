@@ -1,6 +1,7 @@
 package agentplans
 
 import (
+	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -137,6 +138,66 @@ func TestDocumentScreenHelpLineNamesTheEditor(t *testing.T) {
 
 	if line := lineWith(model, "scroll"); !strings.Contains(line, "v Test Editor") || !strings.Contains(line, "esc back") {
 		t.Fatalf("help = %q", line)
+	}
+}
+
+// messenger is a plugin that adds a message action on "c" to the board, and records the documents
+// it ran on.
+type messenger struct {
+	applies bool
+	ranOn   *[]string
+}
+
+func (messenger) Name() string { return "messenger" }
+
+func (messenger) Flags(*flag.FlagSet) {}
+
+func (fake messenger) Setup(host *plugin.Host) error {
+	host.AddAction(BoardName, plugin.Action{
+		Key:     "c",
+		Label:   "message session",
+		Applies: func(plugin.Selection) bool { return fake.applies },
+		Run: func(selection plugin.Selection) plugin.Effect {
+			*fake.ranOn = append(*fake.ranOn, selection.Row.(Row).Doc.File)
+			return plugin.Effect{}
+		},
+	})
+	return nil
+}
+
+// openedDocumentWithMessenger opens a document on a board that the messenger plugin adds to.
+func openedDocumentWithMessenger(t *testing.T, fake messenger) *plugin.Model {
+	t.Helper()
+	apl := installFakeApl(t, false)
+	checkout := apl.newCheckout(t, "storefront", framedDoc())
+	host := hostWithConfiguration(t, `plugins = ["agent_plans", "messenger"]`+"\n", []plugin.Plugin{&agentPlansPlugin{}, fake}, []string{checkout})
+	model := host.Model()
+	plugintest.Resize(t, model, 160, 40)
+	plugintest.Start(t, model)
+	plugintest.Press(t, model, "enter")
+	return model
+}
+
+func TestDocumentScreenHelpListsTheMessageKeyOnlyWhileTheBoardsActionApplies(t *testing.T) {
+	applying := openedDocumentWithMessenger(t, messenger{applies: true, ranOn: new([]string)})
+	declining := openedDocumentWithMessenger(t, messenger{applies: false, ranOn: new([]string)})
+
+	if line := lineWith(applying, "scroll"); !strings.Contains(line, "c message session") {
+		t.Fatalf("help = %q", line)
+	}
+	if line := lineWith(declining, "scroll"); strings.Contains(line, "message session") {
+		t.Fatalf("help = %q", line)
+	}
+}
+
+func TestDocumentScreenMessageKeyRunsTheBoardsActionOnTheDocument(t *testing.T) {
+	var ranOn []string
+	model := openedDocumentWithMessenger(t, messenger{applies: true, ranOn: &ranOn})
+
+	plugintest.Press(t, model, "c")
+
+	if len(ranOn) != 1 || ranOn[0] != framedDoc().file {
+		t.Fatalf("the action ran on %v, expected the document %q", ranOn, framedDoc().file)
 	}
 }
 

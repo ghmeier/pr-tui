@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/ghmeier/pr-tui/internal/plugin"
+	"github.com/ghmeier/pr-tui/plugins/agentplans"
 	"github.com/ghmeier/pr-tui/plugins/pullrequests"
 )
 
@@ -25,7 +26,7 @@ type agentSessionsPlugin struct {
 func (*agentSessionsPlugin) Name() string { return pluginName }
 
 func (*agentSessionsPlugin) Description() string {
-	return "shows the agent session working on each pull request and sends it messages; needs the session provider's program on the PATH."
+	return "shows the agent session working on each pull request and each plan, and sends it messages; needs the session provider's program on the PATH."
 }
 
 var adviceSources plugin.AdviceSources
@@ -73,6 +74,10 @@ func (sessions *agentSessionsPlugin) Setup(host *plugin.Host) error {
 		host.AddColumn(pullrequests.BoardName, pullRequestColumn(provider))
 		host.AddAction(pullrequests.BoardName, pullRequestMessageAction(provider))
 		host.AddAction(pullrequests.BoardName, commentAction(provider))
+	}
+	if host.Enabled(agentplans.BoardName) {
+		host.AddColumn(agentplans.BoardName, planColumn(provider))
+		host.AddAction(agentplans.BoardName, planMessageAction(provider))
 	}
 	return nil
 }

@@ -164,7 +164,6 @@ func (host *Host) Model() *Model {
 			spec:            spec,
 			owner:           host.boardOwners[index],
 			index:           index,
-			offerable:       offerableActions(spec),
 			data:            make([]map[string]any, len(spec.Columns)),
 			dataGenerations: make([]map[string]int, len(spec.Columns)),
 		}
@@ -835,8 +834,8 @@ func (m *Model) runBoardAction(index int, selection Selection, key string) tea.C
 // the selection, and otherwise says that it no longer does.
 func (m *Model) runBoardOffer(index int, selection Selection, label string, value any) tea.Cmd {
 	selection.Value = value
-	for _, action := range selection.offerable {
-		if action.Label == label && action.offeredFor(selection) {
+	for _, action := range selection.actions {
+		if action.Takes != "" && action.Label == label && action.offeredFor(selection) {
 			return m.applyEffect(question{board: index, effect: action.Run(selection), offered: value})
 		}
 	}

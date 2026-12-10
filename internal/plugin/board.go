@@ -52,8 +52,6 @@ type boardState struct {
 	// failure is the text of the last notice that reported a failure. A success does not clear
 	// a notice that still says so, because the failure has not been read yet.
 	failure string
-	// offerable are the board's actions that take a kind of value. They never change after setup.
-	offerable []Action
 	// running counts the commands of effects that have started and not yet finished.
 	running int
 	// screen is what draws the board's pane, for a board whose spec has a Screen. It is made the
@@ -142,13 +140,8 @@ func (board *boardState) selectionOf(row Row) Selection {
 			}
 			return board.selectionOf(current), true
 		},
-		offerable: board.offerable,
+		actions: board.spec.Actions,
 	}
-}
-
-// offerableActions are the actions of the board that take a kind of value.
-func offerableActions(spec Board) []Action {
-	return slices.DeleteFunc(slices.Clone(spec.Actions), func(action Action) bool { return action.Takes == "" })
 }
 
 // reportFailure shows a failure notice that later successes leave in place until a load or a

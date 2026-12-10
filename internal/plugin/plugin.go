@@ -124,9 +124,9 @@ type Selection struct {
 	// now, which differ from this selection's copy once more has loaded. It is false when the
 	// board no longer has the row.
 	latest func() (Selection, bool)
-	// offerable are the board's actions that take a kind of value. They never change after setup,
-	// so a selection shares them safely with any goroutine.
-	offerable []Action
+	// actions are all of the board's actions. They never change after setup, so a selection
+	// shares them safely with any goroutine.
+	actions []Action
 }
 
 // Cell is the row's cell of the column with the given header, drawn from this selection's copy
@@ -174,6 +174,15 @@ func (selection Selection) Latest() Selection {
 	return selection
 }
 
+// current is this selection rebuilt from the board as it is now, or false when the board no longer
+// has the row. A selection that was not built from a board is its own current.
+func (selection Selection) current() (Selection, bool) {
+	if selection.latest == nil {
+		return selection, true
+	}
+	return selection.latest()
+}
+
 // Offers lists the board's actions that take the kind of value and apply to the row as the board
 // has it now, in the order they were added, as the options of a choice: each has the action's key
 // and label. A screen with a value of that kind shows them as a Choice. The row's data may have
@@ -181,20 +190,38 @@ func (selection Selection) Latest() Selection {
 // selection's copy, as RunOffer does. It runs the actions' Applies functions, so call it only on
 // the update loop.
 func (selection Selection) Offers(kind string) []ChoiceOption {
-	if selection.latest != nil {
-		latest, found := selection.latest()
-		if !found {
-			return nil
-		}
-		selection = latest
+	selection, found := selection.current()
+	if !found {
+		return nil
 	}
 	var offers []ChoiceOption
-	for _, action := range selection.offerable {
+	for _, action := range selection.actions {
 		if action.Takes == kind && action.offeredFor(selection) {
 			offers = append(offers, ChoiceOption{Key: action.Key, Label: action.Label})
 		}
 	}
 	return offers
+}
+
+// ActionLabel is the label of the board's action with the key, and whether that action applies
+// to the row as the board has it now, so that a screen can show the key in its help only while
+// pressing it does something. As when a key is pressed on the board, the first action with the
+// key that applies wins, and an action that takes a value is not considered. It runs the actions'
+// Applies functions, so call it only on the update loop.
+func (selection Selection) ActionLabel(key string) (label string, applies bool) {
+	selection, found := selection.current()
+	if !found {
+		return "", false
+	}
+	for _, action := range selection.actions {
+		if action.Takes != "" || action.Key != key {
+			continue
+		}
+		if label, applies := action.LabelOf(selection); applies {
+			return label, true
+		}
+	}
+	return "", false
 }
 
 // RunOffer has the host run the board's action with that label for the value, on the row as the
