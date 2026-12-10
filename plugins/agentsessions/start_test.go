@@ -14,6 +14,7 @@ import (
 
 	"github.com/ghmeier/pr-tui/internal/plugin/plugintest"
 	"github.com/ghmeier/pr-tui/internal/shell"
+	"github.com/ghmeier/pr-tui/plugins/agentplans/agentplanstest"
 )
 
 // windowCommands records the commands that the tool ran instead of opening a window.
@@ -261,5 +262,131 @@ func TestStartSessionRefusesWhenTheCheckoutIsMissingAndAllowsATryOnceItExists(t 
 
 	if !failed || !strings.Contains(text, checkout) || !refused || retryFailed || len(commands.all()) != 1 {
 		t.Fatalf("text = %q, failed = %v, retry failed = %v, ran = %q", text, failed, retryFailed, commands.all())
+	}
+}
+
+// startPlanFixture is startFixture with the plan on the agent plans board as well. It returns the
+// pull request checkout and the checkout that holds the plan.
+func startPlanFixture(t *testing.T) (fixture boardFixture, pullRequestCheckout, planCheckout string) {
+	t.Helper()
+	fixture, pullRequestCheckout = startFixture(t)
+	planCheckout, fixture.planSettings = agentplanstest.List(t, agentplanstest.Plan{File: samplePlan, Title: "Plan the sign-in form", Updated: "2026-11-25"})
+	return fixture, pullRequestCheckout, planCheckout
+}
+
+// servedWithPlans is servedAfterLoad that also waits for the plan to be on its board.
+func (fixture boardFixture) servedWithPlans(t *testing.T, provider *fakeProvider) *plugintest.ToolClient {
+	t.Helper()
+	client := fixture.servedAfterLoad(t, provider)
+	eventually(t, "the plans board to load", func() bool {
+		_, failed := client.Call(t, "read_document", map[string]any{"repository": fixture.source.Name, "file": samplePlan})
+		return !failed
+	})
+	return client
+}
+
+func startDocumentSession(t *testing.T, client *plugintest.ToolClient, repository, file string) (string, bool) {
+	t.Helper()
+	return client.Call(t, "start_session", map[string]any{"repository": repository, "file": file, "prompt": "Carry out the plan."})
+}
+
+func TestStartSessionForADocumentRunsTheWindowCommandInTheDocumentsCheckoutNamedAfterIt(t *testing.T) {
+	fixture, _, planCheckout := startPlanFixture(t)
+	commands := recordWindowCommands(t)
+	client := fixture.servedWithPlans(t, &fakeProvider{})
+
+	_, failed := startDocumentSession(t, client, fixture.source.Name, samplePlan)
+
+	name := fixture.source.Name + "-2026-11-25-sign-in"
+	prompt := "Carry out the plan.\n\nThis session was started by prs for .apl/" + samplePlan + " in " + fixture.source.Name + ". " + answerLine(name)
+	expected := []string{"open-window", "--cwd=" + planCheckout, "fake-agent", "--name", name, prompt}
+	if ran := commands.all(); failed || len(ran) != 1 || !slices.Equal(ran[0], expected) {
+		t.Fatalf("failed = %v, ran = %q, expected %q", failed, ran, expected)
+	}
+}
+
+func TestStartSessionForADocumentRefusesWhenALiveSessionHasMentionedItAndNamesTheSession(t *testing.T) {
+	fixture, _, _ := startPlanFixture(t)
+	commands := recordWindowCommands(t)
+	live := mentioningPlan("storefront-plan", fixture.source.Name)
+	client := fixture.servedWithPlans(t, &fakeProvider{sessions: []Session{live}})
+
+	text, failed := startDocumentSession(t, client, fixture.source.Name, samplePlan)
+
+	if !failed || !strings.Contains(text, live.ID) || !strings.Contains(text, "message_session") || len(commands.all()) != 0 {
+		t.Fatalf("text = %q, failed = %v, ran = %q", text, failed, commands.all())
+	}
+}
+
+func TestStartSessionForADocumentRefusesADocumentThatIsNotOnThePlansBoard(t *testing.T) {
+	fixture, _, _ := startPlanFixture(t)
+	commands := recordWindowCommands(t)
+	client := fixture.servedWithPlans(t, &fakeProvider{})
+
+	text, failed := startDocumentSession(t, client, fixture.source.Name, "plan/missing.md")
+
+	if !failed || !strings.Contains(text, "plan/missing.md") || len(commands.all()) != 0 {
+		t.Fatalf("text = %q, failed = %v, ran = %q", text, failed, commands.all())
+	}
+}
+
+func startRepositorySession(t *testing.T, client *plugintest.ToolClient, repository, prompt string) (string, bool) {
+	t.Helper()
+	return client.Call(t, "start_session", map[string]any{"repository": repository, "prompt": prompt})
+}
+
+func TestStartSessionForARepositoryRunsTheWindowCommandInTheCheckoutOfARowWithItNamedWithTheTime(t *testing.T) {
+	fixture, checkout := startFixture(t)
+	commands := recordWindowCommands(t)
+	clock := newMovableClock()
+	fixture.now = clock.now
+	client := fixture.servedAfterLoad(t, &fakeProvider{})
+
+	_, failed := startRepositorySession(t, client, fixture.source.Name, "Look into the flaky tests.")
+
+	name := fixture.source.Name + "-1204-1000"
+	prompt := "Look into the flaky tests.\n\nThis session was started by prs in " + fixture.source.Name + ". " + answerLine(name)
+	expected := []string{"open-window", "--cwd=" + checkout, "fake-agent", "--name", name, prompt}
+	if ran := commands.all(); failed || len(ran) != 1 || !slices.Equal(ran[0], expected) {
+		t.Fatalf("failed = %v, ran = %q, expected %q", failed, ran, expected)
+	}
+}
+
+func TestStartSessionForAnUnknownRepositoryRefusesAndListsTheRepositoriesOnTheBoards(t *testing.T) {
+	fixture, _, _ := startPlanFixture(t)
+	commands := recordWindowCommands(t)
+	client := fixture.servedWithPlans(t, &fakeProvider{})
+
+	text, failed := startRepositorySession(t, client, "warehouse", "Look around.")
+
+	if !failed || !strings.Contains(text, "warehouse") || !strings.Contains(text, fixture.source.Name) || len(commands.all()) != 0 {
+		t.Fatalf("text = %q, failed = %v, ran = %q", text, failed, commands.all())
+	}
+}
+
+func TestStartSessionRefusesAnInputThatNamesBothAPullRequestAndARepository(t *testing.T) {
+	fixture, _ := startFixture(t)
+	commands := recordWindowCommands(t)
+	client := fixture.servedAfterLoad(t, &fakeProvider{})
+
+	text, failed := client.Call(t, "start_session", map[string]any{"pull_request": fixture.signIn.URL, "repository": fixture.source.Name, "prompt": "Fix it."})
+
+	if !failed || !strings.Contains(text, "not both") || len(commands.all()) != 0 {
+		t.Fatalf("text = %q, failed = %v, ran = %q", text, failed, commands.all())
+	}
+}
+
+func TestStartSessionForARepositoryKeysTheTenMinuteRuleByThePrompt(t *testing.T) {
+	fixture, _ := startFixture(t)
+	commands := recordWindowCommands(t)
+	fixture.now = newMovableClock().now
+	client := fixture.servedAfterLoad(t, &fakeProvider{})
+
+	_, firstFailed := startRepositorySession(t, client, fixture.source.Name, "Look into the flaky tests.")
+	_, otherFailed := startRepositorySession(t, client, fixture.source.Name, "Update the dependencies.")
+	_, repeatFailed := startRepositorySession(t, client, fixture.source.Name, "Look into the flaky tests.")
+
+	if firstFailed || otherFailed || !repeatFailed || len(commands.all()) != 2 {
+		t.Fatalf("failed = %v, %v, %v, ran = %q", firstFailed, otherFailed, repeatFailed, commands.all())
 	}
 }

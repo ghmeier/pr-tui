@@ -181,7 +181,7 @@ func (checkout checkout) rows(resolver *loginResolver) ([]Row, error) {
 		if body, err := os.ReadFile(path); err == nil {
 			doc.PullRequestNumbers = pullRequestNumbers(string(body))
 		}
-		rows[index] = Row{Repository: checkout.name, Path: path, Doc: doc, Statuses: statuses[doc.Type]}
+		rows[index] = Row{Repository: checkout.name, Checkout: checkout.path, Path: path, Doc: doc, Statuses: statuses[doc.Type]}
 	}
 	return rows, nil
 }
