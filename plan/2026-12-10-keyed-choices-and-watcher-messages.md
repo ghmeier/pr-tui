@@ -1,9 +1,9 @@
 ---
 title: Keyed choices and messages to the watcher
 type: plan
-status: active
+status: completed
 created: 2026-12-10
-next_step: Watcher messages step dispatched to an implementer on watcher-messages, based on keyed-choices
+next_step: Merge #46, then #47 (it retargets to main)
 tags: [host, watcher]
 updated: 2026-12-10
 ---
@@ -83,7 +83,7 @@ Keys at each call site:
    `internal/plugin`: an option keeps its key when an earlier option is missing; keyless options
    are numbered; a repeated key falls back to a number; an offer carries its action's key.
    Verified with `make test`, `go vet`, `gofmt`, and `--once`.
-2. **Watcher messages** (branch `watcher-messages`, from step 1). The move into `pullrequests`,
+2. **Watcher messages** (done: pull request #47, branch `watcher-messages`, from step 1). The move into `pullrequests`,
    the `C` action, the offer, README rows for `C` and the comment destination. Tests through the
    real host with a fake provider: `C` sends the edited text to the loop, an unchanged text sends
    nothing, the offer appears in the comment destination choice under `w`.
@@ -101,3 +101,7 @@ Keys at each call site:
 - 2026-12-10: Keyed choices is in pull request #46. The setup check that refused a key on an
   action that takes a value was removed, because that key is now how an offer gets its key.
   `plugin.UnkeyedOptions` builds label-only options for menus and the session choice.
+- 2026-12-10: Watcher messages is in pull request #47, stacked on #46. The editor rule "empty or
+  unchanged sends nothing" is repeated in the watcher and agent sessions plugins; sharing it would
+  need host API for one line. The watcher's comment offer is tested through a probe screen, because
+  the fake pull request provider cannot drive the real diff and description screens.
