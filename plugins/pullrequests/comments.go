@@ -82,7 +82,11 @@ func (draft DraftComment) render(width int) []string {
 // renderOutdated draws a pending comment whose line is not in the diff any more, which says
 // where it was written so that it can be told apart.
 func (draft DraftComment) renderOutdated(width int) []string {
-	return draft.renderUnder(fmt.Sprintf("pending · outdated · %s:%d", draft.Path, draft.Line), width)
+	place := fmt.Sprintf("%s:%d", draft.Path, draft.Line)
+	if draft.WholeFile {
+		place = draft.Path + " (whole file)"
+	}
+	return draft.renderUnder("pending · outdated · "+place, width)
 }
 
 func (draft DraftComment) renderUnder(heading string, width int) []string {

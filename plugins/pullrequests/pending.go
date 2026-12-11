@@ -41,7 +41,7 @@ func (reviews *pendingReviews) entry(url string) *pendingReview {
 }
 
 func (draft DraftComment) target() CommentTarget {
-	return CommentTarget{Path: draft.Path, Line: draft.Line, Side: draft.Side}
+	return CommentTarget{Path: draft.Path, Line: draft.Line, Side: draft.Side, WholeFile: draft.WholeFile}
 }
 
 // drafts is a copy of the pull request's pending comments, in the order they were added.

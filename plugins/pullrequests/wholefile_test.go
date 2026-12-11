@@ -56,15 +56,14 @@ func TestFileRowCannotBeCopiedWithTheMouseAsCode(t *testing.T) {
 	}
 }
 
-func TestCommentOnTheFileRowOffersPostingAndOfferedActionsButNotTheReview(t *testing.T) {
+func TestCommentOnTheFileRowOffersPostingTheReviewAndOfferedActions(t *testing.T) {
 	recipient := newCommentRecipient()
 	editorWrites(t, wholeFileRemark)
 	model := modelWithRecipient(t, newFakeProvider(), recipient)
 
 	press(t, model, append(openedOnTheFileRow(), "c")...)
 
-	assertShows(t, model, commentQuestion, postOptionLine, "1 "+recipient.label)
-	assertDoesNotShow(t, model, addToReviewOption)
+	assertShows(t, model, commentQuestion, postOptionLine, reviewOptionRow, "1 "+recipient.label)
 }
 
 func TestCommentOnACodeLineStillOffersTheReview(t *testing.T) {
@@ -88,15 +87,34 @@ func TestChoosingToPostAWholeFileCommentPostsItWithAWholeFileTarget(t *testing.T
 	assertDoesNotShow(t, model, "pending")
 }
 
-func TestWholeFileCommentIsPostedAtOnceWhenNoOtherPluginOffersAPlace(t *testing.T) {
+func TestWholeFileCommentAddedToTheReviewIsSubmittedWithTheReview(t *testing.T) {
 	provider := newFakeProvider()
-	editorWrites(t, wholeFileRemark)
+	editorWrites(t, wholeFileRemark, "Overall")
 	model := loadedBoardWith(t, provider)
 
-	press(t, model, append(openedOnTheFileRow(), "c")...)
+	press(t, model, append(openedOnTheFileRow(), "c", chooseAddToReview)...)
 
-	assertCalls(t, provider, postCommentCall(provider.pullRequest(1), wholeFileTarget, wholeFileRemark))
-	assertDoesNotShow(t, model, commentQuestion)
+	assertCalls(t, provider)
+	assertShows(t, model, "Added to your review (1 pending) · a submits it", "┌ pending", "│ "+wholeFileRemark)
+	assertDoesNotShow(t, model, "outdated")
+
+	press(t, model, "a", "c", "y")
+
+	review := Review{Event: ReviewEventComment, Body: "Overall", Comments: []DraftComment{draftAt(wholeFileTarget, wholeFileRemark)}}
+	assertCalls(t, provider, reviewCall(provider.pullRequest(1), review))
+}
+
+func TestCommentKeyOnAPendingWholeFileCommentEditsItInPlace(t *testing.T) {
+	session := editorWrites(t, wholeFileRemark, "Reworded")
+	model := loadedBoardWith(t, newFakeProvider())
+
+	press(t, model, append(openedOnTheFileRow(), "c", chooseAddToReview, "c")...)
+
+	if len(session.opened) != 2 || session.opened[1] != wholeFileRemark {
+		t.Fatalf("the editor opened with %q", session.opened)
+	}
+	assertShows(t, model, "Pending comment updated.", "│ Reworded", "· 1 pending")
+	assertDoesNotShow(t, model, wholeFileRemark)
 }
 
 func TestFailedWholeFileCommentIsOfferedAgainOnTheFileRow(t *testing.T) {
@@ -104,7 +122,7 @@ func TestFailedWholeFileCommentIsOfferedAgainOnTheFileRow(t *testing.T) {
 	provider.fail("PostComment", errorForTests)
 	session := editorWrites(t, wholeFileRemark)
 	model := loadedBoardWith(t, provider)
-	press(t, model, append(openedOnTheFileRow(), "c")...)
+	press(t, model, append(openedOnTheFileRow(), "c", "p")...)
 
 	press(t, model, "c")
 
