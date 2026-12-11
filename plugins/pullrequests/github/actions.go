@@ -240,13 +240,16 @@ func (github *provider) SubmitReview(pr pullrequests.PullRequest, review pullreq
 	if len(review.Comments) > 0 {
 		comments := make([]map[string]any, len(review.Comments))
 		for index, comment := range review.Comments {
-			comments[index] = map[string]any{
-				"path": comment.Path, "line": comment.Line, "side": sideText(comment.Side), "body": comment.Body,
-			}
+			comments[index] = lineCommentFields(comment)
 		}
 		payload["comments"] = comments
 	}
 	return sendJSON("POST", apiEndpoint(pr)+"/reviews", payload)
+}
+
+// lineCommentFields is a line comment as both the review endpoint and a review thread take it.
+func lineCommentFields(comment pullrequests.DraftComment) map[string]any {
+	return map[string]any{"path": comment.Path, "line": comment.Line, "side": sideText(comment.Side), "body": comment.Body}
 }
 
 // submitReviewWithWholeFileComments builds the review as a pending one and submits it last,
@@ -263,9 +266,7 @@ func submitReviewWithWholeFileComments(pr pullrequests.PullRequest, review pullr
 		if comment.WholeFile {
 			wholeFileComments = append(wholeFileComments, comment)
 		} else {
-			lineThreads = append(lineThreads, map[string]any{
-				"path": comment.Path, "line": comment.Line, "side": sideText(comment.Side), "body": comment.Body,
-			})
+			lineThreads = append(lineThreads, lineCommentFields(comment))
 		}
 	}
 	data, err := graphQLMutation(`mutation($pullRequestId: ID!, $threads: [DraftPullRequestReviewThread]) {
@@ -282,29 +283,32 @@ func submitReviewWithWholeFileComments(pr pullrequests.PullRequest, review pullr
 	}
 	reviewID := created.AddPullRequestReview.PullRequestReview.ID
 
-	err = func() error {
-		for _, comment := range wholeFileComments {
-			_, err := graphQLMutation(`mutation($reviewId: ID!, $path: String!, $body: String!) {
-  addPullRequestReviewThread(input: {pullRequestReviewId: $reviewId, path: $path, body: $body, subjectType: FILE}) { thread { id } }
-}`, map[string]any{"reviewId": reviewID, "path": comment.Path, "body": comment.Body})
-			if err != nil {
-				return err
-			}
-		}
-		variables := map[string]any{"reviewId": reviewID, "event": reviewEventText(review.Event)}
-		if review.Body != "" {
-			variables["body"] = review.Body
-		}
-		_, err := graphQLMutation(`mutation($reviewId: ID!, $event: PullRequestReviewEvent!, $body: String) {
-  submitPullRequestReview(input: {pullRequestReviewId: $reviewId, event: $event, body: $body}) { pullRequestReview { id } }
-}`, variables)
-		return err
-	}()
+	err = addFileThreadsAndSubmit(reviewID, wholeFileComments, review)
 	if err != nil {
 		_, _ = graphQLMutation(`mutation($reviewId: ID!) {
   deletePullRequestReview(input: {pullRequestReviewId: $reviewId}) { clientMutationId }
 }`, map[string]any{"reviewId": reviewID})
 	}
+	return err
+}
+
+// addFileThreadsAndSubmit finishes a pending review that already holds its line threads.
+func addFileThreadsAndSubmit(reviewID string, wholeFileComments []pullrequests.DraftComment, review pullrequests.Review) error {
+	for _, comment := range wholeFileComments {
+		_, err := graphQLMutation(`mutation($reviewId: ID!, $path: String!, $body: String!) {
+  addPullRequestReviewThread(input: {pullRequestReviewId: $reviewId, path: $path, body: $body, subjectType: FILE}) { thread { id } }
+}`, map[string]any{"reviewId": reviewID, "path": comment.Path, "body": comment.Body})
+		if err != nil {
+			return err
+		}
+	}
+	variables := map[string]any{"reviewId": reviewID, "event": reviewEventText(review.Event)}
+	if review.Body != "" {
+		variables["body"] = review.Body
+	}
+	_, err := graphQLMutation(`mutation($reviewId: ID!, $event: PullRequestReviewEvent!, $body: String) {
+  submitPullRequestReview(input: {pullRequestReviewId: $reviewId, event: $event, body: $body}) { pullRequestReview { id } }
+}`, variables)
 	return err
 }
 
