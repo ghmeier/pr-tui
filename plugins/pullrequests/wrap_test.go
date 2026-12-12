@@ -374,3 +374,62 @@ func TestDiffScreenLeavesAConversationCommentToTheDescriptionScreen(t *testing.T
 		t.Fatal("the diff screen did not reload the comments after a line comment")
 	}
 }
+
+// drawnLineCount is how many drawings the screen's files hold between them.
+func drawnLineCount(screen *diffScreen) int {
+	count := 0
+	for _, file := range screen.files {
+		count += len(file.drawn.drawn)
+	}
+	return count
+}
+
+func TestLeavingTheDiffScreenDropsTheDrawnLinesOfItsFiles(t *testing.T) {
+	screen := wrappingScreen(wrapDiff(), true, 60, 30)
+	screen.renderedRows()
+	if drawnLineCount(screen) == 0 {
+		t.Fatal("drawing the rows kept nothing")
+	}
+
+	next, _ := screen.Update(keyMessage("esc"))
+
+	if next != nil || drawnLineCount(screen) != 0 {
+		t.Fatalf("the screen closed = %v and holds %d drawings", next == nil, drawnLineCount(screen))
+	}
+}
+
+func TestLeavingAfterConfirmingDropsTheDrawnLinesOfItsFiles(t *testing.T) {
+	screen := wrappingScreen(wrapDiff(), true, 60, 30)
+	screen.renderedRows()
+
+	next, _ := screen.Update(leaveConfirmedMessage{screen: screen})
+
+	if next != nil || drawnLineCount(screen) != 0 {
+		t.Fatalf("the screen closed = %v and holds %d drawings", next == nil, drawnLineCount(screen))
+	}
+}
+
+func TestDrawnLinesAreKeptWhenOnlyTheReviewChanges(t *testing.T) {
+	screen := wrappingScreen(wrapDiff(), true, 60, 30)
+	screen.renderedRows()
+	drawn := drawnLineCount(screen)
+
+	screen.board.reviews.save(screen.pullRequest.URL, draftCommentFor(CommentTarget{Path: "wrapped.txt", Line: 1}, "", "Remark"))
+	screen.keepPositionVisible()
+
+	if drawnLineCount(screen) != drawn {
+		t.Fatalf("drawings went from %d to %d", drawn, drawnLineCount(screen))
+	}
+}
+
+func TestDrawnLinesAreDroppedWhenTheWidthChanges(t *testing.T) {
+	screen := wrappingScreen(wrapDiff(), true, 60, 30)
+	screen.renderedRows()
+
+	screen.width = 80
+	screen.keepPositionVisible()
+
+	if drawnLineCount(screen) != 0 {
+		t.Fatalf("%d drawings of the old width were kept", drawnLineCount(screen))
+	}
+}

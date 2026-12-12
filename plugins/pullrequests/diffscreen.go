@@ -316,6 +316,11 @@ type rowsKey struct {
 	reviewVersion int
 }
 
+// sameDrawing is whether the other key draws every line of its file the way this one does.
+func (key rowsKey) sameDrawing(other rowsKey) bool {
+	return key.fileCursor == other.fileCursor && key.splitDiff == other.splitDiff && key.width == other.width
+}
+
 func (screen *diffScreen) diffWidth() int {
 	return max(screen.width-screen.fileListWidth()-splitSeparatorWidth, 1)
 }
@@ -342,11 +347,14 @@ func (screen *diffScreen) rebuildRows() {
 			keptLine = screen.cursorLine()
 		}
 	}
+	// A change of comments or review does not change how a line is drawn, so the drawings are kept.
+	if !screen.rowsBuilt || !key.sameDrawing(screen.rowsKey) {
+		if file, found := screen.selectedFile(); found {
+			file.drawn.forget()
+		}
+	}
 	screen.rowsKey, screen.rowsBuilt = key, true
 	screen.rows, screen.drag = nil, nil
-	if file, found := screen.selectedFile(); found {
-		file.drawn.forget()
-	}
 	defer func() {
 		if keptLine >= 0 {
 			screen.diffCursor = screen.rowForLine(keptLine)
@@ -659,7 +667,7 @@ func (screen *diffScreen) update(message tea.Msg) (plugin.Screen, tea.Cmd) {
 		screen.dataVersion++
 	case leaveConfirmedMessage:
 		if message.screen == screen {
-			return nil, nil
+			return screen.close()
 		}
 	case plugin.CommandFinished:
 		return screen, tea.Batch(screen.finishOffer(message), screen.reloadCommentsAfterSubmission())
@@ -671,11 +679,20 @@ func (screen *diffScreen) update(message tea.Msg) (plugin.Screen, tea.Cmd) {
 	return screen, nil
 }
 
+// close drops the drawn lines of every file, because the files stay in the board's diff cache
+// and the styled lines of each one would stay in memory with them.
+func (screen *diffScreen) close() (plugin.Screen, tea.Cmd) {
+	for _, file := range screen.files {
+		file.drawn.forget()
+	}
+	return nil, nil
+}
+
 // leave closes the screen at once, or asks first when comments would be left pending.
 func (screen *diffScreen) leave() (plugin.Screen, tea.Cmd) {
 	pending := screen.board.reviews.count(screen.pullRequest.URL)
 	if pending == 0 {
-		return nil, nil
+		return screen.close()
 	}
 	noun := "comments are"
 	if pending == 1 {

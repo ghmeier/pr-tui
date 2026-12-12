@@ -267,11 +267,11 @@ type renderCache struct {
 	drawn map[renderKey][]string
 }
 
-// forget empties the cache, for when the width or the layout has changed and the old drawings
-// would only take up room.
+// forget empties the cache, for when the width or the layout has changed or the screen has closed,
+// and the old drawings would only take up room.
 func (cache *renderCache) forget() {
 	if cache != nil {
-		clear(cache.drawn)
+		cache.drawn = nil
 	}
 }
 
