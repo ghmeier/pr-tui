@@ -160,6 +160,21 @@ func TestPostingAKeptCommentAgainNamesTheCommitItWasWrittenAgainst(t *testing.T)
 	assertCalls(t, provider, postCommentCall(written, addedLineTarget, "Looks good"))
 }
 
+func TestFailedCommentIsReportedOnceWhileItsScreenIsOpen(t *testing.T) {
+	provider := newFakeProvider()
+	provider.fail("PostComment", errorForTests)
+	editorWrites(t, "Looks good")
+	model := loadedBoardWith(t, provider)
+
+	press(t, model, append(pressToTheAddedLine(), "c", "p")...)
+
+	shown := view(model)
+	if count := strings.Count(shown, "Failed:"); count != 1 {
+		t.Fatalf("the failure is shown %d times:\n%s", count, shown)
+	}
+	assertShows(t, model, "the comment began: Looks good")
+}
+
 // postingAfterTheScreenClosed chooses to post, closes the diff screen before the post has run, and
 // then lets the post finish.
 func postingAfterTheScreenClosed(t *testing.T, model *plugin.Model) {

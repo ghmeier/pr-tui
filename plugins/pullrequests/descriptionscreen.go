@@ -347,8 +347,8 @@ func (screen *descriptionScreen) update(message tea.Msg) (plugin.Screen, tea.Cmd
 		if message.url != screen.pullRequest.URL || !message.target.Conversation {
 			return screen, nil
 		}
-		if failure := screen.finishPost(message); failure != "" {
-			return screen, screen.say(failure)
+		if screen.finishPost(message) {
+			return screen, nil
 		}
 		return screen, screen.loadConversation()
 	case plugin.CommandFinished:

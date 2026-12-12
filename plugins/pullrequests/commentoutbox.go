@@ -143,13 +143,14 @@ func (outbox *commentOutbox) postComment(target CommentTarget, commit, body stri
 	return tea.Batch(outbox.say(notice), outbox.board.sendComment(outbox.selection, outbox.pullRequestAt(commit), target, body))
 }
 
-// finishPost keeps a comment that failed to post for another try and says why in the notice it
-// returns. A comment that was posted returns an empty notice.
-func (outbox *commentOutbox) finishPost(message commentPostedMessage) (failure string) {
+// finishPost keeps a comment that failed to post for another try, and drops it once posted. The
+// board's notice is what reports the failure, so that the screen does not set a second notice
+// beside it.
+func (outbox *commentOutbox) finishPost(message commentPostedMessage) (failed bool) {
 	if message.err != nil {
 		outbox.keptComments[message.target] = keptComment{body: message.body, commit: message.commit}
-		return "Failed: " + ui.FirstLine(message.err) + " · press c to try again"
+		return true
 	}
 	delete(outbox.keptComments, message.target)
-	return ""
+	return false
 }

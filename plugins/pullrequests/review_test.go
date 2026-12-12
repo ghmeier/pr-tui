@@ -164,7 +164,7 @@ func TestFailedReplyIsOfferedAgainOnTheNextComment(t *testing.T) {
 	notice := view(model)
 	press(t, model, "c")
 
-	if !strings.Contains(notice, "Failed: "+errorForTests.Error()+" · press c to try again") {
+	if !strings.Contains(notice, "Failed: "+errorForTests.Error()+" · the comment began: Thanks") {
 		t.Fatalf("view:\n%s", notice)
 	}
 	if len(session.opened) != 2 || session.opened[0] != "" || session.opened[1] != "Thanks" {

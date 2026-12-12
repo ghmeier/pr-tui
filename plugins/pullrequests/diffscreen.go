@@ -117,7 +117,8 @@ func (board *pullRequestBoard) loadComments(pr PullRequest, load int) tea.Cmd {
 
 // sendComment posts the comment and puts the outcome on the board as a notice, because the screen
 // that wrote the comment may have been closed by the time it finishes. A failure notice carries the
-// start of the comment, so that its text is not lost with the screen.
+// start of the comment, so that its text is not lost with the screen, and is the only report of the
+// failure: the screen keeps the text for another try without saying anything itself.
 func (board *pullRequestBoard) sendComment(selection plugin.Selection, pr PullRequest, target CommentTarget, body string) tea.Cmd {
 	return func() tea.Msg {
 		err := board.provider.PostComment(pr, target, body)
@@ -643,8 +644,8 @@ func (screen *diffScreen) update(message tea.Msg) (plugin.Screen, tea.Cmd) {
 		if message.url != screen.pullRequest.URL || message.target.Conversation {
 			return screen, nil
 		}
-		if failure := screen.finishPost(message); failure != "" {
-			return screen, screen.say(failure)
+		if screen.finishPost(message) {
+			return screen, nil
 		}
 		return screen, screen.loadComments()
 	case commentsLoadedMessage:
