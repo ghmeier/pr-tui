@@ -4,7 +4,7 @@ status: active
 tags: [plugins, agent-plans]
 created: 2026-12-12
 updated: 2026-12-12
-next_step: Step 1 in progress on branch plan-notes-beside-document; then refactor pass, verify, and step 2
+next_step: Step 2 in progress on branch plan-notes-pane; then refactor pass, verify, merge, and hand off
 ---
 # Show apl notes on the agent plans board
 
@@ -89,7 +89,7 @@ row.Doc.File, 50)`), delivered as a message keyed by `row.Key()` like `documentL
 
 ## Steps
 
-1. Branch `plan-notes-beside-document` from `main`: `notes.go` with its parsing test (replacing
+1. Branch `plan-notes-beside-document` (done, pull request 51) from `main`: `notes.go` with its parsing test (replacing
    `shell.Run`), the split document screen with tests for the split and narrow layouts and the
    three panel states, and the version warning. Verify with `go test ./...` and by opening a
    document with notes in a real run.
@@ -108,3 +108,4 @@ row.Doc.File, 50)`), delivered as a message keyed by `row.Key()` like `documentL
 ## Notes and decisions
 
 - 2026-12-11: The user chose both placements and reading only.
+- 2026-12-11: Step 1 landed in pull request 51. The note type is unexported because only this package uses it. The panel rule is "│ " so notes do not touch it. Left alone: the strings.Split(ansi.Wrap(...)) wrapper also appears in internal/plugin/table.go, plugins/watcher/chatscreen.go, and plugins/pullrequests/comments.go and could move into internal/ui.
