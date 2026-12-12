@@ -111,7 +111,7 @@ func (outbox *commentOutbox) postComment(target CommentTarget, body string) tea.
 	if target.ReplyTo != 0 || target.ReplyAuthor != "" {
 		notice = "Posting reply…"
 	}
-	return tea.Batch(outbox.say(notice), outbox.board.sendComment(outbox.pullRequest, target, body))
+	return tea.Batch(outbox.say(notice), outbox.board.sendComment(outbox.selection, outbox.pullRequest, target, body))
 }
 
 // finishPost keeps a comment that failed to post for another try and says why in the notice it

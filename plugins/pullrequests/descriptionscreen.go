@@ -340,10 +340,7 @@ func (screen *descriptionScreen) update(message tea.Msg) (plugin.Screen, tea.Cmd
 		if failure := screen.finishPost(message); failure != "" {
 			return screen, screen.say(failure)
 		}
-		return screen, tea.Batch(
-			screen.selection.Run(plugin.Effect{Notice: "Comment posted", RefreshRow: screen.selection.Row, After: screen.board.pollTimelineSoon()}),
-			screen.board.loadConversation(screen.pullRequest),
-		)
+		return screen, screen.board.loadConversation(screen.pullRequest)
 	case plugin.CommandFinished:
 		return screen, screen.finishOffer(message)
 	case tea.MouseMsg:

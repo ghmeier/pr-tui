@@ -110,9 +110,20 @@ func (board *pullRequestBoard) loadComments(pr PullRequest) tea.Cmd {
 	}
 }
 
-func (board *pullRequestBoard) sendComment(pr PullRequest, target CommentTarget, body string) tea.Cmd {
+// sendComment posts the comment and puts the outcome on the board as a notice, because the screen
+// that wrote the comment may have been closed by the time it finishes. A failure notice carries the
+// start of the comment, so that its text is not lost with the screen.
+func (board *pullRequestBoard) sendComment(selection plugin.Selection, pr PullRequest, target CommentTarget, body string) tea.Cmd {
 	return func() tea.Msg {
-		return commentPostedMessage{url: pr.URL, target: target, body: body, err: board.provider.PostComment(pr, target, body)}
+		err := board.provider.PostComment(pr, target, body)
+		posted := func() tea.Msg { return commentPostedMessage{url: pr.URL, target: target, body: body, err: err} }
+		if err != nil {
+			notice := "Failed: " + ui.FirstLine(err) + " · the comment began: " + ui.FirstLineOfText(body)
+			return tea.BatchMsg{selection.Run(plugin.Effect{Notice: notice}), posted}
+		}
+		return tea.BatchMsg{selection.Run(plugin.Effect{
+			Notice: "Comment posted on " + target.label(), RefreshRow: selection.Row, After: board.pollTimelineSoon(),
+		}), posted}
 	}
 }
 
@@ -613,10 +624,7 @@ func (screen *diffScreen) update(message tea.Msg) (plugin.Screen, tea.Cmd) {
 		if failure := screen.finishPost(message); failure != "" {
 			return screen, screen.say(failure)
 		}
-		return screen, tea.Batch(
-			screen.selection.Run(plugin.Effect{Notice: "Comment posted on " + message.target.label(), RefreshRow: screen.selection.Row, After: screen.board.pollTimelineSoon()}),
-			screen.board.loadComments(screen.pullRequest),
-		)
+		return screen, screen.board.loadComments(screen.pullRequest)
 	case commentsLoadedMessage:
 		if message.url != screen.pullRequest.URL {
 			return screen, nil
