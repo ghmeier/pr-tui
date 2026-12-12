@@ -23,7 +23,7 @@ import (
 
 func init() {
 	agentsessions.RegisterProvider("claude", func(settings agentsessions.ProviderSettings) (agentsessions.Provider, error) {
-		return provider{relayModel: settings.RelayModel, toolServerURL: settings.ToolServerURL, cache: newDiscoveryCache(), recent: &recentListing{}}, nil
+		return provider{relayModel: settings.RelayModel, toolServerURL: settings.ToolServerURL, cache: newDiscoveryCache(), recent: newRecentListing()}, nil
 	})
 }
 
@@ -85,15 +85,12 @@ type recentListing struct {
 	mutex    sync.Mutex
 	sessions []agentsessions.Session
 	listedAt time.Time
-	// now is the clock the lifetime is measured by. Tests replace it; nil means time.Now.
+	// now tells the time that the listing's age is measured against.
 	now func() time.Time
 }
 
-func (recent *recentListing) clock() time.Time {
-	if recent.now != nil {
-		return recent.now()
-	}
-	return time.Now()
+func newRecentListing() *recentListing {
+	return &recentListing{now: time.Now}
 }
 
 // Sessions lists the live sessions, reusing a listing made a few seconds ago. Each caller gets its
@@ -105,14 +102,14 @@ func (provider provider) Sessions() ([]agentsessions.Session, error) {
 	}
 	recent.mutex.Lock()
 	defer recent.mutex.Unlock()
-	if !recent.listedAt.IsZero() && recent.clock().Sub(recent.listedAt) < listingLifetime {
+	if !recent.listedAt.IsZero() && recent.now().Sub(recent.listedAt) < listingLifetime {
 		return slices.Clone(recent.sessions), nil
 	}
 	sessions, err := provider.listSessions()
 	if err != nil {
 		return nil, err
 	}
-	recent.sessions, recent.listedAt = sessions, recent.clock()
+	recent.sessions, recent.listedAt = sessions, recent.now()
 	return slices.Clone(sessions), nil
 }
 

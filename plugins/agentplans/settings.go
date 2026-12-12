@@ -17,6 +17,8 @@ type checkout struct {
 	// filter and matched to pull requests.
 	name string
 	path string
+	// types is shared by every copy of the checkout. Without it the types are read on every load.
+	types *typesCache
 }
 
 type settings struct {
@@ -56,7 +58,7 @@ func loadSettings(decodeSection func(name string, target any) error, resolvePath
 				return settings{}, fmt.Errorf("[%s] repositories: %q and %q are both named %q, and the name is how a repository is told apart", pluginName, earlier.path, path, name)
 			}
 		}
-		loaded.checkouts = append(loaded.checkouts, checkout{name: name, path: path})
+		loaded.checkouts = append(loaded.checkouts, checkout{name: name, path: path, types: &typesCache{}})
 	}
 	return loaded, nil
 }

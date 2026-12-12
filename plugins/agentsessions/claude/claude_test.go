@@ -435,7 +435,9 @@ func countAgentListings(t *testing.T) *int {
 // providerWithClock is a provider that reuses listings, with a clock the test moves.
 func providerWithClock() (provider, *time.Time) {
 	now := time.Now()
-	return provider{cache: newDiscoveryCache(), recent: &recentListing{now: func() time.Time { return now }}}, &now
+	recent := newRecentListing()
+	recent.now = func() time.Time { return now }
+	return provider{cache: newDiscoveryCache(), recent: recent}, &now
 }
 
 func TestSessionsReuseTheListingMadeWithinTheListingLifetime(t *testing.T) {

@@ -67,7 +67,7 @@ func (settings settings) load() ([]plugin.Row, error) {
 			return nil, errors.New("apl is not installed, so there are no plans to list")
 		}
 		if result.err != nil {
-			failures = append(failures, settings.checkouts[index].failure(result.err))
+			failures = append(failures, fmt.Errorf("%s: %w", settings.checkouts[index].name, result.err))
 			continue
 		}
 		rows = append(rows, result.rows...)
@@ -87,11 +87,6 @@ func (settings settings) load() ([]plugin.Row, error) {
 		loaded[index] = row
 	}
 	return loaded, errors.Join(failures...)
-}
-
-// failure names the checkout that an error came from.
-func (checkout checkout) failure(err error) error {
-	return fmt.Errorf("%s: %w", checkout.name, err)
 }
 
 // checkoutResult is what loading one checkout produced.
@@ -123,30 +118,27 @@ func (checkout checkout) docs() ([]Doc, error) {
 	return docs, nil
 }
 
-// knownStatuses holds the statuses each type allows, by checkout path. They only change when apl's
+// typesCache holds the statuses each type of a checkout allows. They only change when apl's
 // configuration does, so they are read once for the life of the program.
-var knownStatuses = struct {
-	sync.Mutex
-	byPath map[string]map[string][]string
-}{byPath: map[string]map[string][]string{}}
+type typesCache struct {
+	mutex    sync.Mutex
+	statuses map[string][]string
+}
 
 // cachedStatusesByType returns the statuses of the checkout's types. A checkout whose types cannot
 // be read has none, because its documents are still worth listing, and is asked again next time.
 func (checkout checkout) cachedStatusesByType() map[string][]string {
-	knownStatuses.Lock()
-	statuses, known := knownStatuses.byPath[checkout.path]
-	knownStatuses.Unlock()
-	if known {
+	cache := checkout.types
+	if cache == nil {
+		statuses, _ := checkout.statusesByType()
 		return statuses
 	}
-	statuses, err := checkout.statusesByType()
-	if err != nil {
-		return nil
+	cache.mutex.Lock()
+	defer cache.mutex.Unlock()
+	if cache.statuses == nil {
+		cache.statuses, _ = checkout.statusesByType()
 	}
-	knownStatuses.Lock()
-	knownStatuses.byPath[checkout.path] = statuses
-	knownStatuses.Unlock()
-	return statuses
+	return cache.statuses
 }
 
 // statusesByType runs apl in the checkout and reads the statuses each type of document allows.
