@@ -476,6 +476,49 @@ func TestLatestRunFallbacksLookUpNoMoreWorkflowsAtOnceThanTheBound(t *testing.T)
 	}
 }
 
+// slowRunListings has many workflows in every repository and answers Runs after a pause, recording
+// how many listings ran at once.
+type slowRunListings struct {
+	Provider
+	mutex    sync.Mutex
+	inFlight int
+	most     int
+}
+
+func (slow *slowRunListings) Workflows(repository Repository) ([]Workflow, error) {
+	var workflows []Workflow
+	for index := range 3 * concurrentWorkflowRunListings {
+		workflows = append(workflows, Workflow{Repository: repository, Name: fmt.Sprintf("Workflow %d", index), File: fmt.Sprintf("workflow-%d.yaml", index)})
+	}
+	return workflows, nil
+}
+
+func (slow *slowRunListings) Runs(RunQuery) ([]Run, error) {
+	slow.mutex.Lock()
+	slow.inFlight++
+	slow.most = max(slow.most, slow.inFlight)
+	slow.mutex.Unlock()
+	time.Sleep(10 * time.Millisecond)
+	slow.mutex.Lock()
+	slow.inFlight--
+	slow.mutex.Unlock()
+	return nil, nil
+}
+
+func TestRunsSectionListsNoMoreNamedWorkflowsAtOnceThanTheBoundAcrossRepositories(t *testing.T) {
+	slow := &slowRunListings{Provider: newFakeProvider()}
+	configured := section{
+		title: "Some", repositories: []Repository{storefrontRepository, billingRepository}, limit: defaultLimit,
+		workflows: []string{"workflow-0.yaml", "workflow-1.yaml", "workflow-2.yaml", "workflow-3.yaml", "workflow-4.yaml", "workflow-5.yaml", "workflow-6.yaml", "workflow-7.yaml"},
+	}
+
+	_, err := loadRuns(slow, configured)
+
+	if err != nil || slow.most < 1 || slow.most > concurrentWorkflowRunListings {
+		t.Fatalf("up to %d listings ran at once, expected at most %d, error = %v", slow.most, concurrentWorkflowRunListings, err)
+	}
+}
+
 func TestLastRunColumnShowsEachWorkflowItsOwnRunWhetherItCameFromRecentRunsOrItsOwnLookup(t *testing.T) {
 	provider := newFakeProvider()
 	provider.outsideRecentRuns[latestRunKey(provider.workflows[storefrontRepository][1])] = true
