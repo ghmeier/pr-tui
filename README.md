@@ -589,6 +589,14 @@ in the summary or detail, board, kind, a start time, and a limit. The first load
 sets the baseline, so nothing is reported for the pull requests that were already open when `prs`
 started. Other plugins can subscribe to the same events through `Host.Subscribe`.
 
+What the feeds report, which are the comments, reviews, and pushes on a pull request and the
+workflow runs, is also caught up when `prs` starts again: it reports the events that were listed
+while it was closed, from up to 24 hours back. To do that it saves, for each feed, when its last
+poll started and which events it had seen, in `feeds.json` in `$XDG_STATE_HOME/prs` (or
+`~/.local/state/prs`). A feed with no saved state, or a file that cannot be read, starts from a
+baseline as before. A change of state on a board, such as CI turning red, is not caught up. Run
+with `--once`, `prs` neither reads nor writes the file.
+
 ## Extending
 
 A plugin is a Go package, compiled in, that registers boards and may add columns and keys to

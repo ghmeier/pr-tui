@@ -102,6 +102,21 @@ func ResolvePath(flagValue string) (string, error) {
 	return filepath.Join(home, ".config", "prs", "config.toml"), nil
 }
 
+// StateDirectory is the directory where prs keeps what it remembers between runs: the events
+// database and the state of the feeds. It is prs inside $XDG_STATE_HOME, or inside
+// ~/.local/state when that is not set. It is not created.
+func StateDirectory() (string, error) {
+	stateHome := os.Getenv("XDG_STATE_HOME")
+	if stateHome == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", err
+		}
+		stateHome = filepath.Join(home, ".local", "state")
+	}
+	return filepath.Join(stateHome, "prs"), nil
+}
+
 // ExpandHome replaces a leading ~ with the home directory, since the shell does not do it
 // for paths read from a file.
 func ExpandHome(path string) (string, error) {

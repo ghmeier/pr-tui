@@ -547,8 +547,12 @@ the command it returns. The `events` and `watcher` plugins are subscribers.
 A `Feed` is a source of events that has to be polled. Register one in `Setup` with
 `host.AddFeed(feed)`. It has a `Name`, an `Interval` (zero means the configured `refresh_interval`),
 and a `Poll` that returns everything the source lists now, including events that earlier polls
-returned. The host delivers each event ID once, and takes the first poll as the baseline: it
-delivers nothing, and an event dated well before it is never delivered.
+returned. The host delivers each event ID once. The first poll of a feed it has never seen takes
+the poll as the baseline: it delivers nothing, and an event dated well before it is never
+delivered. The host saves what each feed has seen, by its `Name`, so after a restart the first poll
+also delivers the events listed while the program was closed, as far back as 24 hours. An event with
+no `Time` is only recorded at that poll, so give events the time the source gives them, and keep a
+feed's `Name` stable.
 
 `Poll` may return events together with an error, such as the events of the repositories that
 could be listed and the failure of the one that could not. The host delivers the events and

@@ -1,0 +1,279 @@
+package plugin
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/ghmeier/pr-tui/internal/plugin/plugintest"
+)
+
+var restartTime = time.Date(2026, 3, 10, 12, 0, 0, 0, time.UTC)
+
+// useStateDirectory points the host at a directory the test owns and returns it.
+func useStateDirectory(t *testing.T) string {
+	t.Helper()
+	directory := t.TempDir()
+	previous := stateDirectory
+	stateDirectory = func() (string, error) { return directory, nil }
+	t.Cleanup(func() { stateDirectory = previous })
+	return directory
+}
+
+func writeFeedState(t *testing.T, directory string, records map[string]feedRecord) {
+	t.Helper()
+	text, err := json.Marshal(feedStateDocument{Feeds: records})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(directory, feedStateFileName), text, 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func readFeedState(t *testing.T, directory string) map[string]feedRecord {
+	t.Helper()
+	text, err := os.ReadFile(filepath.Join(directory, feedStateFileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var document feedStateDocument
+	if err := json.Unmarshal(text, &document); err != nil {
+		t.Fatal(err)
+	}
+	return document.Feeds
+}
+
+// persistentFeedModel is a feedModel that, like the interactive program, reads and writes the
+// state directory.
+func persistentFeedModel(t *testing.T, source *feedSource) (*Model, *Host, *eventRecorder) {
+	t.Helper()
+	recorder := &eventRecorder{}
+	var host *Host
+	built, err := buildHost(t, `plugins = ["fake"]`+"\n", feedPlugin(source, recorder, &host))
+	if err != nil {
+		t.Fatal(err)
+	}
+	model, err := built.InteractiveModel()
+	if err != nil {
+		t.Fatal(err)
+	}
+	plugintest.Start(t, model)
+	return model, host, recorder
+}
+
+// restartedFeedModel is a feed model built after the saved records were written, with the clock
+// at restartTime.
+func restartedFeedModel(t *testing.T, source *feedSource, records map[string]feedRecord) (*Model, *Host, *eventRecorder) {
+	t.Helper()
+	directory := useStateDirectory(t)
+	writeFeedState(t, directory, records)
+	model, host, recorder := persistentFeedModel(t, source)
+	model.now = func() time.Time { return restartTime }
+	return model, host, recorder
+}
+
+func timedEvent(id string, at time.Time) Event {
+	event := commentEvent(id)
+	event.Time = at
+	return event
+}
+
+func TestFeedDeliversAnEventListedWhileClosedAndDatedAfterTheSavedPoll(t *testing.T) {
+	savedPoll := restartTime.Add(-3 * time.Hour)
+	missed := timedEvent("missed", savedPoll.Add(time.Hour))
+	source := &feedSource{events: []Event{missed}}
+	model, host, recorder := restartedFeedModel(t, source, map[string]feedRecord{"comments": {LastPollStart: savedPoll}})
+
+	plugintest.Settle(t, model, host.PollFeed("comments"))
+
+	if got := deliveredIDs(recorder); !slices.Equal(got, []string{missed.ID}) {
+		t.Fatalf("delivered = %v, expected %q", got, missed.ID)
+	}
+}
+
+func TestFeedDoesNotDeliverAgainAnEventItSavedAsSeen(t *testing.T) {
+	savedPoll := restartTime.Add(-3 * time.Hour)
+	seen := timedEvent("seen", savedPoll.Add(time.Hour))
+	source := &feedSource{events: []Event{seen}}
+	model, host, recorder := restartedFeedModel(t, source, map[string]feedRecord{"comments": {LastPollStart: savedPoll, Seen: []string{seen.ID}}})
+
+	plugintest.Settle(t, model, host.PollFeed("comments"))
+
+	if got := deliveredIDs(recorder); len(got) != 0 {
+		t.Fatalf("delivered = %v", got)
+	}
+}
+
+func TestFeedDoesNotDeliverAnEventOlderThanADayAfterARestart(t *testing.T) {
+	savedPoll := restartTime.Add(-72 * time.Hour)
+	tooOld := timedEvent("too-old", restartTime.Add(-25*time.Hour))
+	recent := timedEvent("recent", restartTime.Add(-23*time.Hour))
+	source := &feedSource{events: []Event{tooOld, recent}}
+	model, host, recorder := restartedFeedModel(t, source, map[string]feedRecord{"comments": {LastPollStart: savedPoll}})
+
+	plugintest.Settle(t, model, host.PollFeed("comments"))
+
+	if got := deliveredIDs(recorder); !slices.Equal(got, []string{recent.ID}) {
+		t.Fatalf("delivered = %v, expected only %q", got, recent.ID)
+	}
+}
+
+func TestFeedDoesNotDeliverAnEventDatedBeforeTheSavedPollAfterARestart(t *testing.T) {
+	savedPoll := restartTime.Add(-3 * time.Hour)
+	earlier := timedEvent("earlier", savedPoll.Add(-time.Hour))
+	source := &feedSource{events: []Event{earlier}}
+	model, host, recorder := restartedFeedModel(t, source, map[string]feedRecord{"comments": {LastPollStart: savedPoll}})
+
+	plugintest.Settle(t, model, host.PollFeed("comments"))
+
+	if got := deliveredIDs(recorder); len(got) != 0 {
+		t.Fatalf("delivered = %v", got)
+	}
+}
+
+func TestFeedRecordsAnEventWithoutATimeAfterARestartAndNeverDeliversIt(t *testing.T) {
+	undated := commentEvent("undated")
+	source := &feedSource{events: []Event{undated}}
+	model, host, recorder := restartedFeedModel(t, source, map[string]feedRecord{"comments": {LastPollStart: restartTime.Add(-time.Hour)}})
+
+	plugintest.Settle(t, model, host.PollFeed("comments"))
+	plugintest.Settle(t, model, host.PollFeed("comments"))
+
+	if got := deliveredIDs(recorder); len(got) != 0 {
+		t.Fatalf("delivered = %v", got)
+	}
+}
+
+func TestFeedWithoutARecordDeliversNothingOnItsFirstPollEvenWhenOtherFeedsHaveOne(t *testing.T) {
+	savedPoll := restartTime.Add(-3 * time.Hour)
+	source := &feedSource{events: []Event{timedEvent("listed", savedPoll.Add(time.Hour))}}
+	model, host, recorder := restartedFeedModel(t, source, map[string]feedRecord{"other": {LastPollStart: savedPoll}})
+
+	plugintest.Settle(t, model, host.PollFeed("comments"))
+
+	if got := deliveredIDs(recorder); len(got) != 0 {
+		t.Fatalf("delivered = %v", got)
+	}
+}
+
+func TestFeedWithAMalformedStateFileBaselinesAsWithoutARecord(t *testing.T) {
+	directory := useStateDirectory(t)
+	if err := os.WriteFile(filepath.Join(directory, feedStateFileName), []byte(`{"feeds": {"comments": `), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	source := &feedSource{events: []Event{timedEvent("listed", restartTime)}}
+	model, host, recorder := persistentFeedModel(t, source)
+	model.now = func() time.Time { return restartTime }
+
+	plugintest.Settle(t, model, host.PollFeed("comments"))
+
+	if got := deliveredIDs(recorder); len(got) != 0 {
+		t.Fatalf("delivered = %v", got)
+	}
+}
+
+func TestFeedSavesWhatItSawAndTheStartOfThePoll(t *testing.T) {
+	directory := useStateDirectory(t)
+	source := &feedSource{events: []Event{commentEvent("first"), commentEvent("second")}}
+	model, host, _ := persistentFeedModel(t, source)
+	model.now = func() time.Time { return restartTime }
+
+	plugintest.Settle(t, model, host.PollFeed("comments"))
+
+	record := readFeedState(t, directory)["comments"]
+	if !record.LastPollStart.Equal(restartTime) || !slices.Equal(record.Seen, []string{"first", "second"}) {
+		t.Fatalf("record = %+v", record)
+	}
+}
+
+func TestFeedSavesAnEventDeliveredByALaterPollSoARestartDoesNotDeliverItAgain(t *testing.T) {
+	directory := useStateDirectory(t)
+	source := &feedSource{}
+	model, host, _ := persistentFeedModel(t, source)
+	model.now = func() time.Time { return restartTime }
+	plugintest.Settle(t, model, host.PollFeed("comments"))
+	delivered := timedEvent("delivered", restartTime.Add(time.Minute))
+	source.set(delivered)
+	plugintest.Settle(t, model, host.PollFeed("comments"))
+
+	restarted, restartedHost, recorder := persistentFeedModel(t, &feedSource{events: []Event{delivered}})
+	restarted.now = func() time.Time { return restartTime.Add(time.Hour) }
+	plugintest.Settle(t, restarted, restartedHost.PollFeed("comments"))
+
+	if saved := readFeedState(t, directory)["comments"]; !slices.Contains(saved.Seen, delivered.ID) {
+		t.Fatalf("saved = %+v", saved)
+	}
+	if got := deliveredIDs(recorder); len(got) != 0 {
+		t.Fatalf("delivered after the restart = %v", got)
+	}
+}
+
+func TestFeedDoesNotWriteAfterAPollThatChangedNothing(t *testing.T) {
+	directory := useStateDirectory(t)
+	source := &feedSource{events: []Event{commentEvent("first")}}
+	model, host, _ := persistentFeedModel(t, source)
+	plugintest.Settle(t, model, host.PollFeed("comments"))
+	if err := os.Remove(filepath.Join(directory, feedStateFileName)); err != nil {
+		t.Fatal(err)
+	}
+
+	plugintest.Settle(t, model, host.PollFeed("comments"))
+
+	if _, err := os.Stat(filepath.Join(directory, feedStateFileName)); !os.IsNotExist(err) {
+		t.Fatalf("stat error = %v, expected the file to stay missing", err)
+	}
+}
+
+func TestFeedDoesNotWriteAfterAFailedPoll(t *testing.T) {
+	directory := useStateDirectory(t)
+	source := &feedSource{}
+	source.fail(os.ErrDeadlineExceeded)
+	model, host, _ := persistentFeedModel(t, source)
+
+	plugintest.Settle(t, model, host.PollFeed("comments"))
+
+	if _, err := os.Stat(filepath.Join(directory, feedStateFileName)); !os.IsNotExist(err) {
+		t.Fatalf("stat error = %v, expected no file", err)
+	}
+}
+
+func TestFeedKeepsWorkingWhenTheStateFileCannotBeWritten(t *testing.T) {
+	directory := useStateDirectory(t)
+	if err := os.WriteFile(filepath.Join(directory, "blocked"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	stateDirectory = func() (string, error) { return filepath.Join(directory, "blocked", "prs"), nil }
+	first, added := commentEvent("first"), commentEvent("added")
+	source := &feedSource{events: []Event{first}}
+	model, host, recorder := persistentFeedModel(t, source)
+	plugintest.Settle(t, model, host.PollFeed("comments"))
+	source.set(first, added)
+
+	plugintest.Settle(t, model, host.PollFeed("comments"))
+
+	if got := deliveredIDs(recorder); !slices.Equal(got, []string{added.ID}) {
+		t.Fatalf("delivered = %v, expected %q", got, added.ID)
+	}
+}
+
+func TestPrintOnceNeitherReadsNorWritesTheFeedState(t *testing.T) {
+	stateDirectory = func() (string, error) {
+		t.Error("PrintOnce asked for the state directory")
+		return t.TempDir(), nil
+	}
+	source := &feedSource{}
+
+	_, err := printOnce(t, 100, fakePlugin{name: "fake", setup: func(host *Host) error {
+		host.AddBoard(groceryBoard(newRowSource(groceries()...)))
+		host.AddFeed(Feed{Name: "comments", Poll: source.poll})
+		return nil
+	}})
+
+	if err != nil {
+		t.Fatal(err)
+	}
+}

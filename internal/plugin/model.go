@@ -126,6 +126,9 @@ type Model struct {
 	// boards.
 	feeds          []*feedState
 	startFeedTimer func(feed, generation int, delay time.Duration) tea.Cmd
+	// feedFile is where the feeds' records are saved. It is nil unless rememberFeeds switched it on
+	// and there is a state directory.
+	feedFile *feedStateFile
 	// now is the clock that decides how old a board's data is. Tests replace it.
 	now      func() time.Time
 	width    int
@@ -156,7 +159,9 @@ type Model struct {
 	toolNotice string
 }
 
-// Model builds the interactive program for the boards the plugins registered.
+// Model builds the interactive program for the boards the plugins registered. It neither reads
+// nor writes the state that feeds keep between runs, which only InteractiveModel switches on, so
+// that printing once and driving a model from a test leave the state directory alone.
 func (host *Host) Model() *Model {
 	model := &Model{refreshInterval: host.file.RefreshInterval, now: time.Now, width: 120, height: 30, textCommand: host.file.Editor.TextCommand, events: host.events, tools: newToolHub(host), shutdowns: host.shutdowns}
 	for index, spec := range host.boards {
@@ -190,7 +195,9 @@ func (host *Host) InteractiveModel() (*Model, error) {
 	if len(host.boards) == 0 {
 		return nil, fmt.Errorf("%s: no enabled plugin adds a board; add one to plugins", host.path)
 	}
-	return host.Model(), nil
+	model := host.Model()
+	model.rememberFeeds()
+	return model, nil
 }
 
 // tabFor finds the tab the board at the given index belongs in, adding the board to it. A

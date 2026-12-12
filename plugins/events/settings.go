@@ -2,8 +2,9 @@ package events
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
+
+	"github.com/ghmeier/pr-tui/internal/config"
 )
 
 const defaultKeepDays = 30
@@ -42,15 +43,11 @@ func loadSettings(decodeSection func(name string, target any) error, resolvePath
 
 func databasePath(configured string, resolvePath func(path string) (string, error)) (string, error) {
 	if configured == "" {
-		stateDirectory := os.Getenv("XDG_STATE_HOME")
-		if stateDirectory == "" {
-			home, err := os.UserHomeDir()
-			if err != nil {
-				return "", fmt.Errorf("[%s] database is empty and the home directory is unknown, so set database: %w", pluginName, err)
-			}
-			stateDirectory = filepath.Join(home, ".local", "state")
+		stateDirectory, err := config.StateDirectory()
+		if err != nil {
+			return "", fmt.Errorf("[%s] database is empty and the home directory is unknown, so set database: %w", pluginName, err)
 		}
-		return filepath.Join(stateDirectory, "prs", "events.db"), nil
+		return filepath.Join(stateDirectory, "events.db"), nil
 	}
 	resolved, err := resolvePath(configured)
 	if err != nil {

@@ -53,14 +53,20 @@ func feedModel(t *testing.T, source *feedSource) (*Model, *Host, *eventRecorder)
 	t.Helper()
 	recorder := &eventRecorder{}
 	var host *Host
-	model := modelFor(t, fakePlugin{name: "fake", setup: func(setupHost *Host) error {
-		host = setupHost
+	model := modelFor(t, feedPlugin(source, recorder, &host))
+	return model, host, recorder
+}
+
+// feedPlugin sets up a board, the feed of the source, and a subscription of the recorder, and
+// hands the host to the caller.
+func feedPlugin(source *feedSource, recorder *eventRecorder, host **Host) fakePlugin {
+	return fakePlugin{name: "fake", setup: func(setupHost *Host) error {
+		*host = setupHost
 		setupHost.AddBoard(groceryBoard(newRowSource(groceries()...)))
 		setupHost.AddFeed(Feed{Name: "comments", Poll: source.poll})
 		setupHost.Subscribe(recorder.receive)
 		return nil
-	}})
-	return model, host, recorder
+	}}
 }
 
 func deliveredIDs(recorder *eventRecorder) []string {
