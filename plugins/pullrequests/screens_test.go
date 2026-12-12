@@ -116,7 +116,7 @@ func TestDiffViewRightArrowChoosesTheNewSideAgainAfterTheOldSide(t *testing.T) {
 
 	press(t, model, append(pressToTheAddedLine(), "left", "right", "c", chooseAddToReview, "a", "c", "y")...)
 
-	review := Review{Event: ReviewEventComment, Comments: []DraftComment{draftAt(addedLineTarget, "Looks good")}}
+	review := atFirstCommit(Review{Event: ReviewEventComment, Comments: []DraftComment{draftAt(addedLineTarget, "Looks good")}})
 	assertCalls(t, provider, reviewCall(provider.pullRequest(1), review))
 }
 
@@ -127,7 +127,7 @@ func TestDiffViewTabDoesNotChangeTheSideOfAComment(t *testing.T) {
 
 	press(t, model, append(pressToTheAddedLine(), "tab", "c", chooseAddToReview, "a", "c", "y")...)
 
-	review := Review{Event: ReviewEventComment, Comments: []DraftComment{draftAt(addedLineTarget, "Looks good")}}
+	review := atFirstCommit(Review{Event: ReviewEventComment, Comments: []DraftComment{draftAt(addedLineTarget, "Looks good")}})
 	assertCalls(t, provider, reviewCall(provider.pullRequest(1), review))
 }
 

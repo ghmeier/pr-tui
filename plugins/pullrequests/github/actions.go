@@ -243,9 +243,10 @@ func (github *provider) SubmitReview(pr pullrequests.PullRequest, review pullreq
 	if slices.ContainsFunc(review.Comments, func(comment pullrequests.DraftComment) bool { return comment.WholeFile }) {
 		return submitReviewWithWholeFileComments(pr, review)
 	}
-	// The commit is left out so that GitHub reviews the latest one, whose line numbers are the
-	// ones the diff screen shows.
 	payload := map[string]any{"event": reviewEventText(review.Event)}
+	if review.Commit != "" {
+		payload["commit_id"] = review.Commit
+	}
 	if review.Body != "" {
 		payload["body"] = review.Body
 	}
@@ -281,9 +282,13 @@ func submitReviewWithWholeFileComments(pr pullrequests.PullRequest, review pullr
 			lineThreads = append(lineThreads, lineCommentFields(comment))
 		}
 	}
-	data, err := graphQLMutation(`mutation($pullRequestId: ID!, $threads: [DraftPullRequestReviewThread]) {
-  addPullRequestReview(input: {pullRequestId: $pullRequestId, threads: $threads}) { pullRequestReview { id } }
-}`, map[string]any{"pullRequestId": strings.TrimSpace(string(output)), "threads": lineThreads})
+	variables := map[string]any{"pullRequestId": strings.TrimSpace(string(output)), "threads": lineThreads}
+	if review.Commit != "" {
+		variables["commitOid"] = review.Commit
+	}
+	data, err := graphQLMutation(`mutation($pullRequestId: ID!, $threads: [DraftPullRequestReviewThread], $commitOid: GitObjectID) {
+  addPullRequestReview(input: {pullRequestId: $pullRequestId, threads: $threads, commitOID: $commitOid}) { pullRequestReview { id } }
+}`, variables)
 	if err != nil {
 		return err
 	}

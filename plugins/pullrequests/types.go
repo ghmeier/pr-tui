@@ -254,6 +254,9 @@ type Review struct {
 	Event    ReviewEvent
 	Body     string
 	Comments []DraftComment
+	// Commit is the head commit that the comments were written against, or empty when none of
+	// them knows one. The review is made on that commit, so that their line numbers hold.
+	Commit string
 }
 
 // ReviewComment is one comment on a line of a diff, or on a whole file. A line comment whose

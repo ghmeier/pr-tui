@@ -65,13 +65,26 @@ func (board *pullRequestBoard) writeReviewBody(selection plugin.Selection, event
 		Text: board.reviews.body(pr.URL),
 		Done: func(body string) tea.Cmd {
 			board.reviews.setBody(pr.URL, body)
-			review := Review{Event: event, Body: body, Comments: board.reviews.drafts(pr.URL)}
+			drafts := board.reviews.drafts(pr.URL)
+			review := Review{Event: event, Body: body, Comments: drafts, Commit: newestCommit(drafts)}
 			if refusal := review.refusal(); refusal != "" {
 				return selection.Run(plugin.Effect{Notice: refusal})
 			}
 			return selection.Run(board.submitReview(selection, review))
 		},
 	}}
+}
+
+// newestCommit is the head commit of the latest comment that has one. Comments written against
+// different commits can wait in one review, and GitHub takes a single commit for a review, so the
+// latest is used.
+func newestCommit(drafts []DraftComment) string {
+	for index := len(drafts) - 1; index >= 0; index-- {
+		if drafts[index].Commit != "" {
+			return drafts[index].Commit
+		}
+	}
+	return ""
 }
 
 // refusal says why GitHub would reject the review, or is empty when it would accept it.

@@ -328,6 +328,23 @@ func TestSubmitReviewThatRequestsChangesSendsTheBodyAndEachCommentWithItsSide(t 
 		`"event":"REQUEST_CHANGES"}`)
 }
 
+func TestSubmitReviewNamesTheCommitTheCommentsWereWrittenAgainst(t *testing.T) {
+	pr := fixturePullRequest(storefront)
+	stub := stubShell(t, "")
+	review := pullrequests.Review{
+		Event:    pullrequests.ReviewEventComment,
+		Comments: []pullrequests.DraftComment{{Path: "first.py", Line: 2, Side: pullrequests.CommentSideNew, Body: "Added line", Commit: "written-against"}},
+		Commit:   "written-against",
+	}
+
+	err := providerFor(storefront).SubmitReview(pr, review)
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	stub.assertInputs(t, `{"comments":[{"body":"Added line","line":2,"path":"first.py","side":"RIGHT"}],"commit_id":"written-against","event":"COMMENT"}`)
+}
+
 func TestSubmitReviewThatOnlyCommentsSendsTheCommentEvent(t *testing.T) {
 	pr := fixturePullRequest(storefront)
 	stub := stubShell(t, "")
@@ -390,6 +407,22 @@ func TestSubmitReviewWithAWholeFileCommentBuildsAPendingReviewAddsTheFileThreadA
 		if !containsAll(stub.inputs[index], parts...) {
 			t.Errorf("input %d = %s, expected it to contain %q", index, stub.inputs[index], parts)
 		}
+	}
+}
+
+func TestSubmitReviewWithAWholeFileCommentCreatesThePendingReviewOnTheCommentsCommit(t *testing.T) {
+	pr := fixturePullRequest(partners)
+	stub := stubShellWith(t, answerReviewMutations(0, nil))
+	review := wholeFileReview()
+	review.Commit = "written-against"
+
+	err := providerFor(partners).SubmitReview(pr, review)
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !containsAll(stub.inputs[0], "addPullRequestReview(", `"commitOid":"written-against"`) {
+		t.Errorf("input = %s, expected it to name the commit", stub.inputs[0])
 	}
 }
 

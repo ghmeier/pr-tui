@@ -18,6 +18,14 @@ func draftAt(target CommentTarget, body string) DraftComment {
 	return DraftComment{Path: target.Path, Line: target.Line, Side: target.Side, WholeFile: target.WholeFile, Body: body, Commit: commit}
 }
 
+// atFirstCommit is the review as it is submitted from comments written on the first pull
+// request's diff, which is taken from the pull request's own head commit unless the provider says
+// otherwise.
+func atFirstCommit(review Review) Review {
+	review.Commit = newFakeProvider().pullRequests[0].HeadCommit
+	return review
+}
+
 // postedThreadRows are the presses that move from the diff's first line to the first posted
 // comment of the thread on the added line.
 var postedThreadRows = []string{"enter", "down", "down", "down", "down", "down", "down", "down"}
@@ -59,7 +67,7 @@ func TestPendingCommentIsSubmittedWithTheLineAndSideItWasWrittenOn(t *testing.T)
 
 	press(t, model, append(pressToTheAddedLine(), "c", chooseAddToReview, "a", "c", "y")...)
 
-	review := Review{Event: ReviewEventComment, Body: "Overall", Comments: []DraftComment{draftAt(addedLineTarget, "Looks good")}}
+	review := atFirstCommit(Review{Event: ReviewEventComment, Body: "Overall", Comments: []DraftComment{draftAt(addedLineTarget, "Looks good")}})
 	assertCalls(t, provider, reviewCall(provider.pullRequest(1), review))
 }
 
@@ -71,7 +79,7 @@ func TestLeftArrowMovesAPendingCommentToTheRemovedLine(t *testing.T) {
 	press(t, model, append(pressToTheAddedLine(), "left", "c", chooseAddToReview, "a", "c", "y")...)
 
 	removedLineTarget := CommentTarget{Path: "first.py", Line: 2, Side: CommentSideOld}
-	review := Review{Event: ReviewEventComment, Comments: []DraftComment{draftAt(removedLineTarget, "Why remove this?")}}
+	review := atFirstCommit(Review{Event: ReviewEventComment, Comments: []DraftComment{draftAt(removedLineTarget, "Why remove this?")}})
 	assertCalls(t, provider, reviewCall(provider.pullRequest(1), review))
 }
 
@@ -292,7 +300,7 @@ func TestCommentReviewWithPendingCommentsAndNoBodyIsAcceptedAndNamesTheirCount(t
 	if !strings.Contains(asked, "Submit review of "+selected.Label()+": comment, with 1 pending comment?") {
 		t.Fatalf("view while asking:\n%s", asked)
 	}
-	assertCalls(t, provider, reviewCall(selected, Review{Event: ReviewEventComment, Comments: []DraftComment{draftAt(addedLineTarget, "Looks good")}}))
+	assertCalls(t, provider, reviewCall(selected, atFirstCommit(Review{Event: ReviewEventComment, Comments: []DraftComment{draftAt(addedLineTarget, "Looks good")}})))
 }
 
 func TestApprovalWithoutABodyIsAskedWithoutMentioningPendingComments(t *testing.T) {
@@ -320,11 +328,27 @@ func TestConfirmingSubmitsTheEventTheBodyAndAllDrafts(t *testing.T) {
 	press(t, model, append(pressToTheAddedLine(), "c", chooseAddToReview, "left", "c", chooseAddToReview, "a", "r", "y")...)
 
 	removedLineTarget := CommentTarget{Path: "first.py", Line: 2, Side: CommentSideOld}
-	review := Review{
+	review := atFirstCommit(Review{
 		Event: ReviewEventRequestChanges, Body: "Needs work",
 		Comments: []DraftComment{draftAt(addedLineTarget, "First"), draftAt(removedLineTarget, "Second")},
-	}
+	})
 	assertCalls(t, provider, reviewCall(selected, review))
+}
+
+func TestReviewOfCommentsFromTwoCommitsIsSubmittedOnTheNewestCommentsCommit(t *testing.T) {
+	provider := newFakeProvider()
+	provider.diffCommit = "commit-of-the-first-comment"
+	editorWrites(t, "First", "Second", "Needs work")
+	model := loadedBoardWith(t, provider)
+	press(t, model, append(pressToTheAddedLine(), "c", chooseAddToReview)...)
+	aNewerDiffArrives(t, model, provider, "commit-of-the-second-comment")
+
+	press(t, model, "left", "c", chooseAddToReview, "a", "r", "y")
+
+	first, second := draftAt(addedLineTarget, "First"), draftAt(CommentTarget{Path: "first.py", Line: 2, Side: CommentSideOld}, "Second")
+	first.Commit, second.Commit = "commit-of-the-first-comment", "commit-of-the-second-comment"
+	review := Review{Event: ReviewEventRequestChanges, Body: "Needs work", Comments: []DraftComment{first, second}, Commit: second.Commit}
+	assertCalls(t, provider, reviewCall(provider.pullRequest(1), review))
 }
 
 func TestSubmittingNamesThePullRequestInItsNoticeWhileItWorks(t *testing.T) {
