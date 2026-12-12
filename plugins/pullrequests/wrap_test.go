@@ -433,3 +433,26 @@ func TestDrawnLinesAreDroppedWhenTheWidthChanges(t *testing.T) {
 		t.Fatalf("%d drawings of the old width were kept", drawnLineCount(screen))
 	}
 }
+
+func TestDiffScreenIgnoresAnAnswerToAnEarlierDiffLoad(t *testing.T) {
+	screen := wrappingScreen(wrapDiff(), false, 50, 30)
+	screen.diffLoad = 2
+	shown := screen.files
+
+	screen.Update(diffLoadedMessage{load: 1, diff: loadedDiff{files: parseDiff(removedFileDiff)}})
+
+	if len(screen.files) != len(shown) || screen.files[0].path != shown[0].path {
+		t.Fatalf("the files were replaced by %v", screen.files)
+	}
+}
+
+func TestDiffScreenShowsTheAnswerToTheLatestDiffLoad(t *testing.T) {
+	screen := wrappingScreen(wrapDiff(), false, 50, 30)
+	screen.diffLoad = 2
+
+	screen.Update(diffLoadedMessage{load: 2, diff: loadedDiff{files: parseDiff(removedFileDiff)}})
+
+	if len(screen.files) != 1 || screen.files[0].path == "wrapped.txt" {
+		t.Fatalf("the files were not replaced: %v", screen.files)
+	}
+}

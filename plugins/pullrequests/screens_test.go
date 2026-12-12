@@ -278,6 +278,9 @@ func TestANewerDiffReplacesTheCachedOneWhenItArrives(t *testing.T) {
 	}
 }
 
+// laterThanAnyDiffLoad numbers a diff load that came after every load the screens under test started.
+const laterThanAnyDiffLoad = 1 << 30
+
 func TestANewerDiffIsCachedForTheNextOpening(t *testing.T) {
 	provider := newFakeProvider()
 	model := loadedBoardWith(t, provider)
@@ -300,7 +303,7 @@ func TestANewerDiffKeepsTheSelectedFileAndTheCursorLine(t *testing.T) {
 		t.Fatalf("the cursor should start on the added line:\n%s", view(model))
 	}
 
-	plugintest.Send(t, model, diffLoadedMessage{pullRequest: provider.pullRequest(1), diff: loadedDiff{files: parseDiff(newerFixtureDiff)}})
+	plugintest.Send(t, model, diffLoadedMessage{pullRequest: provider.pullRequest(1), load: laterThanAnyDiffLoad, diff: loadedDiff{files: parseDiff(newerFixtureDiff)}})
 
 	if !strings.Contains(view(model), "file 2 of 2") {
 		t.Fatalf("the selected file should be followed to its new position:\n%s", view(model))
@@ -315,7 +318,7 @@ func TestANewerDiffThatDropsTheSelectedFileShowsTheFirstFile(t *testing.T) {
 	model := loadedBoardWith(t, provider)
 	press(t, model, "enter", "down")
 
-	plugintest.Send(t, model, diffLoadedMessage{pullRequest: provider.pullRequest(1), diff: loadedDiff{files: parseDiff(removedFileDiff)}})
+	plugintest.Send(t, model, diffLoadedMessage{pullRequest: provider.pullRequest(1), load: laterThanAnyDiffLoad, diff: loadedDiff{files: parseDiff(removedFileDiff)}})
 
 	if !strings.Contains(view(model), "file 1 of 1") || !strings.Contains(view(model), "other.py") {
 		t.Fatalf("view:\n%s", view(model))

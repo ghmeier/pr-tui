@@ -17,8 +17,11 @@ import (
 type (
 	diffLoadedMessage struct {
 		pullRequest PullRequest
-		diff        loadedDiff
-		err         error
+		// load numbers the request that this answers, so that a slower answer to an earlier one
+		// does not replace a later one.
+		load int
+		diff loadedDiff
+		err  error
 	}
 	commentsLoadedMessage struct {
 		url string
@@ -54,24 +57,44 @@ type loadedDiff struct {
 // finish after its screen was closed. The mutex is what makes that safe.
 type diffCache struct {
 	mutex   sync.Mutex
-	entries map[string]loadedDiff
+	entries map[string]cachedDiff
+	loads   int
+}
+
+// cachedDiff is a diff with the number of the load that fetched it.
+type cachedDiff struct {
+	diff loadedDiff
+	load int
 }
 
 func newDiffCache() *diffCache {
-	return &diffCache{entries: map[string]loadedDiff{}}
+	return &diffCache{entries: map[string]cachedDiff{}}
+}
+
+// nextLoad numbers a load of a diff. The numbers rise across every screen, so that a slow load
+// started by a screen that has since closed ranks before the one of the screen opened after it.
+func (cache *diffCache) nextLoad() int {
+	cache.mutex.Lock()
+	defer cache.mutex.Unlock()
+	cache.loads++
+	return cache.loads
 }
 
 func (cache *diffCache) lookup(pr PullRequest) (loadedDiff, bool) {
 	cache.mutex.Lock()
 	defer cache.mutex.Unlock()
-	diff, found := cache.entries[pr.URL]
-	return diff, found
+	entry, found := cache.entries[pr.URL]
+	return entry.diff, found
 }
 
-func (cache *diffCache) store(pr PullRequest, diff loadedDiff) {
+// store keeps the diff unless one from a later load is already there.
+func (cache *diffCache) store(pr PullRequest, diff loadedDiff, load int) {
 	cache.mutex.Lock()
 	defer cache.mutex.Unlock()
-	cache.entries[pr.URL] = diff
+	if existing, found := cache.entries[pr.URL]; found && existing.load > load {
+		return
+	}
+	cache.entries[pr.URL] = cachedDiff{diff: diff, load: load}
 }
 
 // forget drops a pull request's diff, for a pull request that left the board.
@@ -97,14 +120,14 @@ func (cache *diffCache) retainOnly(pullRequests []PullRequest) {
 	}
 }
 
-func (board *pullRequestBoard) loadDiff(pr PullRequest) tea.Cmd {
+func (board *pullRequestBoard) loadDiff(pr PullRequest, load int) tea.Cmd {
 	return func() tea.Msg {
 		text, headCommit, err := board.provider.Diff(pr)
 		diff := loadedDiff{files: parseDiff(text), headCommit: headCommit}
 		if err == nil {
-			board.diffs.store(pr, diff)
+			board.diffs.store(pr, diff, load)
 		}
-		return diffLoadedMessage{pullRequest: pr, diff: diff, err: err}
+		return diffLoadedMessage{pullRequest: pr, load: load, diff: diff, err: err}
 	}
 }
 
@@ -179,6 +202,9 @@ type diffScreen struct {
 	// seenSubmissions is how many reviews of this pull request had been submitted when the
 	// comments were last loaded.
 	seenSubmissions int
+	// diffLoad numbers the diff load that this screen last started or applied, and only an answer
+	// to it or to a later one is shown.
+	diffLoad int
 	// commentLoads counts the fetches of the comments, and only the answer to the latest one is
 	// shown.
 	commentLoads int
@@ -214,7 +240,8 @@ func (screen *diffScreen) loadComments() tea.Cmd {
 }
 
 func (screen *diffScreen) Init() tea.Cmd {
-	return tea.Batch(screen.board.loadDiff(screen.pullRequest), screen.loadComments())
+	screen.diffLoad = screen.board.diffs.nextLoad()
+	return tea.Batch(screen.board.loadDiff(screen.pullRequest, screen.diffLoad), screen.loadComments())
 }
 
 // selectedFile is the file being shown, if there is one.
@@ -634,7 +661,7 @@ func (screen *diffScreen) reloadCommentsAfterSubmission() tea.Cmd {
 func (screen *diffScreen) update(message tea.Msg) (plugin.Screen, tea.Cmd) {
 	switch message := message.(type) {
 	case diffLoadedMessage:
-		if message.pullRequest.URL != screen.pullRequest.URL {
+		if message.pullRequest.URL != screen.pullRequest.URL || message.load < screen.diffLoad {
 			return screen, nil
 		}
 		if message.err != nil {
@@ -645,6 +672,7 @@ func (screen *diffScreen) update(message tea.Msg) (plugin.Screen, tea.Cmd) {
 			return screen, screen.say("Diff failed: " + ui.FirstLine(message.err))
 		}
 		screen.loading, screen.refreshing = false, false
+		screen.diffLoad = message.load
 		screen.useHeadCommit(message.diff.headCommit)
 		screen.replaceFiles(message.diff.files)
 	case commentPostedMessage:

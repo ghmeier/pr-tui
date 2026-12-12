@@ -125,7 +125,8 @@ func TestPostingALineCommentNamesTheCommitTheDiffWasTakenFrom(t *testing.T) {
 func aNewerDiffArrives(t *testing.T, model *plugin.Model, provider *fakeProvider, commit string) {
 	t.Helper()
 	plugintest.Send(t, model, diffLoadedMessage{
-		pullRequest: provider.pullRequest(1), diff: loadedDiff{files: parseDiff(provider.diff), headCommit: commit},
+		pullRequest: provider.pullRequest(1), load: laterThanAnyDiffLoad,
+		diff: loadedDiff{files: parseDiff(provider.diff), headCommit: commit},
 	})
 }
 
