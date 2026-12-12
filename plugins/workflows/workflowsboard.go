@@ -142,7 +142,7 @@ type latestRunFallbacks struct {
 	// now tells the time that an answer's age is measured against.
 	now func() time.Time
 	// slots bounds the lookups in flight across all repositories.
-	slots   chan struct{}
+	slots   slots
 	mutex   sync.Mutex
 	answers map[string]latestRunAnswer
 }
@@ -163,7 +163,7 @@ func newLatestRunFallbacks(provider Provider) *latestRunFallbacks {
 	return &latestRunFallbacks{
 		provider: provider,
 		now:      time.Now,
-		slots:    make(chan struct{}, concurrentLatestRunLookups),
+		slots:    newSlots(concurrentLatestRunLookups),
 		answers:  map[string]latestRunAnswer{},
 	}
 }
@@ -178,9 +178,9 @@ func (fallbacks *latestRunFallbacks) latestRun(workflow Workflow) (lastRun, bool
 	if remembered && fallbacks.now().Sub(known.answered) < latestRunAnswerLifetime {
 		return known.latest, true
 	}
-	fallbacks.slots <- struct{}{}
+	release := fallbacks.slots.hold()
 	run, exists, err := fallbacks.provider.LatestRun(workflow)
-	<-fallbacks.slots
+	release()
 	if err != nil {
 		return lastRun{}, false
 	}

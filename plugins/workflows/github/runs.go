@@ -137,7 +137,7 @@ func (github *provider) Runs(query workflows.RunQuery) ([]workflows.Run, error) 
 	if query.WorkflowFile == "" && statusParameter == "" && eventParameter == "" {
 		runs, err = github.recentRuns(query.Repository)
 	} else {
-		runs, err = fetchRuns(query, statusParameter, eventParameter)
+		runs, err = narrowedRuns(query, statusParameter, eventParameter)
 	}
 	if err != nil {
 		return nil, err
@@ -152,7 +152,8 @@ func (github *provider) Runs(query workflows.RunQuery) ([]workflows.Run, error) 
 	return runs, nil
 }
 
-func fetchRuns(query workflows.RunQuery, statusParameter, eventParameter string) ([]workflows.Run, error) {
+// narrowedRuns asks GitHub for the runs that the query narrows by workflow, status, or event.
+func narrowedRuns(query workflows.RunQuery, statusParameter, eventParameter string) ([]workflows.Run, error) {
 	endpoint := fmt.Sprintf("repos/%s/actions/runs?per_page=%d", query.Repository.FullName(), query.Limit)
 	if query.WorkflowFile != "" {
 		endpoint = fmt.Sprintf("repos/%s/actions/workflows/%s/runs?per_page=%d", query.Repository.FullName(), query.WorkflowFile, query.Limit)

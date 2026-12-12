@@ -70,8 +70,8 @@ func (screen *runScreen) load() tea.Cmd {
 	}
 }
 
-// Update ignores messages about other runs and answers to loads that a newer one replaced, because screens are given every message that the
-// host does not handle.
+// Update ignores messages about other runs and answers to loads that a newer one replaced. Screens
+// are given every message that the host does not handle.
 func (screen *runScreen) Update(message tea.Msg) (plugin.Screen, tea.Cmd) {
 	switch message := message.(type) {
 	case runLoadedMessage:

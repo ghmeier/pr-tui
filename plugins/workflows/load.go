@@ -7,6 +7,17 @@ import (
 	"github.com/ghmeier/pr-tui/internal/plugin"
 )
 
+// slots bounds how many requests are in flight at once across callers that share it.
+type slots chan struct{}
+
+func newSlots(size int) slots { return make(slots, size) }
+
+// hold waits for a free slot and returns the function that frees it.
+func (limit slots) hold() (release func()) {
+	limit <- struct{}{}
+	return func() { <-limit }
+}
+
 // inEachWithFailures runs the lookup for every item at the same time, so that a slow one does
 // not hold up the others. The results and the failures are both in the order of the items.
 func inEachWithFailures[Item, Result any](items []Item, lookup func(Item) ([]Result, error)) ([][]Result, []error) {
