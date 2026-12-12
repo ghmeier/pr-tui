@@ -237,13 +237,13 @@ func TestFirstValueOfAColumnReportsNoEvent(t *testing.T) {
 
 func TestChangedValueOfAColumnReportsTheColumnsEventsInOneBatch(t *testing.T) {
 	levels := &stockLevels{}
-	levels.set(map[string]any{"apple-key": "3", "cherry-key": "9"})
+	levels.set(map[string]any{"apple-key": "3", "broccoli-key": "5", "cherry-key": "9"})
 	model, recorder := restockedModel(t, levels)
-	levels.set(map[string]any{"apple-key": "0", "cherry-key": "9"})
+	levels.set(map[string]any{"apple-key": "0", "broccoli-key": "5", "cherry-key": "4"})
 
 	plugintest.Press(t, model, "r")
 
-	if len(recorder.batches) != 1 || len(recorder.batches[0]) != 1 {
+	if len(recorder.batches) != 1 || len(recorder.batches[0]) != 2 {
 		t.Fatalf("batches = %v", recorder.batches)
 	}
 	first := recorder.batches[0][0]

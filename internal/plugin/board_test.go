@@ -131,6 +131,19 @@ func TestTableCutsAColumnToItsMaximumWidthWhenACellIsWider(t *testing.T) {
 	}
 }
 
+func TestTableKeepsTheNaturalWidthOfAColumnWhoseCellsAreNarrowerThanItsMaximum(t *testing.T) {
+	rows := newRowSource(vegetable("broccoli-key", "broccoli"))
+	unlimited := modelForBoard(t, groceryBoard(rows))
+	limited := groceryBoard(rows)
+	limited.Columns[1].MaxWidth = 40
+
+	table := tableLines(modelForBoard(t, limited))
+
+	if expected := tableLines(unlimited); strings.Join(table, "\n") != strings.Join(expected, "\n") {
+		t.Fatalf("table:\n%s\nexpected:\n%s", strings.Join(table, "\n"), strings.Join(expected, "\n"))
+	}
+}
+
 func TestTableCutsARowAtTheTerminalWidthWhenNoColumnIsFlexible(t *testing.T) {
 	board := groceryBoard(newRowSource(fruit("long-key", strings.Repeat("x", 100))))
 	board.Columns[0].Flexible = false

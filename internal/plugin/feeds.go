@@ -11,6 +11,7 @@ import (
 
 const seenEventLimit = 5000
 
+// The source's clock may run behind this machine's.
 const startMargin = 5 * time.Minute
 
 const catchUpWindow = 24 * time.Hour
