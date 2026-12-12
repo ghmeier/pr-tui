@@ -163,10 +163,10 @@ func (board *pullRequestBoard) section() func(plugin.Row) int {
 }
 
 // loadTeamMembers starts listing the review team's members once per distinct owner of the
-// configured repositories, while the pull requests load. An owner whose members were listed, or failed to
-// list, within the last hour is not listed again. The function it returns waits for the listing and gives the
-// members by lowercase owner. Members are a convenience, so an owner whose members cannot be listed
-// simply has none, and is not tried again for an hour either.
+// configured repositories, while the pull requests load. An owner whose members were listed, or
+// failed to list, within the last hour is not listed again. The function it returns waits for the
+// listing and gives the members by lowercase owner. Members are a convenience, so an owner whose
+// members cannot be listed simply has none, and is not tried again for an hour either.
 func (board *pullRequestBoard) loadTeamMembers() func() map[string][]string {
 	var owners []string
 	var repositories []Repository

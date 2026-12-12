@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
 
 	"github.com/ghmeier/pr-tui/internal/shell"
@@ -18,30 +17,24 @@ type keptListing struct {
 	body []byte
 }
 
-// response is what gh prints for a request made with -i: the status, the headers that matter, and
-// the body.
+// response is what gh prints for a request made with -i, without the status line and the headers
+// that nothing here reads.
 type response struct {
-	status int
-	etag   string
-	body   []byte
+	etag string
+	body []byte
 }
 
-// parseResponse reads the status line, the headers, and the body that gh api -i prints.
+// parseResponse reads the headers and the body that gh api -i prints.
 func parseResponse(output []byte) (response, error) {
 	head, body, found := splitHead(output)
 	if !found {
 		return response{}, errors.New("gh printed no headers")
 	}
 	lines := strings.Split(string(head), "\n")
-	fields := strings.Fields(lines[0])
-	if len(fields) < 2 || !strings.HasPrefix(fields[0], "HTTP/") {
+	if !strings.HasPrefix(lines[0], "HTTP/") {
 		return response{}, fmt.Errorf("gh printed an unexpected status line %q", strings.TrimSpace(lines[0]))
 	}
-	status, err := strconv.Atoi(fields[1])
-	if err != nil {
-		return response{}, fmt.Errorf("gh printed an unexpected status line %q", strings.TrimSpace(lines[0]))
-	}
-	parsed := response{status: status, body: body}
+	parsed := response{body: body}
 	for _, line := range lines[1:] {
 		name, value, _ := strings.Cut(strings.TrimSpace(line), ":")
 		if strings.EqualFold(name, "etag") {
@@ -62,6 +55,15 @@ func splitHead(output []byte) (head, body []byte, found bool) {
 	return nil, nil, false
 }
 
+// isNotModified tells whether gh failed because GitHub answered 304. gh reports that status only as
+// a one-line message that ends with it, so a longer message that happens to mention the status, as an
+// error from the network or from a proxy might, is a real failure.
+func isNotModified(err error) bool {
+	message := strings.TrimSpace(err.Error())
+	return !strings.Contains(message, "\n") &&
+		(strings.HasSuffix(message, "HTTP 304") || strings.HasSuffix(message, "HTTP 304)"))
+}
+
 // listingBody is the body of a GET of the endpoint. It sends the tag kept from the last answer, and
 // when GitHub says nothing changed, which gh reports as a failure with an empty body, it returns the
 // body kept with the tag. Any other failure is an error.
@@ -76,7 +78,7 @@ func (github *provider) listingBody(endpoint string) ([]byte, error) {
 	}
 	output, err := shell.Run(append(arguments, endpoint)...)
 	if err != nil {
-		if hasKept && strings.Contains(err.Error(), "HTTP 304") {
+		if hasKept && isNotModified(err) {
 			return kept.body, nil
 		}
 		return nil, err

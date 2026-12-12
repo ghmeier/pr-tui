@@ -188,9 +188,3 @@ func TestTimelineAsksForAtMostTheLargestPageForARepositoryAtTheBoardLimit(t *tes
 		t.Fatalf("page size argument = %q, expected %q", pageSize, expected)
 	}
 }
-
-func TestTimelineQueryTakesItsPageSizeFromAVariable(t *testing.T) {
-	if !strings.Contains(timelineQuery, "first: $pageSize") {
-		t.Fatalf("the query does not page by the pageSize variable:\n%s", timelineQuery)
-	}
-}

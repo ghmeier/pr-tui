@@ -1,10 +1,8 @@
 package github
 
 import (
-	"bytes"
 	"errors"
 	"reflect"
-	"slices"
 	"sync"
 	"testing"
 
@@ -41,13 +39,7 @@ func stubShellWith(t *testing.T, respond func(arguments []string) ([]byte, error
 		stub.mutex.Lock()
 		stub.commands = append(stub.commands, arguments)
 		stub.mutex.Unlock()
-		output, err := stub.respond(arguments)
-		// A test that answers with a bare body is answering a request that asked for the headers
-		// too, so give it the headers of a plain success.
-		if err == nil && slices.Contains(arguments, "-i") && !bytes.HasPrefix(output, []byte("HTTP/")) {
-			output = append([]byte("HTTP/2.0 200 OK\r\n\r\n"), output...)
-		}
-		return output, err
+		return stub.respond(arguments)
 	}
 	t.Cleanup(func() { shell.Run = original })
 	return stub
@@ -66,6 +58,11 @@ func (stub *stubbedGh) assertCommands(t *testing.T, expected ...[]string) {
 // headers as well and has no tag the first time.
 func listingCommand(endpoint string) []string {
 	return []string{"gh", "api", "-i", endpoint}
+}
+
+// withHeaders is how gh prints a body that it was asked to print the headers of, for a plain success.
+func withHeaders(body string) string {
+	return "HTTP/2.0 200 OK\r\n\r\n" + body
 }
 
 func apiCommand(endpoint string) []string {

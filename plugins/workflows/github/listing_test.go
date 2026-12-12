@@ -3,6 +3,7 @@ package github
 import (
 	"errors"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -22,15 +23,15 @@ var runsWithEntityTag = "HTTP/2.0 200 OK\r\nContent-Type: application/json; char
 // empty body whose message is the status.
 var errorOfNotModified = errors.New("gh: HTTP 304")
 
-// answerWithEntityTagThenNotModified answers the first request with the listing and the tag, and
-// answers any later request that sends the tag with 304.
-func answerWithEntityTagThenNotModified(arguments []string) ([]byte, error) {
-	for _, argument := range arguments {
-		if argument == "If-None-Match: "+runsEntityTag {
-			return nil, errorOfNotModified
+// answerWithEntityTagThenFail answers the first request with the listing and the tag, and fails any
+// later request that sends the tag.
+func answerWithEntityTagThenFail(failure error) func(arguments []string) ([]byte, error) {
+	return func(arguments []string) ([]byte, error) {
+		if slices.Contains(arguments, "If-None-Match: "+runsEntityTag) {
+			return nil, failure
 		}
+		return []byte(runsWithEntityTag), nil
 	}
-	return []byte(runsWithEntityTag), nil
 }
 
 // askTwiceAfterTheListingExpires asks for the recent runs, lets the shared listing expire, and asks
@@ -69,7 +70,7 @@ func TestRecentRunsSendsTheEntityTagOfTheLastAnswerWhenAskedAgain(t *testing.T) 
 }
 
 func TestRecentRunsKeepsTheRunsOfTheLastAnswerWhenGitHubSaysNothingChanged(t *testing.T) {
-	stubShellWith(t, answerWithEntityTagThenNotModified)
+	stubShellWith(t, answerWithEntityTagThenFail(errorOfNotModified))
 
 	first, second, err := askTwiceAfterTheListingExpires(newProvider(nil))
 
@@ -80,12 +81,18 @@ func TestRecentRunsKeepsTheRunsOfTheLastAnswerWhenGitHubSaysNothingChanged(t *te
 
 func TestRecentRunsReportsAnyOtherFailureEvenWhenAnEntityTagIsKept(t *testing.T) {
 	failure := errors.New("gh: HTTP 502")
-	stubShellWith(t, func(arguments []string) ([]byte, error) {
-		if len(arguments) > 4 {
-			return nil, failure
-		}
-		return []byte(runsWithEntityTag), nil
-	})
+	stubShellWith(t, answerWithEntityTagThenFail(failure))
+
+	_, _, err := askTwiceAfterTheListingExpires(newProvider(nil))
+
+	if err != failure {
+		t.Fatalf("error = %v, expected %v", err, failure)
+	}
+}
+
+func TestRecentRunsReportsAFailureThatOnlyMentionsNotModifiedEvenWhenAnEntityTagIsKept(t *testing.T) {
+	failure := errors.New("gh: proxy error (HTTP 502)\nupstream said HTTP 304 earlier")
+	stubShellWith(t, answerWithEntityTagThenFail(failure))
 
 	_, _, err := askTwiceAfterTheListingExpires(newProvider(nil))
 
@@ -109,10 +116,10 @@ func TestRunsNarrowedByGitHubSendTheEntityTagOfTheLastAnswerToo(t *testing.T) {
 	)
 }
 
-func TestParseResponseReadsTheStatusTheEntityTagAndTheBody(t *testing.T) {
+func TestParseResponseReadsTheEntityTagAndTheBody(t *testing.T) {
 	parsed, err := parseResponse([]byte(runsWithEntityTag))
 
-	expected := response{status: 200, etag: runsEntityTag, body: []byte(runsResponse)}
+	expected := response{etag: runsEntityTag, body: []byte(runsResponse)}
 	if err != nil || !reflect.DeepEqual(parsed, expected) {
 		t.Fatalf("response = %+v, error = %v", parsed, err)
 	}

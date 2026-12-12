@@ -20,7 +20,7 @@ const runsResponse = `{"workflow_runs": [
 ]}`
 
 func TestRunsAsksForTheSharedPageOfTheRepositorysRecentRuns(t *testing.T) {
-	stub := stubShell(t, `{"workflow_runs": []}`)
+	stub := stubShell(t, withHeaders(`{"workflow_runs": []}`))
 
 	_, err := newProvider(nil).Runs(workflows.RunQuery{Repository: storefront, Limit: 20})
 
@@ -31,7 +31,7 @@ func TestRunsAsksForTheSharedPageOfTheRepositorysRecentRuns(t *testing.T) {
 }
 
 func TestRunsKeepsTheNewestRunsUpToTheLimitFromTheSharedListing(t *testing.T) {
-	stubShell(t, runsResponse)
+	stubShell(t, withHeaders(runsResponse))
 
 	runs, err := newProvider(nil).Runs(workflows.RunQuery{Repository: storefront, Limit: 1})
 
@@ -41,7 +41,7 @@ func TestRunsKeepsTheNewestRunsUpToTheLimitFromTheSharedListing(t *testing.T) {
 }
 
 func TestRunsOfOneWorkflowUseTheWorkflowsEndpointWithTheSameParameters(t *testing.T) {
-	stub := stubShell(t, `{"workflow_runs": []}`)
+	stub := stubShell(t, withHeaders(`{"workflow_runs": []}`))
 
 	newProvider(nil).Runs(workflows.RunQuery{
 		Repository: storefront, WorkflowFile: "deploy.yaml", Limit: 20,
@@ -56,7 +56,7 @@ func TestRunsOfOneWorkflowUseTheWorkflowsEndpointWithTheSameParameters(t *testin
 }
 
 func TestRunsParsesEveryFieldTheBoardUses(t *testing.T) {
-	stubShell(t, runsResponse)
+	stubShell(t, withHeaders(runsResponse))
 
 	runs, err := newProvider(nil).Runs(workflows.RunQuery{Repository: storefront, Limit: 20})
 
@@ -140,7 +140,7 @@ func TestRunsAsksGitHubToNarrowByAStatusOnlyWhenOneValueSelectsExactlyIt(t *test
 	}
 
 	for _, example := range cases {
-		stub := stubShell(t, `{"workflow_runs": []}`)
+		stub := stubShell(t, withHeaders(`{"workflow_runs": []}`))
 
 		newProvider(nil).Runs(workflows.RunQuery{Repository: storefront, Statuses: example.statuses, Limit: 20})
 
@@ -162,7 +162,7 @@ func TestRunsAsksGitHubToNarrowByAnEventOnlyWhenOneTriggerIsAskedForAndOneEventS
 	}
 
 	for _, example := range cases {
-		stub := stubShell(t, `{"workflow_runs": []}`)
+		stub := stubShell(t, withHeaders(`{"workflow_runs": []}`))
 
 		newProvider(nil).Runs(workflows.RunQuery{Repository: storefront, Triggers: example.triggers, Limit: 20})
 
@@ -171,7 +171,7 @@ func TestRunsAsksGitHubToNarrowByAnEventOnlyWhenOneTriggerIsAskedForAndOneEventS
 }
 
 func TestRunsCombinesTheStatusAndTheEventInOneRequest(t *testing.T) {
-	stub := stubShell(t, `{"workflow_runs": []}`)
+	stub := stubShell(t, withHeaders(`{"workflow_runs": []}`))
 
 	newProvider(nil).Runs(workflows.RunQuery{
 		Repository: billing, Statuses: []workflows.RunStatus{workflows.RunStatusRunning}, Triggers: []workflows.Trigger{workflows.TriggerPush}, Limit: 5,
@@ -181,7 +181,7 @@ func TestRunsCombinesTheStatusAndTheEventInOneRequest(t *testing.T) {
 }
 
 func TestRunsFiltersByTheStatusesAndTriggersGitHubCouldNotNarrow(t *testing.T) {
-	stubShell(t, runsResponse)
+	stubShell(t, withHeaders(runsResponse))
 
 	kept, err := newProvider(nil).Runs(workflows.RunQuery{
 		Repository: storefront, Statuses: []workflows.RunStatus{workflows.RunStatusSucceeded, workflows.RunStatusQueued}, Limit: 20,
@@ -231,14 +231,14 @@ func TestLatestRunReportsAWorkflowThatNeverRan(t *testing.T) {
 }
 
 func TestLatestRunsAsksForTheRepositorysRecentRunsOnceAndKeepsTheNewestOfEachWorkflowFile(t *testing.T) {
-	stub := stubShell(t, `{"workflow_runs": [
+	stub := stubShell(t, withHeaders(`{"workflow_runs": [
   {"id": 31, "name": "Deploy CI", "path": ".github/workflows/deploy.yaml", "head_branch": "main", "event": "push",
    "status": "completed", "conclusion": "success", "created_at": "2026-11-10T14:00:00Z"},
   {"id": 32, "name": "Checks", "path": ".github/workflows/checks.yml@refs/pull/9/merge", "head_branch": "fix", "event": "pull_request",
    "status": "in_progress", "conclusion": null, "created_at": "2026-11-10T13:00:00Z"},
   {"id": 33, "name": "Deploy CI", "path": ".github/workflows/deploy.yaml", "head_branch": "main", "event": "push",
    "status": "completed", "conclusion": "failure", "created_at": "2026-11-10T12:00:00Z"}
-]}`)
+]}`))
 
 	latest, err := newProvider(nil).LatestRuns(storefront)
 
@@ -334,7 +334,7 @@ func TestJobsReturnsTheErrorOfGh(t *testing.T) {
 }
 
 func TestRunsAskedTwiceWithinTheLifetimeRunGhOnce(t *testing.T) {
-	stub := stubShell(t, runsResponse)
+	stub := stubShell(t, withHeaders(runsResponse))
 	provider := newProvider(nil)
 
 	provider.Runs(workflows.RunQuery{Repository: storefront, Limit: 50})
@@ -345,7 +345,7 @@ func TestRunsAskedTwiceWithinTheLifetimeRunGhOnce(t *testing.T) {
 }
 
 func TestRunsAskedAgainAfterTheLifetimeRunGhAgain(t *testing.T) {
-	stub := stubShell(t, runsResponse)
+	stub := stubShell(t, withHeaders(runsResponse))
 	provider := newProvider(nil)
 	now := time.Now()
 	provider.now = func() time.Time { return now }
@@ -359,7 +359,7 @@ func TestRunsAskedAgainAfterTheLifetimeRunGhAgain(t *testing.T) {
 }
 
 func TestRunsFilteredByOneCallerDoNotChangeWhatTheNextCallerSees(t *testing.T) {
-	stubShell(t, runsResponse)
+	stubShell(t, withHeaders(runsResponse))
 	provider := newProvider(nil)
 
 	provider.Runs(workflows.RunQuery{Repository: storefront, Statuses: []workflows.RunStatus{workflows.RunStatusFailed}, Limit: 20})
@@ -371,7 +371,7 @@ func TestRunsFilteredByOneCallerDoNotChangeWhatTheNextCallerSees(t *testing.T) {
 }
 
 func TestRunsAskedTogetherByCallersRunGhOnce(t *testing.T) {
-	stub := stubShell(t, runsResponse)
+	stub := stubShell(t, withHeaders(runsResponse))
 	provider := newProvider(nil)
 
 	var group sync.WaitGroup
