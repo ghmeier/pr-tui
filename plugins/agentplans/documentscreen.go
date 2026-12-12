@@ -61,9 +61,11 @@ type documentScreen struct {
 	notesViewport ui.Viewport
 }
 
-func newDocumentScreen(settings settings, selection plugin.Selection) *documentScreen {
+// newDocumentScreen shows the document of the row, which is not always the selection's own row: a
+// note on another board names the document it belongs to.
+func newDocumentScreen(settings settings, row Row, selection plugin.Selection) *documentScreen {
 	return &documentScreen{
-		settings: settings, row: selection.Row.(Row), selection: selection, width: 120, height: 30, loading: true, notesLoading: true,
+		settings: settings, row: row, selection: selection, width: 120, height: 30, loading: true, notesLoading: true,
 	}
 }
 
@@ -178,7 +180,9 @@ func (screen *documentScreen) handleKey(key string) (plugin.Screen, tea.Cmd) {
 	case "v":
 		return screen, screen.selection.Run(screen.settings.openInEditor(screen.row))
 	case statusKey, messageKey, watchKey:
-		return screen, screen.selection.RunAction(key)
+		if _, applies := screen.selection.ActionLabel(key); applies {
+			return screen, screen.selection.RunAction(key)
+		}
 	}
 	return screen, nil
 }
@@ -249,10 +253,10 @@ func (screen *documentScreen) Status() string {
 	return screen.viewport.Position(len(screen.lines), screen.rows())
 }
 
-// Help lists the keys that other plugins add to the board only while they apply to the document.
+// Help lists the keys that the board may or may not offer only while they apply to the document.
 func (screen *documentScreen) Help() []string {
-	help := []string{"↑/↓", "scroll", "pgup/pgdn", "page", "v", screen.settings.editor.Name, statusKey, "status"}
-	for _, key := range []string{messageKey, watchKey} {
+	help := []string{"↑/↓", "scroll", "pgup/pgdn", "page", "v", screen.settings.editor.Name}
+	for _, key := range []string{statusKey, messageKey, watchKey} {
 		if label, applies := screen.selection.ActionLabel(key); applies {
 			help = append(help, key, label)
 		}

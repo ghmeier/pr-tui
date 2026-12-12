@@ -49,11 +49,8 @@ func (settings settings) load() ([]plugin.Row, error) {
 	var rows []Row
 	for _, checkout := range settings.checkouts {
 		found, err := checkout.rows(settings.logins)
-		if errors.Is(err, exec.ErrNotFound) {
-			return nil, errors.New("apl is not installed, so there are no plans to list")
-		}
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w", checkout.name, err)
+			return nil, checkout.failure(err)
 		}
 		rows = append(rows, found...)
 	}
@@ -69,6 +66,14 @@ func (settings settings) load() ([]plugin.Row, error) {
 		loaded[index] = row
 	}
 	return loaded, nil
+}
+
+// failure words an error from running apl in the checkout for the status line.
+func (checkout checkout) failure(err error) error {
+	if errors.Is(err, exec.ErrNotFound) {
+		return errors.New("apl is not installed, so there are no plans to list")
+	}
+	return fmt.Errorf("%s: %w", checkout.name, err)
 }
 
 // docs runs apl in the checkout and reads its listing, without opening any document.
