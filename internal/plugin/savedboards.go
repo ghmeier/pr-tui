@@ -74,7 +74,10 @@ type savedBoardsFile struct {
 	path string
 	// entries are the encoded boards, as read from the file and as last written. Only a write
 	// touches them after the file is opened.
-	entries   map[string]savedBoard
+	entries map[string]savedBoard
+	// kept are the names of the boards that are saved now. A write drops the entries of any other
+	// name, which belong to boards the configuration no longer has.
+	kept      map[string]bool
 	mutex     sync.Mutex
 	snapshots map[string]boardSnapshot
 	writer    stateWriter
@@ -123,6 +126,7 @@ func (file *savedBoardsFile) write() {
 			file.entries[name] = entry
 		}
 	}
+	maps.DeleteFunc(file.entries, func(name string, _ savedBoard) bool { return !file.kept[name] })
 	_ = writeAtomically(file.path, savedBoardsDocument{Format: savedBoardsFormat, Boards: file.entries})
 }
 
@@ -159,10 +163,12 @@ func (m *Model) rememberBoards(configurationPath string) {
 	// The program ends without waiting for a write that is still pending, so the last one is made
 	// here.
 	m.shutdowns = append(m.shutdowns, m.boardsFile.writer.writeIfUnwritten)
+	m.boardsFile.kept = map[string]bool{}
 	for _, board := range m.boards {
 		if board.spec.Restore == nil {
 			continue
 		}
+		m.boardsFile.kept[board.spec.Name] = true
 		if entry, found := m.boardsFile.entries[board.spec.Name]; found {
 			board.restore(entry)
 		}

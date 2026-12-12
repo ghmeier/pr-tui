@@ -453,3 +453,19 @@ func TestSavedFileOfAnotherFormatIsIgnored(t *testing.T) {
 		t.Fatalf("rows = %v", session.model.current().rows)
 	}
 }
+
+func TestWriteDropsTheEntriesOfBoardsTheConfigurationDoesNotHave(t *testing.T) {
+	directory := useStateDirectory(t)
+	entry := savedBoard{LoadedAt: firstRunTime, Rows: savedGroceriesJSON(t, savedGroceries()...)}
+	writeSavedDocument(t, directory, savedBoardsDocument{Format: savedBoardsFormat, Boards: map[string]savedBoard{"removed": entry}})
+
+	finishedSession(t, restorableBoard(newRowSource(savedGroceries()...), map[string]any{}), restartTime)
+
+	boards := savedDocument(t, directory).Boards
+	if _, found := boards["removed"]; found {
+		t.Fatalf("boards = %v, expected the entry of the board that is gone to be dropped", slices.Collect(maps.Keys(boards)))
+	}
+	if _, found := boards["saved"]; !found {
+		t.Fatalf("boards = %v, expected the entry of the board that loaded", slices.Collect(maps.Keys(boards)))
+	}
+}
