@@ -135,3 +135,19 @@ func TestPrintOnceNamesTheBoardInALoadFailureWhenThereAreSeveral(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+func TestPrintOnceShowsTheRowsALoadReturnedWithItsFailure(t *testing.T) {
+	rows := groceries()
+	source := newRowSource(rows...)
+	source.fail(errorForTests)
+
+	output, err := printOnce(t, 100, boardPlugin("fake", groceryBoard(source)))
+
+	outputLines := strings.Split(strings.TrimRight(output, "\n"), "\n")
+	if err == nil || err.Error() != errorForTests.Error() {
+		t.Fatalf("err = %v", err)
+	}
+	if len(outputLines) != 2+len(rows) {
+		t.Fatalf("output:\n%s", output)
+	}
+}
