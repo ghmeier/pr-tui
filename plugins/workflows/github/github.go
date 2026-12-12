@@ -24,7 +24,7 @@ type provider struct {
 	// their files rarely change and listing them takes two requests. Loads of several
 	// repositories run at the same time, so the map is guarded.
 	mutex                 sync.Mutex
-	workflowsByRepository map[workflows.Repository]cachedWorkflows
+	workflowsByRepository map[workflows.Repository]*cachedWorkflows
 	// runListings keep each repository's shared listing of recent runs.
 	runListings map[workflows.Repository]*repositoryRuns
 	// now tells the time that an entry's age is measured against.
@@ -35,16 +35,19 @@ type provider struct {
 // added, removed, or changed shows up without restarting the program.
 const workflowsLifetime = 15 * time.Minute
 
-// cachedWorkflows is what was listed for a repository, and when.
+// cachedWorkflows is what was listed for a repository, and when. Its mutex is held while the
+// repository is listed.
 type cachedWorkflows struct {
+	mutex     sync.Mutex
 	workflows []workflows.Workflow
 	listedAt  time.Time
+	listed    bool
 }
 
 func newProvider(repositories []workflows.Repository) *provider {
 	return &provider{
 		repositories:          repositories,
-		workflowsByRepository: map[workflows.Repository]cachedWorkflows{},
+		workflowsByRepository: map[workflows.Repository]*cachedWorkflows{},
 		runListings:           map[workflows.Repository]*repositoryRuns{},
 		now:                   time.Now,
 	}
