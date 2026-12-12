@@ -1,6 +1,7 @@
 package plugin
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"os"
@@ -318,5 +319,30 @@ func TestModelAndPrintOnceDoNotWriteTheStateDirectory(t *testing.T) {
 
 	if entries, _ := os.ReadDir(directory); len(entries) != 0 {
 		t.Fatalf("state directory has %d files", len(entries))
+	}
+}
+
+func TestToolRowsOfARestoredBoardAreEmptyUntilTheFirstLoadLands(t *testing.T) {
+	useStateDirectory(t)
+	saved := savedGroceries()
+	finishedSession(t, restorableBoard(newRowSource(saved...), map[string]any{}), firstRunTime)
+	session := beginSession(t, restorableBoard(newRowSource(saved...), map[string]any{}), restartTime)
+	var listed []int
+	tool := Tool{Name: "rows", Run: func(call ToolCall) ToolResult {
+		listed = append(listed, len(call.Rows("saved")))
+		return ToolResult{}
+	}}
+	callTool := func() {
+		request := &toolRequest{context: context.Background(), tool: tool, reply: make(chan toolReply, 1)}
+		session.model.runToolCall(request)
+	}
+	loading := session.model.RefreshAll()
+
+	callTool()
+	plugintest.Settle(t, session.model, loading)
+	callTool()
+
+	if expected := []int{0, len(saved)}; !slices.Equal(listed, expected) {
+		t.Fatalf("rows listed = %v, expected %v", listed, expected)
 	}
 }
