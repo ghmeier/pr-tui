@@ -1,7 +1,3 @@
-// Package watcher wakes an agent when boards report events, to move the person's pull requests
-// toward merging. The agent reads and acts only through the tools that prs serves, and those leave
-// out marking a pull request ready and merging it. It has no agent-specific code: the agent is a
-// Provider.
 package watcher
 
 import (
@@ -33,16 +29,12 @@ func (*watcherPlugin) Description() string {
 
 var adviceSources plugin.AdviceSources
 
-// RegisterAdvice adds a function that looks at the machine and suggests turning this plugin on.
-// Providers call it from init, because only a provider knows which tools make the plugin usable.
 func RegisterAdvice(advice func() []plugin.Finding) {
 	adviceSources.Register(advice)
 }
 
-// Advice is what the registered providers suggest while the plugin is off.
 func (*watcherPlugin) Advice() []plugin.Finding { return adviceSources.Advice() }
 
-// Flags has nothing to register, because this plugin takes no command-line flags.
 func (*watcherPlugin) Flags(*flag.FlagSet) {}
 
 func (*watcherPlugin) Setup(host *plugin.Host) error {
@@ -95,10 +87,6 @@ func (*watcherPlugin) Setup(host *plugin.Host) error {
 	return nil
 }
 
-// inScope says whether an event may wake the watcher. A pull request event does only when its
-// pull request is in one of the tiers, as the row of the event has it or, for an event without one, as
-// the board has it; an event without a row whose pull request is gone from the board does not. Other
-// events, such as a session's reply, always do. It reads the board, so it runs on the update loop.
 func inScope(host *plugin.Host, tiers []string, event plugin.Event) bool {
 	if event.Board != pullrequests.BoardName {
 		return true

@@ -12,18 +12,13 @@ import (
 	"github.com/ghmeier/pr-tui/plugins/pullrequests"
 )
 
-// The actions a suggestion can be for. Both stay the person's to take, with the pull request
-// board's own keys.
 const (
 	actionReady = "ready"
 	actionMerge = "merge"
 )
 
-// suggestionMark is what a pull request shows in its State column while the watcher suggests
-// something for it.
 const suggestionMark = "💡"
 
-// suggestion is the watcher's advice to mark a pull request ready or to merge it.
 type suggestion struct {
 	url    string
 	label  string
@@ -32,7 +27,6 @@ type suggestion struct {
 	madeAt time.Time
 }
 
-// summary is the one line the board shows for the suggestion.
 func (advice suggestion) summary() string {
 	return advice.headline() + " — " + advice.reason
 }
@@ -46,9 +40,6 @@ func (advice suggestion) actionText() string {
 	return "merge"
 }
 
-// suggestionBook holds the current suggestions, newest first. The board loads on a background
-// goroutine while the update loop changes the book, so every method takes the lock, and all hands
-// out a copy.
 type suggestionBook struct {
 	mutex       sync.Mutex
 	suggestions []suggestion
@@ -60,21 +51,18 @@ func (book *suggestionBook) all() []suggestion {
 	return slices.Clone(book.suggestions)
 }
 
-// forPullRequest returns the suggestions for the pull request, newest first.
 func (book *suggestionBook) forPullRequest(url string) []suggestion {
 	book.mutex.Lock()
 	defer book.mutex.Unlock()
 	return slices.DeleteFunc(slices.Clone(book.suggestions), func(advice suggestion) bool { return advice.url != url })
 }
 
-// has says whether there is a suggestion for the pull request.
 func (book *suggestionBook) has(url string) bool {
 	book.mutex.Lock()
 	defer book.mutex.Unlock()
 	return slices.ContainsFunc(book.suggestions, func(advice suggestion) bool { return advice.url == url })
 }
 
-// put records the suggestion, replacing the one for the same pull request and action.
 func (book *suggestionBook) put(advice suggestion) {
 	book.mutex.Lock()
 	defer book.mutex.Unlock()
@@ -91,8 +79,6 @@ func (book *suggestionBook) remove(url, action string) {
 	})
 }
 
-// clearMadeBefore drops the pull request's suggestions that were made before the time, because
-// something happened to the pull request since. It reports whether any was dropped.
 func (book *suggestionBook) clearMadeBefore(url string, changedAt time.Time) bool {
 	book.mutex.Lock()
 	defer book.mutex.Unlock()
@@ -109,7 +95,6 @@ type suggestInput struct {
 	Reason      string `json:"reason" jsonschema:"one sentence on why the person should do it"`
 }
 
-// suggestTool records advice for the person, who acts on it with the pull request board's keys.
 func suggestTool(book *suggestionBook, tiers []string, publish func(events ...plugin.Event), now func() time.Time) plugin.Tool {
 	return plugin.Tool{
 		Name:        "suggest",
@@ -144,7 +129,6 @@ func suggestTool(book *suggestionBook, tiers []string, publish func(events ...pl
 	}
 }
 
-// suggestionColumn draws the mark within the pull request board's State column.
 func suggestionColumn(book *suggestionBook) plugin.Column {
 	return plugin.Column{
 		Header: "Suggestion",
@@ -158,8 +142,6 @@ func suggestionColumn(book *suggestionBook) plugin.Column {
 	}
 }
 
-// suggestionAction opens what the watcher suggests for the selected pull request, so that the
-// reason can be read without leaving the pull request board.
 func suggestionAction(book *suggestionBook) plugin.Action {
 	return plugin.Action{
 		Key:   "w",
@@ -177,10 +159,6 @@ func suggestionAction(book *suggestionBook) plugin.Action {
 	}
 }
 
-// changesBoard clears the suggestions that a pull request event outdates, and says whether the
-// suggestions board has something new to show: a new suggestion or a cleared one. Pausing and
-// dismissing refresh the board through their own keys.
-// A pull request that leaves the board reports an event too, so its suggestions go as well.
 func changesBoard(book *suggestionBook, events []plugin.Event) bool {
 	changed := false
 	for _, event := range events {

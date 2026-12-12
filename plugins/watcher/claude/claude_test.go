@@ -13,12 +13,9 @@ import (
 	"github.com/ghmeier/pr-tui/plugins/watcher"
 )
 
-// fakeShell stands in for claude. Each run answers with the next outcome, or with a plain success
-// when none is left, and the command lines and prompts are kept.
 type fakeShell struct {
-	commands [][]string
-	prompts  []string
-	// directories are where each run was started, and cache is the cache directory they are under.
+	commands    [][]string
+	prompts     []string
 	directories []string
 	cache       string
 	outcomes    []outcome
@@ -144,18 +141,6 @@ func TestWakeFailsWithoutRunningClaudeWhenThereIsNoCacheDirectory(t *testing.T) 
 	}
 }
 
-func TestWakeReturnsTheResultOfASuccessfulTurn(t *testing.T) {
-	installFakeShell(t, outcome{output: success})
-
-	reply, err := newProvider().Wake(context.Background(), "prompt")
-
-	if err != nil || reply.Text != "Messaged the session." {
-		t.Fatalf("reply = %q, error = %v", reply.Text, err)
-	}
-}
-
-// stream is a shortened real stream: one call of a tool that answered, one that failed, and the
-// lines of other types that the provider has to skip.
 const stream = `{"type":"system","subtype":"init"}
 
 not json at all

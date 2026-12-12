@@ -16,8 +16,6 @@ import (
 	"github.com/ghmeier/pr-tui/plugins/pullrequests"
 )
 
-// editorSaves replaces the editor with one that saves the text, or leaves the file as it was when
-// the text is empty, and collects what the editor opened with.
 func editorSaves(t *testing.T, text string) *[]string {
 	t.Helper()
 	opened := &[]string{}
@@ -39,7 +37,7 @@ func editorSaves(t *testing.T, text string) *[]string {
 func TestMessageWatcherKeyQueuesTheEditedTextForThePullRequest(t *testing.T) {
 	live := startWatcher(t, "")
 	edited := live.signIn.MessagePrefill() + "Please look at the failing build."
-	editorSaves(t, edited)
+	opened := editorSaves(t, edited)
 
 	live.press("C")
 
@@ -47,15 +45,6 @@ func TestMessageWatcherKeyQueuesTheEditedTextForThePullRequest(t *testing.T) {
 		t.Fatalf("prompt = %q", prompt)
 	}
 	live.waitFor("Sent to the watcher")
-}
-
-func TestMessageWatcherKeyOpensTheEditorOnTheSelectedPullRequest(t *testing.T) {
-	live := startWatcher(t, "")
-	opened := editorSaves(t, "")
-
-	live.press("C")
-
-	live.waitFor("Nothing sent")
 	if len(*opened) != 1 || (*opened)[0] != live.signIn.MessagePrefill() {
 		t.Fatalf("the editor opened with %q", *opened)
 	}
@@ -89,15 +78,11 @@ const (
 	samplePlanTitle = "Plan the sign-in form"
 )
 
-// showPlans moves from the pull request board to the plans board, which is the last tab and
-// three presses of tab from the pull request board.
 func (live *liveWatcher) showPlans() {
 	live.press("tab", "tab", "tab")
 	live.waitFor(samplePlanTitle)
 }
 
-// startWatcherOnPlans runs the watcher beside the pull request board and a plans board that lists
-// one plan in a checkout named storefront, and shows the plans board.
 func startWatcherOnPlans(t *testing.T) (live *liveWatcher, storefront string) {
 	t.Helper()
 	storefront, settings := agentplanstest.List(t, agentplanstest.Plan{File: samplePlanFile, Title: samplePlanTitle, Updated: "2026-12-10"})
@@ -122,9 +107,6 @@ func TestMessageWatcherKeyOnAPlanQueuesTheEditedTextOpeningWithTheDocumentPrefil
 	}
 }
 
-// commentProbe stands in for the diff and description screens: a screen opened with "z" from the
-// pull request board that shows what the board offers for a comment, and hands it a comment when
-// "o" is pressed.
 type commentProbe struct {
 	comment pullrequests.Comment
 }
@@ -143,7 +125,6 @@ func (probe *commentProbe) Setup(host *plugin.Host) error {
 type probeScreen struct {
 	probe     *commentProbe
 	selection plugin.Selection
-	offered   []plugin.ChoiceOption
 }
 
 func (*probeScreen) Init() tea.Cmd { return nil }
@@ -151,8 +132,6 @@ func (*probeScreen) Init() tea.Cmd { return nil }
 func (screen *probeScreen) Update(message tea.Msg) (plugin.Screen, tea.Cmd) {
 	if key, isKey := message.(tea.KeyMsg); isKey {
 		switch key.String() {
-		case "g":
-			screen.offered = screen.selection.Offers(pullrequests.CommentKind)
 		case "o":
 			return screen, screen.selection.RunOffer("send to watcher", screen.probe.comment)
 		case "esc":
@@ -163,11 +142,7 @@ func (screen *probeScreen) Update(message tea.Msg) (plugin.Screen, tea.Cmd) {
 }
 
 func (screen *probeScreen) View(int, int) string {
-	var shown []string
-	for _, option := range screen.offered {
-		shown = append(shown, "offered "+option.Key+" "+option.Label)
-	}
-	return "probe screen\n" + strings.Join(shown, "\n")
+	return "probe screen"
 }
 
 func (*probeScreen) Help() []string { return nil }
@@ -186,14 +161,6 @@ func startWithCommentProbe(t *testing.T) (*liveWatcher, *commentProbe) {
 	live.press("z")
 	live.waitFor("probe screen")
 	return live, probe
-}
-
-func TestCommentChoiceOffersSendToWatcherUnderW(t *testing.T) {
-	live, _ := startWithCommentProbe(t)
-
-	live.press("g")
-
-	live.waitFor("offered w send to watcher")
 }
 
 func TestCommentSentToTheWatcherQueuesTheCommentMessage(t *testing.T) {

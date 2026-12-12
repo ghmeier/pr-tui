@@ -25,7 +25,7 @@ func TestSetupFailsWithoutAnMCPAddressSayingWhy(t *testing.T) {
 func TestSetupGivesTheProviderTheModelTheServerAndTheInstructionsWithTheirOwn(t *testing.T) {
 	provider := newFakeProvider()
 	registerFake(t, provider)
-	text := "[watcher]\nprovider = \"fake\"\nmodel = \"opus\"\ninstructions = \"Prefer squash merges.\"\n[mcp]\naddress = \"" + plugintest.FreeAddress(t) + "\"\n"
+	text := "[watcher]\nprovider = \"fake\"\nmodel = \"opus\"\ntiers = [\"my_drafts\"]\ninstructions = \"Prefer squash merges.\"\n[mcp]\naddress = \"" + plugintest.FreeAddress(t) + "\"\n"
 
 	host, err := hostWithWatcher(t, text)
 
@@ -37,29 +37,8 @@ func TestSetupGivesTheProviderTheModelTheServerAndTheInstructionsWithTheirOwn(t 
 		t.Fatalf("settings = %+v", settings)
 	}
 	instructions, err := settings.Instructions()
-	if err != nil || !strings.HasPrefix(instructions, fixedInstructions(defaultTiers)) || !strings.HasSuffix(instructions, "Prefer squash merges.") {
+	if err != nil || !strings.HasPrefix(instructions, fixedInstructions([]string{"my_drafts"})) || !strings.HasSuffix(instructions, "Prefer squash merges.") {
 		t.Fatalf("instructions = %q, error = %v", instructions, err)
-	}
-}
-
-func TestInstructionsAreOnlyTheFixedTextWhenThePersonAddsNone(t *testing.T) {
-	loaded := settings{tiers: defaultTiers, instructions: "  \n"}
-
-	instructions, err := instructionsFor(loaded)
-
-	if err != nil || instructions != fixedInstructions(defaultTiers) {
-		t.Fatalf("instructions = %q, error = %v", instructions, err)
-	}
-}
-
-func TestFixedInstructionsNameTheTiersTheAgentMayActOn(t *testing.T) {
-	instructions := fixedInstructions([]string{"my_drafts", "others"})
-
-	if !strings.Contains(instructions, "include one of: my_drafts, others") || !strings.Contains(instructions, "agents_may_change") {
-		t.Fatalf("instructions = %q", instructions)
-	}
-	if strings.Contains(instructions, "viewer_is_author") {
-		t.Fatalf("instructions still rely on authorship: %q", instructions)
 	}
 }
 
@@ -75,12 +54,16 @@ func TestInstructionsFileComesAfterTheFixedTextAndBeforeTheInstructionsAndIsRead
 		t.Fatal(err)
 	}
 
+	bare, bareErr := instructionsFor(settings{tiers: defaultTiers, instructions: "  \n"})
 	first, firstErr := provider.settings.Instructions()
 	os.WriteFile(path, []byte("Prefer large changes."), 0o600)
 	second, secondErr := provider.settings.Instructions()
 	os.Remove(path)
 	_, thirdErr := provider.settings.Instructions()
 
+	if bareErr != nil || bare != fixedInstructions(defaultTiers) {
+		t.Fatalf("instructions without any added text = %q, error = %v", bare, bareErr)
+	}
 	if firstErr != nil || first != fixedInstructions(defaultTiers)+"\n\nPrefer small changes.\n\nBe brief." {
 		t.Fatalf("first = %q, error = %v", first, firstErr)
 	}

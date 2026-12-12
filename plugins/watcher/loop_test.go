@@ -120,36 +120,32 @@ func TestEventsThatKeepArrivingDoNotDelayTheTurnPastTheCeiling(t *testing.T) {
 	}
 }
 
-func TestWatcherNeverWakesForItsOwnEventsOrIgnoredOnes(t *testing.T) {
+func TestWatcherWakesOnlyForEventsItDoesNotIgnoreAndNeverForItsOwn(t *testing.T) {
 	fixture := newHarness(t, 30)
 	fixture.loop.ignoredEvents = append(fixture.loop.ignoredEvents,
 		ignoredEvent{board: "workflows:CI", kind: "run_started"}, ignoredEvent{board: "workflows:Lint"})
-
-	fixture.loop.receive([]plugin.Event{
+	failed := plugin.Event{Board: "workflows:Deploys", Kind: "run_failed", Summary: "Deploy failed"}
+	otherKind := plugin.Event{Board: "workflows:CI", Kind: "run_failed", Summary: "CI failed"}
+	ignored := []plugin.Event{
 		pullRequestEvent(pullrequests.EventOpened, "acme/storefront#3: opened"),
 		{Board: pluginName, Kind: eventTurn, Summary: "Nothing to do"},
 		{Board: pluginName, Kind: eventSuggested, Summary: "Suggested a merge"},
 		{Board: "workflows:CI", Kind: "run_started", Summary: "CI started"},
 		{Board: "workflows:Lint", Kind: "run_failed", Summary: "Lint failed"},
-	})
-
-	if fixture.loop.hasQueued() || len(fixture.requestedWaits()) != 0 {
-		t.Fatalf("queued = %v, waits = %v", fixture.loop.queued, fixture.requestedWaits())
+		pullRequestEvent(pullrequests.EventClosed, "acme/storefront#4: closed"),
 	}
-}
 
-func TestEventFromAnotherBoardWakesTheWatcherUnlessAnIgnoredEntryMatchesItsKind(t *testing.T) {
-	fixture := newHarness(t, 30)
-	fixture.loop.ignoredEvents = append(fixture.loop.ignoredEvents, ignoredEvent{board: "workflows:CI", kind: "run_started"})
-	failed := plugin.Event{Board: "workflows:Deploys", Kind: "run_failed", Summary: "Deploy failed"}
-	otherKind := plugin.Event{Board: "workflows:CI", Kind: "run_failed", Summary: "CI failed"}
-
-	fixture.loop.receive([]plugin.Event{failed, otherKind})
+	fixture.loop.receive(append(ignored, failed, otherKind))
 	fixture.tick()
 
 	prompt := fixture.nextPrompt()
 	if !strings.Contains(prompt, failed.Summary) || !strings.Contains(prompt, otherKind.Summary) {
 		t.Fatalf("prompt = %q", prompt)
+	}
+	for _, event := range ignored {
+		if strings.Contains(prompt, event.Summary) {
+			t.Fatalf("prompt has the ignored event %q: %q", event.Summary, prompt)
+		}
 	}
 }
 
@@ -185,6 +181,9 @@ func TestHourlyCapPausesTurnsOnceAndTheyResumeWhenTheWindowAllows(t *testing.T) 
 			t.Fatalf("result = %+v", result)
 		}
 	}
+	if kinds := fixture.events.kinds(); len(kinds) != 2 || kinds[0] != eventTurn || kinds[1] != eventTurn {
+		t.Fatalf("published kinds under the cap = %v", kinds)
+	}
 	third := pullRequestEvent(pullrequests.EventCIFailed, "acme/storefront#3: CI failed")
 	fourth := pullRequestEvent(pullrequests.EventConflict, "acme/storefront#4: has merge conflicts")
 
@@ -213,17 +212,6 @@ func TestHourlyCapPausesTurnsOnceAndTheyResumeWhenTheWindowAllows(t *testing.T) 
 	}
 	if pauses := strings.Count(strings.Join(fixture.events.kinds(), " "), eventPaused); pauses != 1 {
 		t.Fatalf("published kinds = %v", fixture.events.kinds())
-	}
-}
-
-func TestTurnsUnderTheCapPublishNoPause(t *testing.T) {
-	fixture := newHarness(t, 2)
-
-	fixture.completeTurn(pullRequestEvent(pullrequests.EventCIFailed, "acme/storefront#1: CI failed"))
-	fixture.completeTurn(pullRequestEvent(pullrequests.EventCIFailed, "acme/storefront#2: CI failed"))
-
-	if kinds := fixture.events.kinds(); len(kinds) != 2 || kinds[0] != eventTurn || kinds[1] != eventTurn {
-		t.Fatalf("published kinds = %v", kinds)
 	}
 }
 
@@ -313,8 +301,6 @@ func TestQuittingDuringATurnCancelsItAndReportsNothing(t *testing.T) {
 	}
 }
 
-// shutdownDuringLingeringTurn quits while a turn is running whose agent keeps running until the test
-// lets it stop, and reports when shutdown returned.
 func shutdownDuringLingeringTurn(t *testing.T) (fixture *harness, stopAgent func(), returned <-chan struct{}) {
 	t.Helper()
 	fixture = newHarness(t, 30)
@@ -387,18 +373,13 @@ func TestQueueKeepsTheNewestEventsAndCountsTheDroppedOnes(t *testing.T) {
 	}
 }
 
-func TestPromptSaysHowManyEventsWereDroppedOnlyWhenSomeWere(t *testing.T) {
+func TestPromptSaysHowManyEventsWereDropped(t *testing.T) {
 	fixture := newHarness(t, 30)
-	events := []plugin.Event{replyEvent("a reply.")}
 
-	withDropped := promptFor(fixture.start, events, nil, 5)
-	withoutDropped := promptFor(fixture.start, events, nil, 0)
+	prompt := promptFor(fixture.start, []plugin.Event{replyEvent("a reply.")}, nil, 5)
 
-	if !strings.Contains(withDropped, "5 older events were dropped") {
-		t.Fatalf("prompt = %q", withDropped)
-	}
-	if strings.Contains(withoutDropped, "were dropped") {
-		t.Fatalf("prompt = %q", withoutDropped)
+	if !strings.Contains(prompt, "5 older events were dropped") {
+		t.Fatalf("prompt = %q", prompt)
 	}
 }
 

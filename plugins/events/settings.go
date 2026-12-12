@@ -10,14 +10,10 @@ import (
 const defaultKeepDays = 30
 
 type settings struct {
-	// databasePath is the absolute path of the SQLite file.
 	databasePath string
-	// keepDays is how many days of events are kept; 0 keeps them all.
-	keepDays int
+	keepDays     int
 }
 
-// loadSettings reads the [events] table. The table is optional. A relative database path is found
-// from the directory of the configuration file, and an empty one means the state directory.
 func loadSettings(decodeSection func(name string, target any) error, resolvePath func(path string) (string, error)) (settings, error) {
 	var section struct {
 		Database string `toml:"database"`

@@ -9,14 +9,11 @@ import (
 	"github.com/ghmeier/pr-tui/internal/ui"
 )
 
-// detail is what the screen shows: a header line and a markdown body.
 type detail struct {
 	header string
 	body   string
 }
 
-// suggestionDetail describes the suggestions for one pull request, newest first: a section for
-// each, then the pull request's address once.
 func suggestionDetail(suggestions []suggestion) detail {
 	headlines := make([]string, len(suggestions))
 	var body strings.Builder
@@ -30,12 +27,10 @@ func suggestionDetail(suggestions []suggestion) detail {
 	}
 }
 
-// detailScreen shows a suggestion's reason as rendered markdown.
 type detailScreen struct {
 	detail    detail
 	selection plugin.Selection
 	scrollBody
-	// renderedWidth is the width the lines were wrapped for.
 	renderedWidth int
 }
 
@@ -53,8 +48,6 @@ func (screen *detailScreen) render() {
 
 func (screen *detailScreen) Init() tea.Cmd { return nil }
 
-// Update ignores messages that are not keys or the mouse, because screens are given every message
-// that the host does not handle.
 func (screen *detailScreen) Update(message tea.Msg) (plugin.Screen, tea.Cmd) {
 	next, command := screen.update(message)
 	screen.clamp()
@@ -88,7 +81,6 @@ func (screen *detailScreen) handleKey(key string) (plugin.Screen, tea.Cmd) {
 	return screen, nil
 }
 
-// View adopts the size it is drawn at, and wraps the markdown again when the width changed.
 func (screen *detailScreen) View(width, height int) string {
 	screen.width, screen.height = width, height
 	if screen.renderedWidth != width {
