@@ -196,12 +196,18 @@ func (board *boardState) restore(entry savedBoard) {
 	board.rowsChanged()
 }
 
-// snapshot copies what a save needs from the board.
+// snapshot copies what a save needs from the board. A value that was restored and not fetched since
+// is left out, so that one whose fetch keeps failing is not carried from session to session as if
+// it were current.
 func (board *boardState) snapshot() boardSnapshot {
 	snapshot := boardSnapshot{loadedAt: board.loadedAt, rows: board.loaded, columns: map[string]map[string]any{}}
 	for index, column := range board.spec.Columns {
 		if column.Restore != nil {
-			snapshot.columns[column.Header] = maps.Clone(board.data[index])
+			values := maps.Clone(board.data[index])
+			for key := range board.restoredValues[index] {
+				delete(values, key)
+			}
+			snapshot.columns[column.Header] = values
 		}
 	}
 	return snapshot

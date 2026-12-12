@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -367,5 +368,37 @@ func TestRowReloadAfterAFailedFirstLoadReportsNoChangesSinceTheRestoredRow(t *te
 	}
 	if names := savedRowNames(session.model.current().rows...); names[0] != renamed.Name {
 		t.Fatalf("rows = %v, expected the reloaded row to be shown", names)
+	}
+}
+
+// savedDocument reads the boards state file of the test configuration.
+func savedDocument(t *testing.T, directory string) savedBoardsDocument {
+	t.Helper()
+	text, err := os.ReadFile(savedBoardsPath(directory))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var document savedBoardsDocument
+	if err := json.Unmarshal(text, &document); err != nil {
+		t.Fatal(err)
+	}
+	return document
+}
+
+func TestRestoredColumnValueThatNoFetchRefreshedIsNotSavedAgain(t *testing.T) {
+	directory := useStateDirectory(t)
+	saved := savedGroceries()
+	finishedSession(t, restorableBoard(newRowSource(saved...), map[string]any{saved[0].Key(): "12 left", saved[1].Key(): "4 left"}), firstRunTime)
+	session := beginSession(t, restorableBoard(newRowSource(saved...), map[string]any{saved[1].Key(): "5 left"}), restartTime)
+
+	plugintest.Start(t, session.model)
+	session.model.Shutdown()
+
+	var values map[string]string
+	if err := json.Unmarshal(savedDocument(t, directory).Boards["saved"].Columns["Stock"], &values); err != nil {
+		t.Fatal(err)
+	}
+	if expected := map[string]string{saved[1].Key(): "5 left"}; !maps.Equal(values, expected) {
+		t.Fatalf("saved values = %v, expected %v", values, expected)
 	}
 }
