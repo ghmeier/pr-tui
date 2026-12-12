@@ -4,7 +4,7 @@ status: active
 tags: [plugins, agent-plans]
 created: 2026-12-12
 updated: 2026-12-12
-next_step: Get approval, then dispatch step 1 on branch plan-notes-beside-document
+next_step: Step 1 in progress on branch plan-notes-beside-document; then refactor pass, verify, and step 2
 ---
 # Show apl notes on the agent plans board
 
