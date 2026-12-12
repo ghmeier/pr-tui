@@ -45,6 +45,8 @@ type pendingAction struct {
 
 // Host is what plugins register their contributions with while they are set up.
 type Host struct {
+	// path is the configuration file's path, which names the file in an error.
+	path    string
 	file    *config.File
 	current string
 
@@ -69,7 +71,7 @@ type Host struct {
 // NewHost sets up the plugins that the configuration file enables, in the order it lists them.
 // The path is only used to name the file in errors, which it does exactly once.
 func NewHost(path string, file *config.File, available []Plugin) (*Host, error) {
-	host := &Host{file: file, events: newEventHub(), available: available}
+	host := &Host{path: path, file: file, events: newEventHub(), available: available}
 	if err := host.setUp(file, available); err != nil {
 		var usage usageError
 		if errors.As(err, &usage) {

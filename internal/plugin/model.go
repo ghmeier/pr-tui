@@ -184,6 +184,15 @@ func (host *Host) Model() *Model {
 	return model
 }
 
+// InteractiveModel builds the model for the interactive program, which has nothing to show without
+// a board, so it is an error when no enabled plugin registered one.
+func (host *Host) InteractiveModel() (*Model, error) {
+	if len(host.boards) == 0 {
+		return nil, fmt.Errorf("%s: no enabled plugin adds a board; add one to plugins", host.path)
+	}
+	return host.Model(), nil
+}
+
 // tabFor finds the tab the board at the given index belongs in, adding the board to it. A
 // board that names a tab joins the first tab with that title, and any other board gets a tab of
 // its own.

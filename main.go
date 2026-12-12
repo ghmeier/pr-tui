@@ -102,7 +102,10 @@ func main() {
 	if *once {
 		err = host.PrintOnce(os.Stdout, terminalWidth())
 	} else {
-		model := host.Model()
+		model, err := host.InteractiveModel()
+		if err != nil {
+			fail(err)
+		}
 		stopServingTools := model.ServeTools()
 		_, err = tea.NewProgram(model, tea.WithAltScreen(), tea.WithMouseCellMotion()).Run()
 		stopServingTools()
