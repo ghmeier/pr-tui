@@ -804,7 +804,6 @@ func (m *Model) handleKey(key string) tea.Cmd {
 			m.mode = filterMode
 		}
 	case "r":
-		board.notice = "Refreshing…"
 		return m.requestLoad(m.active)
 	case "left", "h":
 		m.moveFocus(-1)

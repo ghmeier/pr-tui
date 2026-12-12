@@ -42,9 +42,13 @@ func (m *Model) statusLine(board *boardState) string {
 	}
 	status := ui.DimStyle.Render("Loading…")
 	if !board.loadedAt.IsZero() {
+		freshness := "updated " + board.loadedAt.Format("15:04")
+		if board.loading {
+			freshness = "refreshing…"
+		}
 		status = ui.DimStyle.Render(fmt.Sprintf(
-			"%d of %d %s · updated %s · refreshes every %s",
-			len(board.visible), len(board.rows), board.spec.RowNoun, board.loadedAt.Format("15:04"), intervalText(m.delayOf(board)),
+			"%d of %d %s · %s · refreshes every %s",
+			len(board.visible), len(board.rows), board.spec.RowNoun, freshness, intervalText(m.delayOf(board)),
 		))
 	}
 	if m.toolNotice != "" {

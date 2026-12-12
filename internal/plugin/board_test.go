@@ -380,19 +380,16 @@ func TestIntervalTextUsesWholeMinutesWhenPossibleAndSecondsOtherwise(t *testing.
 	}
 }
 
-func TestRefreshKeyReloadsTheBoardAndClearsItsNotice(t *testing.T) {
+func TestRefreshKeyReloadsTheBoard(t *testing.T) {
 	source := newRowSource(groceries()...)
 	model := modelForBoard(t, groceryBoard(source))
 	before := source.loadCount()
 
 	_, command := model.Update(plugintest.KeyMessage("r"))
-
-	if status := lines(model)[len(lines(model))-2]; !strings.Contains(status, "Refreshing…") {
-		t.Fatalf("status line = %q while refreshing", status)
-	}
 	plugintest.Settle(t, model, command)
-	if source.loadCount() != before+1 || strings.Contains(screenText(model), "Refreshing…") {
-		t.Fatalf("loaded %d times after %d, view:\n%s", source.loadCount(), before, screenText(model))
+
+	if source.loadCount() != before+1 {
+		t.Fatalf("loaded %d times after %d", source.loadCount(), before)
 	}
 }
 
