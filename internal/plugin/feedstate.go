@@ -1,6 +1,8 @@
 package plugin
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"maps"
 	"os"
@@ -16,8 +18,16 @@ import (
 // stateDirectory is where the host keeps what feeds remember between runs. Tests replace it.
 var stateDirectory = config.StateDirectory
 
-// feedStateFileName is the file inside the state directory.
-const feedStateFileName = "feeds.json"
+// feedStateFileName names the state file of a configuration file. Each configuration has its own, so
+// that two configurations with feeds of the same name do not read or overwrite each other's records.
+func feedStateFileName(configurationPath string) string {
+	absolute, err := filepath.Abs(configurationPath)
+	if err != nil {
+		absolute = configurationPath
+	}
+	digest := sha256.Sum256([]byte(absolute))
+	return "feeds-" + hex.EncodeToString(digest[:])[:12] + ".json"
+}
 
 // feedRecord is what is remembered of one feed: when its last successful poll started, and the
 // event IDs it had seen by then.
@@ -39,15 +49,15 @@ type feedStateFile struct {
 	records map[string]feedRecord
 }
 
-// openFeedStateFile finds the state file and reads the records in it. It returns nil when the
+// openFeedStateFile finds the state file of the configuration file and reads the records in it. It returns nil when the
 // state directory is unknown, and a file without records when the file is missing or cannot be
 // understood, so a feed without a record starts as if it had never run.
-func openFeedStateFile() *feedStateFile {
+func openFeedStateFile(configurationPath string) *feedStateFile {
 	directory, err := stateDirectory()
 	if err != nil {
 		return nil
 	}
-	file := &feedStateFile{path: filepath.Join(directory, feedStateFileName), records: map[string]feedRecord{}}
+	file := &feedStateFile{path: filepath.Join(directory, feedStateFileName(configurationPath)), records: map[string]feedRecord{}}
 	text, err := os.ReadFile(file.path)
 	if err != nil {
 		return file
@@ -61,11 +71,11 @@ func openFeedStateFile() *feedStateFile {
 
 // rememberFeeds is the one thing the interactive program does that Model does not: it reads what
 // the feeds saved last time and starts saving them from now on.
-func (m *Model) rememberFeeds() {
+func (m *Model) rememberFeeds(configurationPath string) {
 	if len(m.feeds) == 0 {
 		return
 	}
-	m.feedFile = openFeedStateFile()
+	m.feedFile = openFeedStateFile(configurationPath)
 	if m.feedFile == nil {
 		return
 	}
@@ -122,7 +132,7 @@ func writeAtomically(path string, document feedStateDocument) error {
 	if err := os.MkdirAll(directory, 0o755); err != nil {
 		return err
 	}
-	temporary, err := os.CreateTemp(directory, feedStateFileName+".*")
+	temporary, err := os.CreateTemp(directory, filepath.Base(path)+".*")
 	if err != nil {
 		return err
 	}

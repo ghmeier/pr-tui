@@ -178,8 +178,14 @@ func boardPlugin(name string, board Board) fakePlugin {
 // buildHost loads the configuration text and sets up the plugins it enables.
 func buildHost(t *testing.T, text string, plugins ...Plugin) (*Host, error) {
 	t.Helper()
+	return buildHostAt(t, "config.toml", text, plugins...)
+}
+
+// buildHostAt is buildHost for a configuration file at the given path.
+func buildHostAt(t *testing.T, path, text string, plugins ...Plugin) (*Host, error) {
+	t.Helper()
 	file := configtest.Load(t, text)
-	return NewHost("config.toml", file, plugins)
+	return NewHost(path, file, plugins)
 }
 
 // modelFor builds the model of a host that enables every given plugin, and loads it.

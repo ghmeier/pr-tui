@@ -29,20 +29,42 @@ func useStateDirectoryAt(t *testing.T, directory string) {
 	t.Cleanup(func() { stateDirectory = previous })
 }
 
+// testConfigurationPath is the path the host of a test was built with.
+const testConfigurationPath = "config.toml"
+
+// feedStatePath is where the host saves the feeds of the configuration file at the given path.
+func feedStatePath(directory string) string {
+	return feedStatePathFor(directory, testConfigurationPath)
+}
+
+func feedStatePathFor(directory, configurationPath string) string {
+	return filepath.Join(directory, feedStateFileName(configurationPath))
+}
+
 func writeFeedState(t *testing.T, directory string, records map[string]feedRecord) {
+	t.Helper()
+	writeFeedStateFor(t, feedStatePath(directory), records)
+}
+
+func writeFeedStateFor(t *testing.T, path string, records map[string]feedRecord) {
 	t.Helper()
 	text, err := json.Marshal(feedStateDocument{Feeds: records})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(directory, feedStateFileName), text, 0o644); err != nil {
+	if err := os.WriteFile(path, text, 0o644); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func readFeedState(t *testing.T, directory string) map[string]feedRecord {
 	t.Helper()
-	text, err := os.ReadFile(filepath.Join(directory, feedStateFileName))
+	return readFeedStateFor(t, feedStatePath(directory))
+}
+
+func readFeedStateFor(t *testing.T, path string) map[string]feedRecord {
+	t.Helper()
+	text, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,9 +79,14 @@ func readFeedState(t *testing.T, directory string) map[string]feedRecord {
 // state directory.
 func persistentFeedModel(t *testing.T, source *feedSource) (*Model, *Host, *eventRecorder) {
 	t.Helper()
+	return persistentFeedModelFor(t, testConfigurationPath, source)
+}
+
+func persistentFeedModelFor(t *testing.T, configurationPath string, source *feedSource) (*Model, *Host, *eventRecorder) {
+	t.Helper()
 	recorder := &eventRecorder{}
 	var host *Host
-	built, err := buildHost(t, `plugins = ["fake"]`+"\n", feedPlugin(source, recorder, &host))
+	built, err := buildHostAt(t, configurationPath, `plugins = ["fake"]`+"\n", feedPlugin(source, recorder, &host))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -168,7 +195,7 @@ func TestFeedWithoutARecordDeliversNothingOnItsFirstPollEvenWhenOtherFeedsHaveOn
 
 func TestFeedWithAMalformedStateFileBaselinesAsWithoutARecord(t *testing.T) {
 	directory := useStateDirectory(t)
-	if err := os.WriteFile(filepath.Join(directory, feedStateFileName), []byte(`{"feeds": {"comments": `), 0o644); err != nil {
+	if err := os.WriteFile(feedStatePath(directory), []byte(`{"feeds": {"comments": `), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	source := &feedSource{events: []Event{timedEvent("listed", restartTime)}}
@@ -223,13 +250,13 @@ func TestFeedDoesNotWriteAfterAPollThatChangedNothing(t *testing.T) {
 	source := &feedSource{events: []Event{commentEvent("first")}}
 	model, host, _ := persistentFeedModel(t, source)
 	plugintest.Settle(t, model, host.PollFeed("comments"))
-	if err := os.Remove(filepath.Join(directory, feedStateFileName)); err != nil {
+	if err := os.Remove(feedStatePath(directory)); err != nil {
 		t.Fatal(err)
 	}
 
 	plugintest.Settle(t, model, host.PollFeed("comments"))
 
-	if _, err := os.Stat(filepath.Join(directory, feedStateFileName)); !os.IsNotExist(err) {
+	if _, err := os.Stat(feedStatePath(directory)); !os.IsNotExist(err) {
 		t.Fatalf("stat error = %v, expected the file to stay missing", err)
 	}
 }
@@ -242,7 +269,7 @@ func TestFeedDoesNotWriteAfterAFailedPoll(t *testing.T) {
 
 	plugintest.Settle(t, model, host.PollFeed("comments"))
 
-	if _, err := os.Stat(filepath.Join(directory, feedStateFileName)); !os.IsNotExist(err) {
+	if _, err := os.Stat(feedStatePath(directory)); !os.IsNotExist(err) {
 		t.Fatalf("stat error = %v, expected no file", err)
 	}
 }
@@ -301,5 +328,28 @@ func TestFeedKeepsCatchingUpAfterAPollThatListedEventsWithAnError(t *testing.T) 
 
 	if got := deliveredIDs(recorder); !slices.Equal(got, []string{fromHealthyRepository.ID, fromFailedRepository.ID}) {
 		t.Fatalf("delivered = %v, expected each event once", got)
+	}
+}
+
+func TestFeedsOfTwoConfigurationFilesKeepSeparateRecords(t *testing.T) {
+	directory := useStateDirectory(t)
+	firstPath, secondPath := "first/config.toml", "second/config.toml"
+	savedPoll := restartTime.Add(-3 * time.Hour)
+	firstRecord := feedRecord{LastPollStart: savedPoll, Seen: []string{"first-only"}}
+	writeFeedStateFor(t, feedStatePathFor(directory, firstPath), map[string]feedRecord{"comments": firstRecord})
+	listed := timedEvent("listed", savedPoll.Add(time.Hour))
+	model, host, recorder := persistentFeedModelFor(t, secondPath, &feedSource{events: []Event{listed}})
+	model.now = func() time.Time { return restartTime }
+
+	plugintest.Settle(t, model, host.PollFeed("comments"))
+
+	if got := deliveredIDs(recorder); len(got) != 0 {
+		t.Fatalf("the second configuration delivered %v from the first one's record", got)
+	}
+	if first := readFeedStateFor(t, feedStatePathFor(directory, firstPath))["comments"]; !first.LastPollStart.Equal(savedPoll) || !slices.Equal(first.Seen, firstRecord.Seen) {
+		t.Fatalf("first record = %+v, expected %+v", first, firstRecord)
+	}
+	if second := readFeedStateFor(t, feedStatePathFor(directory, secondPath))["comments"]; !slices.Equal(second.Seen, []string{listed.ID}) {
+		t.Fatalf("second record = %+v", second)
 	}
 }

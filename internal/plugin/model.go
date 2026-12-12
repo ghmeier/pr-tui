@@ -196,7 +196,7 @@ func (host *Host) InteractiveModel() (*Model, error) {
 		return nil, fmt.Errorf("%s: no enabled plugin adds a board; add one to plugins", host.path)
 	}
 	model := host.Model()
-	model.rememberFeeds()
+	model.rememberFeeds(host.path)
 	return model, nil
 }
 
