@@ -1,8 +1,10 @@
 package github
 
 import (
+	"bytes"
 	"errors"
 	"reflect"
+	"slices"
 	"sync"
 	"testing"
 
@@ -39,7 +41,13 @@ func stubShellWith(t *testing.T, respond func(arguments []string) ([]byte, error
 		stub.mutex.Lock()
 		stub.commands = append(stub.commands, arguments)
 		stub.mutex.Unlock()
-		return stub.respond(arguments)
+		output, err := stub.respond(arguments)
+		// A test that answers with a bare body is answering a request that asked for the headers
+		// too, so give it the headers of a plain success.
+		if err == nil && slices.Contains(arguments, "-i") && !bytes.HasPrefix(output, []byte("HTTP/")) {
+			output = append([]byte("HTTP/2.0 200 OK\r\n\r\n"), output...)
+		}
+		return output, err
 	}
 	t.Cleanup(func() { shell.Run = original })
 	return stub
@@ -52,6 +60,12 @@ func (stub *stubbedGh) assertCommands(t *testing.T, expected ...[]string) {
 	if !reflect.DeepEqual(stub.commands, expected) {
 		t.Fatalf("commands = %v, expected %v", stub.commands, expected)
 	}
+}
+
+// listingCommand is the request for a listing that is asked for again on a timer, which asks for the
+// headers as well and has no tag the first time.
+func listingCommand(endpoint string) []string {
+	return []string{"gh", "api", "-i", endpoint}
 }
 
 func apiCommand(endpoint string) []string {

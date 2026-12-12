@@ -27,6 +27,8 @@ type provider struct {
 	workflowsByRepository map[workflows.Repository]*cachedWorkflows
 	// runListings keep each repository's shared listing of recent runs.
 	runListings map[workflows.Repository]*repositoryRuns
+	// keptListings keep the last answer to each runs listing with its entity tag, by endpoint.
+	keptListings map[string]keptListing
 	// now tells the time that an entry's age is measured against.
 	now func() time.Time
 }
@@ -49,6 +51,7 @@ func newProvider(repositories []workflows.Repository) *provider {
 		repositories:          repositories,
 		workflowsByRepository: map[workflows.Repository]*cachedWorkflows{},
 		runListings:           map[workflows.Repository]*repositoryRuns{},
+		keptListings:          map[string]keptListing{},
 		now:                   time.Now,
 	}
 }

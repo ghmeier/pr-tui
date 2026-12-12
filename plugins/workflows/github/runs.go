@@ -137,7 +137,7 @@ func (github *provider) Runs(query workflows.RunQuery) ([]workflows.Run, error) 
 	if query.WorkflowFile == "" && statusParameter == "" && eventParameter == "" {
 		runs, err = github.recentRuns(query.Repository)
 	} else {
-		runs, err = narrowedRuns(query, statusParameter, eventParameter)
+		runs, err = github.narrowedRuns(query, statusParameter, eventParameter)
 	}
 	if err != nil {
 		return nil, err
@@ -153,7 +153,7 @@ func (github *provider) Runs(query workflows.RunQuery) ([]workflows.Run, error) 
 }
 
 // narrowedRuns asks GitHub for the runs that the query narrows by workflow, status, or event.
-func narrowedRuns(query workflows.RunQuery, statusParameter, eventParameter string) ([]workflows.Run, error) {
+func (github *provider) narrowedRuns(query workflows.RunQuery, statusParameter, eventParameter string) ([]workflows.Run, error) {
 	endpoint := fmt.Sprintf("repos/%s/actions/runs?per_page=%d", query.Repository.FullName(), query.Limit)
 	if query.WorkflowFile != "" {
 		endpoint = fmt.Sprintf("repos/%s/actions/workflows/%s/runs?per_page=%d", query.Repository.FullName(), query.WorkflowFile, query.Limit)
@@ -164,16 +164,17 @@ func narrowedRuns(query workflows.RunQuery, statusParameter, eventParameter stri
 	if eventParameter != "" {
 		endpoint += "&event=" + eventParameter
 	}
-	output, err := shell.Run("gh", "api", endpoint)
+	output, err := github.listingBody(endpoint)
 	if err != nil {
 		return nil, err
 	}
 	return parseRuns(query.Repository, output)
 }
 
-// recentRunsPageSize is how many of a repository's newest runs the shared listing holds, which is
-// the most that GitHub returns in one page.
-const recentRunsPageSize = 100
+// recentRunsPageSize is how many of a repository's newest runs the shared listing holds. The
+// listing is large, and fewer runs than GitHub's largest page still cover the latest run of nearly
+// every workflow; the rest are looked up on their own.
+const recentRunsPageSize = 50
 
 // recentRunsLifetime is how long the shared listing is reused. It is short because runs change
 // quickly, and only has to cover the callers of one refresh.
@@ -202,7 +203,7 @@ func (github *provider) recentRuns(repository workflows.Repository) ([]workflows
 	listing.mutex.Lock()
 	defer listing.mutex.Unlock()
 	if !listing.listed || github.now().Sub(listing.listedAt) >= recentRunsLifetime {
-		output, err := shell.Run("gh", "api", fmt.Sprintf("repos/%s/actions/runs?per_page=%d", repository.FullName(), recentRunsPageSize))
+		output, err := github.listingBody(fmt.Sprintf("repos/%s/actions/runs?per_page=%d", repository.FullName(), recentRunsPageSize))
 		if err != nil {
 			return nil, err
 		}
