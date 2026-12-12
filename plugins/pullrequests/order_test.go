@@ -158,6 +158,18 @@ func TestBoardDoesNotStackPullRequestsOfDifferentRepositories(t *testing.T) {
 	}
 }
 
+func TestBoardDoesNotStackPullRequestsOnABranchOfAnotherRepositoryWithTheSameName(t *testing.T) {
+	fromAFork := orderedPullRequest(1, 1, func(pr *PullRequest) { pr.HeadBranch, pr.HeadInAnotherRepository = "main", true })
+	basedOnMain := orderedPullRequest(2, 3, func(pr *PullRequest) { pr.BaseBranch = fromAFork.HeadBranch })
+	provider := providerWith(fromAFork, basedOnMain)
+
+	titles := shownTitles(t, provider)
+
+	if expected := titlesOf(basedOnMain, fromAFork); !slices.Equal(titles, expected) {
+		t.Fatalf("shown = %v, expected %v", titles, expected)
+	}
+}
+
 func TestBoardStillListsPullRequestsWhoseBranchesFormALoop(t *testing.T) {
 	first := orderedPullRequest(1, 2, func(pr *PullRequest) { pr.HeadBranch, pr.BaseBranch = "a", "b" })
 	second := orderedPullRequest(2, 1, func(pr *PullRequest) { pr.HeadBranch, pr.BaseBranch = "b", "a" })

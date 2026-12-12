@@ -65,6 +65,9 @@ type PullRequest struct {
 	HeadBranch string
 	// BaseBranch is the branch the pull request merges into.
 	BaseBranch string
+	// HeadInAnotherRepository is true when HeadBranch is a branch of a different repository than
+	// the one the pull request is in, so the branch name says nothing about branches here.
+	HeadInAnotherRepository bool
 	// HasConflicts is true when the pull request cannot merge cleanly into its base branch.
 	HasConflicts bool
 	AutoMerge    bool
