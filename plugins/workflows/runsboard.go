@@ -26,6 +26,7 @@ func runsBoard(provider Provider, configured section) plugin.Board {
 		Tab:     tabTitle,
 		RowNoun: "runs",
 		Load:    func() ([]plugin.Row, error) { return loadRuns(provider, configured) },
+		Restore: plugin.RestoreRows[RunRow],
 		Busy: func(rows []plugin.Row) bool {
 			return slices.ContainsFunc(rows, func(row plugin.Row) bool {
 				status := runOf(row).Status

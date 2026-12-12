@@ -24,10 +24,10 @@ func (row WorkflowRow) Key() string {
 }
 
 // lastRun is what the Last run column loads for a workflow. A workflow that has never run is
-// loaded, with exists false.
+// loaded, with Exists false. Its fields are exported so that the column can save it.
 type lastRun struct {
-	run    Run
-	exists bool
+	Run    Run
+	Exists bool
 }
 
 func workflowsBoard(provider Provider, configured section) plugin.Board {
@@ -39,12 +39,14 @@ func workflowsBoard(provider Provider, configured section) plugin.Board {
 		Tab:     tabTitle,
 		RowNoun: "workflows",
 		Load:    func() ([]plugin.Row, error) { return loadWorkflows(provider, configured) },
+		Restore: plugin.RestoreRows[WorkflowRow],
 		Columns: []plugin.Column{
 			plugin.TextColumn("Repo", 0, false, func(row plugin.Row) string { return workflowOf(row).Repository.Name }),
 			plugin.TextColumn("Workflow", 0, true, func(row plugin.Row) string { return workflowOf(row).Name }),
 			plugin.TextColumn("Schedule", 30, false, func(row plugin.Row) string { return strings.Join(workflowOf(row).Schedules, ", ") }),
 			{Header: lastRunHeader, Cell: func(_ plugin.Row, data any) []ui.Segment { return lastRunSegments(data) },
-				Load: func(rows []plugin.Row) []plugin.Fetch { return fetchLastRuns(provider, fallbacks, rows) }},
+				Load:    func(rows []plugin.Row) []plugin.Fetch { return fetchLastRuns(provider, fallbacks, rows) },
+				Restore: plugin.RestoreValues[lastRun]},
 		},
 		Actions: []plugin.Action{
 			{Key: "enter", Label: "jobs", Run: func(selection plugin.Selection) plugin.Effect {
@@ -52,10 +54,10 @@ func workflowsBoard(provider Provider, configured section) plugin.Board {
 				switch {
 				case !loaded:
 					return plugin.Effect{Notice: "The last run is still loading"}
-				case !latest.exists:
+				case !latest.Exists:
 					return plugin.Effect{Notice: "No runs yet"}
 				}
-				return plugin.Effect{Screen: newRunScreen(provider, latest.run, selection)}
+				return plugin.Effect{Screen: newRunScreen(provider, latest.Run, selection)}
 			}},
 			{Key: "x", Label: "run", Run: func(selection plugin.Selection) plugin.Effect {
 				workflow := workflowOf(selection.Row)
@@ -120,7 +122,7 @@ func lastRunsFromRecentRuns(recent func() (map[string]Run, error), rows []plugin
 	values := map[string]any{}
 	for _, row := range rows {
 		if run, found := runs[row.(WorkflowRow).Workflow.File]; found {
-			values[row.Key()] = lastRun{run: run, exists: true}
+			values[row.Key()] = lastRun{Run: run, Exists: true}
 		}
 	}
 	return values, nil
@@ -203,7 +205,7 @@ func (fallbacks *latestRunFallbacks) latestRun(workflow Workflow) (lastRun, bool
 	if err != nil {
 		return lastRun{}, false
 	}
-	latest := lastRun{run: run, exists: exists}
+	latest := lastRun{Run: run, Exists: exists}
 	fallbacks.mutex.Lock()
 	fallbacks.answers[key] = latestRunAnswer{latest: latest, answered: fallbacks.now()}
 	fallbacks.mutex.Unlock()
@@ -215,8 +217,8 @@ func lastRunSegments(data any) []ui.Segment {
 	switch {
 	case !loaded:
 		return []ui.Segment{{Text: "…", Style: ui.DimStyle}}
-	case !latest.exists:
+	case !latest.Exists:
 		return []ui.Segment{{Text: "never", Style: ui.DimStyle}}
 	}
-	return ui.PlainSegments(latest.run.Status.mark() + " " + ageText(latest.run.startedAt()))
+	return ui.PlainSegments(latest.Run.Status.mark() + " " + ageText(latest.Run.startedAt()))
 }
