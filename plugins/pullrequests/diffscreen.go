@@ -136,6 +136,9 @@ type diffScreen struct {
 	rows      []viewRow
 	rowsKey   rowsKey
 	rowsBuilt bool
+	// drawn holds the lines of the selected file as drawn, and is emptied whenever the rows are
+	// laid out again, because the width, the layout, or the file may have changed.
+	drawn renderCache
 	// dataVersion changes whenever the files or the comment threads are replaced.
 	dataVersion int
 
@@ -294,7 +297,7 @@ func (screen *diffScreen) rebuildRows() {
 		}
 	}
 	screen.rowsKey, screen.rowsBuilt = key, true
-	screen.rows, screen.drag = nil, nil
+	screen.rows, screen.drag, screen.drawn = nil, nil, renderCache{}
 	defer func() {
 		if keptLine >= 0 {
 			screen.diffCursor = screen.rowForLine(keptLine)
@@ -485,13 +488,13 @@ func (screen *diffScreen) renderDiffRow(index, width int) string {
 	case row.isComment():
 		return ansi.Truncate("  "+row.comment, width, "…")
 	case !screen.showsSplit():
-		return partOf(file.lines[row.left].renderLines(width), row.part)
+		return partOf(file.renderWholeLine(row.left, width, &screen.drawn), row.part)
 	}
 	separator := splitSeparator
 	if index == screen.diffCursor && screen.cursorIsOnNewSide(index) {
 		separator = " " + ui.CursorMarker + " "
 	}
-	return partOf(file.renderSplitRow(splitRow{row.left, row.right}, width, separator), row.part)
+	return partOf(file.renderSplitRow(splitRow{row.left, row.right}, width, separator, &screen.drawn), row.part)
 }
 
 func partOf(lines []string, part int) string {

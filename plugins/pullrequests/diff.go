@@ -235,14 +235,57 @@ func (file diffFile) splitRowHeight(row splitRow, width int) int {
 	return height
 }
 
+// renderCache keeps the drawn lines of diff lines, so that a line that wraps onto many rows is
+// drawn once and not once for each row. A nil cache draws every time.
+type renderCache struct {
+	drawn map[renderKey][]string
+}
+
+type renderKey struct {
+	index int
+	width int
+	// side is which drawing of the line this is: the whole line, or one side of a side-by-side row.
+	side renderSide
+}
+
+type renderSide int
+
+const (
+	renderWhole renderSide = iota
+	renderOldSide
+	renderNewSide
+)
+
+func (cache *renderCache) lines(key renderKey, draw func() []string) []string {
+	if cache == nil {
+		return draw()
+	}
+	if lines, found := cache.drawn[key]; found {
+		return lines
+	}
+	if cache.drawn == nil {
+		cache.drawn = map[renderKey][]string{}
+	}
+	lines := draw()
+	cache.drawn[key] = lines
+	return lines
+}
+
+// renderWholeLine draws a diff line across the full width.
+func (file diffFile) renderWholeLine(index, width int, cache *renderCache) []string {
+	return cache.lines(renderKey{index, width, renderWhole}, func() []string { return file.lines[index].renderLines(width) })
+}
+
 // renderSplitRow draws the row as one string per terminal line. The first line has the given
-// separator between the sides, and the lines that a long line wraps onto have the plain one.
-func (file diffFile) renderSplitRow(row splitRow, width int, firstSeparator string) []string {
+// separator between the sides, and the lines that a long line wraps onto have the plain one. The
+// separator is added after the sides are drawn, so that the cache holds them whichever separator
+// the row has.
+func (file diffFile) renderSplitRow(row splitRow, width int, firstSeparator string, cache *renderCache) []string {
 	if row.spansBothSides(file) {
-		return file.lines[row.left].renderLines(width)
+		return file.renderWholeLine(row.left, width, cache)
 	}
 	sideWidth := splitSideWidth(width)
-	left, right := file.renderSide(row.left, sideWidth, true), file.renderSide(row.right, sideWidth, false)
+	left, right := file.renderSide(row.left, sideWidth, true, cache), file.renderSide(row.right, sideWidth, false, cache)
 	blank := strings.Repeat(" ", sideWidth)
 	sideAt := func(side []string, offset int) string {
 		if offset < len(side) {
@@ -263,10 +306,18 @@ func (file diffFile) renderSplitRow(row splitRow, width int, firstSeparator stri
 
 // renderSide shows the line number beside the first line of the code only, so a wrapped
 // line is not mistaken for several.
-func (file diffFile) renderSide(index, width int, isOldSide bool) []string {
+func (file diffFile) renderSide(index, width int, isOldSide bool, cache *renderCache) []string {
 	if index < 0 {
 		return nil
 	}
+	side := renderNewSide
+	if isOldSide {
+		side = renderOldSide
+	}
+	return cache.lines(renderKey{index, width, side}, func() []string { return file.drawSide(index, width, isOldSide) })
+}
+
+func (file diffFile) drawSide(index, width int, isOldSide bool) []string {
 	line := file.lines[index]
 	number := line.newNumber
 	if isOldSide {

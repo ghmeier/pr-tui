@@ -7,6 +7,8 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
+
+	"github.com/ghmeier/pr-tui/internal/ui"
 )
 
 const (
@@ -111,7 +113,7 @@ func TestSplitViewPadsEveryWrappedLineOfARowToTheFullWidth(t *testing.T) {
 	file := screen.files[0]
 	pair := file.splitRows[pairRowIndex]
 
-	lines := file.renderSplitRow(pair, screen.diffWidth(), " │ ")
+	lines := file.renderSplitRow(pair, screen.diffWidth(), " │ ", nil)
 
 	if len(lines) < 2 {
 		t.Fatalf("the fixture should wrap, got %d lines", len(lines))
@@ -129,7 +131,7 @@ func TestSplitViewShowsEachLineNumberOnTheFirstWrappedLineOnly(t *testing.T) {
 	pair := file.splitRows[pairRowIndex]
 	left, right := file.lines[pair.left], file.lines[pair.right]
 
-	lines := file.renderSplitRow(pair, screen.diffWidth(), " │ ")
+	lines := file.renderSplitRow(pair, screen.diffWidth(), " │ ", nil)
 
 	first := ansi.Strip(lines[0])
 	if !strings.Contains(first, fmt.Sprintf("%d ", left.oldNumber)) || !strings.Contains(first, fmt.Sprintf("%d ", right.newNumber)) {
@@ -314,5 +316,23 @@ func TestResizingKeepsTheCursorOnItsLine(t *testing.T) {
 
 	if screen.cursorLine() != addedLineIndex {
 		t.Fatalf("cursor is on line %d", screen.cursorLine())
+	}
+}
+
+func TestSplitViewShowsTheCursorMarkerOnlyWhileTheCursorIsOnTheRow(t *testing.T) {
+	screen := wrappingScreen(wrapDiff(), true, 60, 30)
+	pairRow := screen.rowForLine(addedLineIndex)
+	screen.diffCursor = pairRow
+	onCursor := screen.renderDiffRow(pairRow, screen.diffWidth())
+
+	screen.diffCursor = 0
+	afterCursorMoved := screen.renderDiffRow(pairRow, screen.diffWidth())
+
+	if !strings.Contains(onCursor, ui.CursorMarker) {
+		t.Fatalf("the cursor row should carry the marker: %q", ansi.Strip(onCursor))
+	}
+
+	if strings.Contains(afterCursorMoved, ui.CursorMarker) {
+		t.Fatalf("the row kept the cursor marker: %q", ansi.Strip(afterCursorMoved))
 	}
 }
