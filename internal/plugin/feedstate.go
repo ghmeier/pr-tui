@@ -47,6 +47,8 @@ type feedStateFile struct {
 	path    string
 	mutex   sync.Mutex
 	records map[string]feedRecord
+	// unwritten is true while the records hold something the file does not.
+	unwritten bool
 }
 
 // openFeedStateFile finds the state file of the configuration file and reads the records in it. It returns nil when the
@@ -79,6 +81,9 @@ func (m *Model) rememberFeeds(configurationPath string) {
 	if m.feedFile == nil {
 		return
 	}
+	// The program ends without waiting for a write that is still pending, so the last one is made
+	// here.
+	m.shutdowns = append(m.shutdowns, m.feedFile.writeIfUnwritten)
 	for _, feed := range m.feeds {
 		record, found := m.feedFile.record(feed.spec.Name)
 		if !found {
@@ -112,13 +117,23 @@ func (file *feedStateFile) has(name string) bool {
 func (file *feedStateFile) remember(name string, record feedRecord) tea.Cmd {
 	file.mutex.Lock()
 	file.records[name] = record
+	file.unwritten = true
 	file.mutex.Unlock()
 	return func() tea.Msg {
-		file.mutex.Lock()
-		defer file.mutex.Unlock()
-		_ = writeAtomically(file.path, feedStateDocument{Feeds: file.records})
+		file.writeIfUnwritten()
 		return nil
 	}
+}
+
+// writeIfUnwritten writes the records unless the file already has them.
+func (file *feedStateFile) writeIfUnwritten() {
+	file.mutex.Lock()
+	defer file.mutex.Unlock()
+	if !file.unwritten {
+		return
+	}
+	file.unwritten = false
+	_ = writeAtomically(file.path, feedStateDocument{Feeds: file.records})
 }
 
 // writeAtomically replaces the file in one step, so a program that stops half way through leaves

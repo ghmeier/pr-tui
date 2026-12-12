@@ -390,3 +390,33 @@ func TestFeedKeepsTheStartOfTheLastSuccessfulPollWhenAPollWithAnErrorSavesWhatIt
 		t.Fatalf("record = %+v, expected the older start and %q", record, listed.ID)
 	}
 }
+
+func TestShutdownWritesTheFeedStateThatWasNotWrittenYet(t *testing.T) {
+	directory := useStateDirectory(t)
+	listed := commentEvent("listed")
+	model, _, _ := persistentFeedModel(t, &feedSource{})
+	model.now = func() time.Time { return restartTime }
+	model.requestPoll(0)
+	model.feedPolled(feedPolledMessage{feed: 0, events: []Event{listed}})
+
+	model.Shutdown()
+
+	if record := readFeedState(t, directory)["comments"]; !slices.Equal(record.Seen, []string{listed.ID}) {
+		t.Fatalf("record = %+v", record)
+	}
+}
+
+func TestShutdownDoesNotWriteFeedStateThatIsAlreadyWritten(t *testing.T) {
+	directory := useStateDirectory(t)
+	model, host, _ := persistentFeedModel(t, &feedSource{events: []Event{commentEvent("listed")}})
+	plugintest.Settle(t, model, host.PollFeed("comments"))
+	if err := os.Remove(feedStatePath(directory)); err != nil {
+		t.Fatal(err)
+	}
+
+	model.Shutdown()
+
+	if _, err := os.Stat(feedStatePath(directory)); !os.IsNotExist(err) {
+		t.Fatalf("stat error = %v, expected the file to stay missing", err)
+	}
+}
