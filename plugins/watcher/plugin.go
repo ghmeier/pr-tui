@@ -83,11 +83,14 @@ func (*watcherPlugin) Setup(host *plugin.Host) error {
 		}))
 	}
 	host.Subscribe(func(events []plugin.Event) tea.Cmd {
-		loop.receive(events)
-		if changesBoard(suggestions, events) {
-			return host.RefreshBoard(BoardName)
+		var commands []tea.Cmd
+		if loop.receive(events) {
+			commands = append(commands, wakeChat)
 		}
-		return nil
+		if changesBoard(suggestions, events) {
+			commands = append(commands, host.RefreshBoard(BoardName))
+		}
+		return tea.Batch(commands...)
 	})
 	return nil
 }

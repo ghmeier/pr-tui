@@ -100,3 +100,70 @@ func TestChatForgetsTheRepliesOfTurnsTheLoopNoLongerKeeps(t *testing.T) {
 		t.Fatalf("%d replies cached, want %d", len(screen.replies), keptTurns)
 	}
 }
+
+func TestChatStartsNoTimerWhileTheLoopHasNoWork(t *testing.T) {
+	fixture := newHarness(t, 30)
+
+	command := chatOf(fixture).Init()
+
+	if command != nil {
+		t.Fatal("the chat started a timer with nothing to watch")
+	}
+}
+
+func TestChatStartsNoTimerForMessagesThatWaitWhilePaused(t *testing.T) {
+	fixture := newHarness(t, 30)
+	fixture.loop.paused = true
+	fixture.loop.messages = []string{"Look at the build."}
+
+	command := chatOf(fixture).Init()
+
+	if command != nil {
+		t.Fatal("the chat started a timer for messages that no turn will take")
+	}
+}
+
+func TestChatTicksUntilTheTurnEndsAndThenStops(t *testing.T) {
+	fixture := newHarness(t, 30)
+	fixture.loop.messages = []string{"Look at the build."}
+	screen := chatOf(fixture)
+	started := screen.Init()
+	fixture.loop.take()
+
+	_, whileWorking := screen.Update(chatTick{})
+	fixture.loop.record(turn{reply: "Done."})
+	_, afterTurn := screen.Update(chatTick{})
+
+	if started == nil || whileWorking == nil {
+		t.Fatalf("the chat stopped ticking too early: started %v, while working %v", started != nil, whileWorking != nil)
+	}
+	if afterTurn != nil {
+		t.Fatal("the chat kept ticking after the turn ended")
+	}
+}
+
+func TestChatStartsTickingWhenWokenForWorkThatArrivedAfterItStopped(t *testing.T) {
+	fixture := newHarness(t, 30)
+	screen := chatOf(fixture)
+	screen.Init()
+	fixture.loop.messages = []string{"Look at the build."}
+
+	_, command := screen.Update(chatWake{})
+
+	if command == nil {
+		t.Fatal("the chat did not start ticking when woken")
+	}
+}
+
+func TestChatStartsOnlyOneTimerWhenWokenWhileTicking(t *testing.T) {
+	fixture := newHarness(t, 30)
+	fixture.loop.messages = []string{"Look at the build."}
+	screen := chatOf(fixture)
+	screen.Init()
+
+	_, command := screen.Update(chatWake{})
+
+	if command != nil {
+		t.Fatal("a second timer started")
+	}
+}

@@ -108,7 +108,7 @@ func (board *watcherBoard) suggestionsSpec() plugin.Board {
 				if board.loop.togglePause() {
 					return plugin.Effect{Notice: "Watcher paused", Refresh: true}
 				}
-				return plugin.Effect{Notice: "Watcher resumed", Refresh: true}
+				return plugin.Effect{Notice: "Watcher resumed", Refresh: true, Then: wakeChat}
 			}},
 			{Key: "x", Label: "dismiss", Applies: func(selection plugin.Selection) bool {
 				_, isSuggestion := selection.Row.(suggestionRow)

@@ -70,12 +70,13 @@ func runsBoard(provider Provider, configured section) plugin.Board {
 // asks for each matching workflow's runs separately, so that busy workflows do not use up the
 // limit of quiet ones; otherwise each repository is asked once.
 func loadRuns(provider Provider, configured section) ([]plugin.Row, error) {
+	listings := newSlots(concurrentWorkflowRunListings)
 	runs, err := inEach(configured.repositories, func(repository Repository) ([]Run, error) {
 		query := RunQuery{Repository: repository, Statuses: configured.statuses, Triggers: configured.triggers, Limit: configured.limit}
 		if len(configured.workflows) == 0 {
 			return provider.Runs(query)
 		}
-		return runsOfNamedWorkflows(provider, configured, query)
+		return runsOfNamedWorkflows(provider, configured, query, listings)
 	})
 	if err != nil {
 		return nil, err
@@ -85,9 +86,14 @@ func loadRuns(provider Provider, configured section) ([]plugin.Row, error) {
 	return rowsOf(runs, func(run Run) plugin.Row { return RunRow{Run: run} }), nil
 }
 
+// concurrentWorkflowRunListings bounds how many workflows' runs one load lists at once, across all
+// of its repositories, because each is a request and a section can name many workflows.
+const concurrentWorkflowRunListings = 4
+
 // runsOfNamedWorkflows resolves the configured names to the repository's workflow files. A name
-// that matches no workflow of the repository is skipped for it.
-func runsOfNamedWorkflows(provider Provider, configured section, query RunQuery) ([]Run, error) {
+// that matches no workflow of the repository is skipped for it. The slots are shared by
+// the repositories of one load, and each listing holds one while it runs.
+func runsOfNamedWorkflows(provider Provider, configured section, query RunQuery, listings slots) ([]Run, error) {
 	workflows, err := provider.Workflows(query.Repository)
 	if err != nil {
 		return nil, err
@@ -98,6 +104,7 @@ func runsOfNamedWorkflows(provider Provider, configured section, query RunQuery)
 	return inEach(workflows, func(workflow Workflow) ([]Run, error) {
 		perWorkflow := query
 		perWorkflow.WorkflowFile = workflow.File
+		defer listings.hold()()
 		return provider.Runs(perWorkflow)
 	})
 }

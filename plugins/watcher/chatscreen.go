@@ -13,12 +13,19 @@ import (
 	"github.com/ghmeier/pr-tui/internal/ui"
 )
 
-// chatRefresh is how often the chat draws again with nothing else happening, so that a turn
-// starting or ending shows up.
+// chatRefresh is how often the chat draws again while the loop has work, so that a turn starting
+// or ending shows up. With no work nothing changes without a message, so the chat does not tick.
 const chatRefresh = time.Second
 
 // chatTick is the message that the chat's own timer delivers.
 type chatTick struct{}
+
+// chatWake tells the chat that the loop may have work, so that it starts ticking if it is not.
+type chatWake struct{}
+
+// wakeChat is the command that delivers chatWake to the screens. Whatever hands the loop work
+// returns it, because the chat stops ticking when the loop has none.
+func wakeChat() tea.Msg { return chatWake{} }
 
 // nothingToDo is what the agent replies when a wake needs no action.
 const nothingToDo = "nothing to do"
@@ -33,6 +40,8 @@ type chatScreen struct {
 	scrollBody
 	// following keeps the newest line in view until the person scrolls up.
 	following bool
+	// ticking is whether a tick is on its way, so that a second timer never starts.
+	ticking bool
 	// replies are the rendered replies of finished turns by sequence, because rendering markdown
 	// is slow and a finished turn never changes. They are for builtWidth.
 	replies map[int][]string
@@ -56,9 +65,14 @@ func newChatScreen(selection plugin.Selection, loop *turnLoop, readOnly func(nam
 	return screen
 }
 
-func (screen *chatScreen) Init() tea.Cmd { return screen.tick() }
+func (screen *chatScreen) Init() tea.Cmd { return screen.startTicking() }
 
-func (screen *chatScreen) tick() tea.Cmd {
+// startTicking starts the timer when the loop has work and none is running.
+func (screen *chatScreen) startTicking() tea.Cmd {
+	if screen.ticking || !screen.loop.hasWork() {
+		return nil
+	}
+	screen.ticking = true
 	return tea.Tick(chatRefresh, func(time.Time) tea.Msg { return chatTick{} })
 }
 
@@ -77,7 +91,10 @@ func (screen *chatScreen) Update(message tea.Msg) (plugin.Screen, tea.Cmd) {
 func (screen *chatScreen) update(message tea.Msg) (plugin.Screen, tea.Cmd) {
 	switch message := message.(type) {
 	case chatTick:
-		return screen, screen.tick()
+		screen.ticking = false
+		return screen, screen.startTicking()
+	case chatWake:
+		return screen, screen.startTicking()
 	case tea.MouseMsg:
 		return screen, screen.copySelected(message, screen.selection)
 	case tea.KeyMsg:
@@ -111,7 +128,7 @@ func (screen *chatScreen) handleKey(message tea.KeyMsg) (plugin.Screen, tea.Cmd)
 			screen.input.SetValue("")
 			screen.following = true
 		}
-		return screen, nil
+		return screen, screen.startTicking()
 	}
 	var command tea.Cmd
 	screen.input, command = screen.input.Update(message)

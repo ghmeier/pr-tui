@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/ghmeier/pr-tui/internal/shell"
@@ -120,40 +121,104 @@ func eventParameterOf(trigger workflows.Trigger) string {
 
 // Runs lists the runs of one workflow when the query names its file, and of the whole
 // repository otherwise. It asks GitHub to narrow the runs by status or by event only when one
-// value does it exactly, and narrows by the rest here.
+// value does it exactly, and narrows by the rest here. A query that GitHub does not narrow is
+// answered from the repository's shared listing, so that the board, the feed, and the columns
+// together ask for it once.
 func (github *provider) Runs(query workflows.RunQuery) ([]workflows.Run, error) {
+	statusParameter, eventParameter := "", ""
+	if len(query.Statuses) == 1 {
+		statusParameter = statusParameterOf(query.Statuses[0])
+	}
+	if len(query.Triggers) == 1 {
+		eventParameter = eventParameterOf(query.Triggers[0])
+	}
+	var runs []workflows.Run
+	var err error
+	if query.WorkflowFile == "" && statusParameter == "" && eventParameter == "" {
+		runs, err = github.recentRuns(query.Repository)
+	} else {
+		runs, err = narrowedRuns(query, statusParameter, eventParameter)
+	}
+	if err != nil {
+		return nil, err
+	}
+	runs = slices.DeleteFunc(runs, func(run workflows.Run) bool {
+		return (len(query.Statuses) > 0 && !slices.Contains(query.Statuses, run.Status)) ||
+			(len(query.Triggers) > 0 && !slices.Contains(query.Triggers, run.Trigger))
+	})
+	if query.Limit > 0 && len(runs) > query.Limit {
+		runs = runs[:query.Limit]
+	}
+	return runs, nil
+}
+
+// narrowedRuns asks GitHub for the runs that the query narrows by workflow, status, or event.
+func narrowedRuns(query workflows.RunQuery, statusParameter, eventParameter string) ([]workflows.Run, error) {
 	endpoint := fmt.Sprintf("repos/%s/actions/runs?per_page=%d", query.Repository.FullName(), query.Limit)
 	if query.WorkflowFile != "" {
 		endpoint = fmt.Sprintf("repos/%s/actions/workflows/%s/runs?per_page=%d", query.Repository.FullName(), query.WorkflowFile, query.Limit)
 	}
-	if len(query.Statuses) == 1 && statusParameterOf(query.Statuses[0]) != "" {
-		endpoint += "&status=" + statusParameterOf(query.Statuses[0])
+	if statusParameter != "" {
+		endpoint += "&status=" + statusParameter
 	}
-	if len(query.Triggers) == 1 && eventParameterOf(query.Triggers[0]) != "" {
-		endpoint += "&event=" + eventParameterOf(query.Triggers[0])
+	if eventParameter != "" {
+		endpoint += "&event=" + eventParameter
 	}
 	output, err := shell.Run("gh", "api", endpoint)
 	if err != nil {
 		return nil, err
 	}
-	runs, err := parseRuns(query.Repository, output)
-	if err != nil {
-		return nil, err
-	}
-	return slices.DeleteFunc(runs, func(run workflows.Run) bool {
-		return (len(query.Statuses) > 0 && !slices.Contains(query.Statuses, run.Status)) ||
-			(len(query.Triggers) > 0 && !slices.Contains(query.Triggers, run.Trigger))
-	}), nil
+	return parseRuns(query.Repository, output)
 }
 
-// LatestRuns reads the repository's recent runs in one call and keeps the first run seen for
-// each workflow file, because GitHub lists the newest first.
-func (github *provider) LatestRuns(repository workflows.Repository) (map[string]workflows.Run, error) {
-	output, err := shell.Run("gh", "api", fmt.Sprintf("repos/%s/actions/runs?per_page=100", repository.FullName()))
-	if err != nil {
-		return nil, err
+// recentRunsPageSize is how many of a repository's newest runs the shared listing holds, which is
+// the most that GitHub returns in one page.
+const recentRunsPageSize = 100
+
+// recentRunsLifetime is how long the shared listing is reused. It is short because runs change
+// quickly, and only has to cover the callers of one refresh.
+const recentRunsLifetime = 5 * time.Second
+
+// repositoryRuns is a repository's shared listing of recent runs. Its mutex is held while the
+// listing is fetched, so that callers that arrive meanwhile wait for it instead of asking again.
+type repositoryRuns struct {
+	mutex    sync.Mutex
+	runs     []workflows.Run
+	listedAt time.Time
+	listed   bool
+}
+
+// recentRuns is the repository's newest runs, unfiltered. Each caller gets its own copy, because
+// callers filter what they get in place.
+func (github *provider) recentRuns(repository workflows.Repository) ([]workflows.Run, error) {
+	github.mutex.Lock()
+	listing, known := github.runListings[repository]
+	if !known {
+		listing = &repositoryRuns{}
+		github.runListings[repository] = listing
 	}
-	runs, err := parseRuns(repository, output)
+	github.mutex.Unlock()
+
+	listing.mutex.Lock()
+	defer listing.mutex.Unlock()
+	if !listing.listed || github.now().Sub(listing.listedAt) >= recentRunsLifetime {
+		output, err := shell.Run("gh", "api", fmt.Sprintf("repos/%s/actions/runs?per_page=%d", repository.FullName(), recentRunsPageSize))
+		if err != nil {
+			return nil, err
+		}
+		runs, err := parseRuns(repository, output)
+		if err != nil {
+			return nil, err
+		}
+		listing.runs, listing.listedAt, listing.listed = runs, github.now(), true
+	}
+	return slices.Clone(listing.runs), nil
+}
+
+// LatestRuns reads the repository's recent runs and keeps the first run seen for each workflow
+// file, because GitHub lists the newest first.
+func (github *provider) LatestRuns(repository workflows.Repository) (map[string]workflows.Run, error) {
+	runs, err := github.recentRuns(repository)
 	if err != nil {
 		return nil, err
 	}

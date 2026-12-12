@@ -25,6 +25,8 @@ type provider struct {
 	// repositories run at the same time, so the map is guarded.
 	mutex                 sync.Mutex
 	workflowsByRepository map[workflows.Repository]cachedWorkflows
+	// runListings keep each repository's shared listing of recent runs.
+	runListings map[workflows.Repository]*repositoryRuns
 	// now tells the time that an entry's age is measured against.
 	now func() time.Time
 }
@@ -43,6 +45,7 @@ func newProvider(repositories []workflows.Repository) *provider {
 	return &provider{
 		repositories:          repositories,
 		workflowsByRepository: map[workflows.Repository]cachedWorkflows{},
+		runListings:           map[workflows.Repository]*repositoryRuns{},
 		now:                   time.Now,
 	}
 }

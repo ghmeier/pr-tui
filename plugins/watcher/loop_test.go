@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -309,6 +310,59 @@ func TestQuittingDuringATurnCancelsItAndReportsNothing(t *testing.T) {
 	}
 	if kinds := fixture.events.kinds(); len(kinds) != 0 || len(fixture.loop.conversation().turns) != 0 {
 		t.Fatalf("published %v, recorded %+v", kinds, fixture.loop.conversation().turns)
+	}
+}
+
+// shutdownDuringLingeringTurn quits while a turn is running whose agent keeps running until the test
+// lets it stop, and reports when shutdown returned.
+func shutdownDuringLingeringTurn(t *testing.T) (fixture *harness, stopAgent func(), returned <-chan struct{}) {
+	t.Helper()
+	fixture = newHarness(t, 30)
+	fixture.provider.release = make(chan struct{})
+	lingering := make(chan struct{})
+	fixture.provider.lingerAfterCancel = lingering
+	var once sync.Once
+	stopAgent = func() { once.Do(func() { close(lingering) }) }
+	t.Cleanup(stopAgent)
+	fixture.loop.sendMessage("check on storefront-1")
+	fixture.nextPrompt()
+
+	done := make(chan struct{})
+	go func() {
+		fixture.loop.shutdown()
+		close(done)
+	}()
+	return fixture, stopAgent, done
+}
+
+func TestShutdownWaitsForTheRunningTurnToReturn(t *testing.T) {
+	_, stopAgent, returned := shutdownDuringLingeringTurn(t)
+
+	select {
+	case <-returned:
+		t.Fatal("shutdown returned while the turn was still running")
+	case <-time.After(50 * time.Millisecond):
+	}
+	stopAgent()
+
+	select {
+	case <-returned:
+	case <-time.After(5 * time.Second):
+		t.Fatal("shutdown did not return after the turn did")
+	}
+}
+
+func TestShutdownReturnsWithinTheGraceWhenTheTurnDoesNotReturn(t *testing.T) {
+	grace := shutdownGrace
+	shutdownGrace = 50 * time.Millisecond
+	t.Cleanup(func() { shutdownGrace = grace })
+
+	_, _, returned := shutdownDuringLingeringTurn(t)
+
+	select {
+	case <-returned:
+	case <-time.After(5 * time.Second):
+		t.Fatal("shutdown is still waiting for a turn that does not return")
 	}
 }
 

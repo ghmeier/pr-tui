@@ -250,6 +250,37 @@ func TestRunScreenIgnoresTheJobsOfAnotherRun(t *testing.T) {
 	}
 }
 
+func TestRunScreenKeepsTheNewestLoadWhenAnOlderOneArrivesLater(t *testing.T) {
+	provider := newFakeProvider()
+	run := provider.runs[storefrontRepository][1]
+	opened := newRunScreen(provider, run, plugin.Selection{})
+	older := opened.load()().(runLoadedMessage)
+	newer := opened.load()().(runLoadedMessage)
+	older.jobs = []Job{{Name: "from the older load"}}
+	newer.jobs = []Job{{Name: "from the newer load"}}
+
+	opened.Update(newer)
+	opened.Update(older)
+
+	if len(opened.jobs) != 1 || opened.jobs[0].Name != newer.jobs[0].Name {
+		t.Fatalf("jobs = %v, expected the newer load's", opened.jobs)
+	}
+}
+
+func TestRunScreenStaysLoadingUntilTheNewestLoadArrives(t *testing.T) {
+	provider := newFakeProvider()
+	run := provider.runs[storefrontRepository][1]
+	opened := newRunScreen(provider, run, plugin.Selection{})
+	older := opened.load()().(runLoadedMessage)
+	opened.load()
+
+	opened.Update(older)
+
+	if !opened.loading {
+		t.Fatal("an older load ended the loading state of the newest")
+	}
+}
+
 func TestEscapeAndQCloseTheRunScreen(t *testing.T) {
 	for _, key := range []string{"esc", "q"} {
 		t.Run(key, func(t *testing.T) {
