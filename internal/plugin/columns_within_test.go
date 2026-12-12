@@ -9,8 +9,6 @@ import (
 	"github.com/ghmeier/pr-tui/internal/ui"
 )
 
-// markColumn is drawn within the column with the given header and shows a mark for the rows
-// whose key is in the set. It also delivers the mark as data, so tests can read it back.
 func markColumn(within, mark string, keys ...string) Column {
 	return Column{
 		Header: "Mark " + mark,
@@ -39,8 +37,10 @@ func boardWithMarks(rows []Row, marks ...Column) Board {
 
 func TestColumnWithinAnotherIsDrawnAtTheEndOfThatColumnsCell(t *testing.T) {
 	rows := groceries()
-	model := modelForBoard(t, boardWithMarks(rows, markColumn("Group", "*", rows[0].Key())))
+	withMark := markColumn("Group", "*", rows[0].Key())
+	model := modelForBoard(t, boardWithMarks(rows, withMark))
 
+	header := tableLines(model)[0]
 	marked := lineWith(model, rows[0].(fakeRow).name)
 	unmarked := lineWith(model, rows[1].(fakeRow).name)
 
@@ -50,15 +50,8 @@ func TestColumnWithinAnotherIsDrawnAtTheEndOfThatColumnsCell(t *testing.T) {
 	if strings.Contains(unmarked, "*") {
 		t.Fatalf("line = %q, expected no mark", unmarked)
 	}
-}
-
-func TestColumnWithinAnotherHasNoHeaderOfItsOwn(t *testing.T) {
-	rows := groceries()
-	withMark := markColumn("Group", "*", rows[0].Key())
-	model := modelForBoard(t, boardWithMarks(rows, withMark))
-
-	if header := tableLines(model)[0]; strings.Contains(header, withMark.Header) {
-		t.Fatalf("header = %q", header)
+	if strings.Contains(header, withMark.Header) {
+		t.Fatalf("header = %q, expected no header for the column within another", header)
 	}
 }
 
@@ -109,35 +102,27 @@ func TestColumnWithinAnotherDeliversItsDataToSelectionData(t *testing.T) {
 func TestSelectionCellIsTheColumnsCellFollowedByTheCellsWithinIt(t *testing.T) {
 	rows := groceries()
 	board := boardWithMarks(rows, markColumn("Group", "*", rows[0].Key()))
-	var drawn []ui.Segment
-	board.Actions = []Action{{Key: "x", Run: func(selection Selection) Effect {
-		drawn = selection.Cell("Group")
-		return Effect{}
-	}}}
+	var drawn, unknown []ui.Segment
+	board.Actions = []Action{
+		{Key: "x", Run: func(selection Selection) Effect {
+			drawn = selection.Cell("Group")
+			return Effect{}
+		}},
+		{Key: "y", Run: func(selection Selection) Effect {
+			unknown = selection.Cell("No such column")
+			return Effect{}
+		}},
+	}
 	model := modelForBoard(t, board)
 
-	plugintest.Press(t, model, "x")
+	plugintest.Press(t, model, "x", "y")
 
 	tableCell := model.current().cells()[0][1]
 	if ui.PlainText(drawn) != rows[0].(fakeRow).group+" *" || !reflect.DeepEqual(drawn, tableCell) {
 		t.Fatalf("selection cell = %q, table cell = %q", ui.PlainText(drawn), ui.PlainText(tableCell))
 	}
-}
-
-func TestSelectionCellIsNilForAHeaderTheBoardDoesNotHaveAndForAnEmptySelection(t *testing.T) {
-	rows := groceries()
-	var unknown []ui.Segment
-	board := groceryBoard(newRowSource(rows...))
-	board.Actions = []Action{{Key: "x", Run: func(selection Selection) Effect {
-		unknown = selection.Cell("No such column")
-		return Effect{}
-	}}}
-	model := modelForBoard(t, board)
-
-	plugintest.Press(t, model, "x")
-
 	if unknown != nil || (Selection{}).Cell("Group") != nil {
-		t.Fatalf("unknown = %v", unknown)
+		t.Fatalf("unknown = %v, expected no cell for a header the board lacks or an empty selection", unknown)
 	}
 }
 
@@ -179,15 +164,5 @@ func TestColumnWithinAColumnThatIsItselfWithinAnotherIsRejected(t *testing.T) {
 
 	if err == nil || !strings.Contains(err.Error(), outer.Header) || !strings.Contains(err.Error(), inner.Header) {
 		t.Fatalf("error = %v", err)
-	}
-}
-
-func TestColumnWithinAColumnOfTheBoardIsAccepted(t *testing.T) {
-	rows := groceries()
-
-	_, err := buildHost(t, `plugins = ["fake"]`, boardPlugin("fake", boardWithMarks(rows, markColumn("Group", "*", rows[0].Key()))))
-
-	if err != nil {
-		t.Fatal(err)
 	}
 }

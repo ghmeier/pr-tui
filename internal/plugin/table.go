@@ -14,8 +14,6 @@ const (
 	minimumFlexibleWidth = 20
 )
 
-// columnWidths is how wide each column is drawn: as wide as its header and widest cell, up to
-// its MaxWidth, with the flexible column giving up room so that the table fits the width.
 func columnWidths(columns []Column, rows [][][]ui.Segment, width int) []int {
 	widths := make([]int, len(columns))
 	flexibleColumn := -1
@@ -47,8 +45,6 @@ func columnWidths(columns []Column, rows [][][]ui.Segment, width int) []int {
 	return widths
 }
 
-// columnAt finds the column drawn at a horizontal position of the table. The gaps between
-// columns and anything past the last column belong to no column.
 func columnAt(widths []int, x int) (int, bool) {
 	start := 0
 	for index, columnWidth := range widths {
@@ -60,9 +56,6 @@ func columnAt(widths []int, x int) (int, bool) {
 	return 0, false
 }
 
-// wrappedLines is the styled lines of a column's cell: the cell broken between words to the width
-// on as many lines as it needs when the column wraps, and the cell as one line when it does not.
-// A word wider than the column is broken inside the word.
 func wrappedLines(column Column, cell []ui.Segment, width int) []string {
 	styled := ui.StyledText(cell)
 	if !column.Wrap {
@@ -71,8 +64,6 @@ func wrappedLines(column Column, cell []ui.Segment, width int) []string {
 	return strings.Split(ansi.Wrap(styled, width, ""), "\n")
 }
 
-// rowHeights is how many lines each row takes: as many as its tallest wrapped cell, or one when
-// the table has no wrapping column.
 func rowHeights(columns []Column, rows [][][]ui.Segment, widths []int) []int {
 	heights := make([]int, len(rows))
 	for rowIndex, row := range rows {
@@ -86,9 +77,6 @@ func rowHeights(columns []Column, rows [][][]ui.Segment, widths []int) []int {
 	return heights
 }
 
-// offsetShowingRow is the first row to draw so that the row at cursor is drawn whole within the
-// lines available, scrolling no further than that from the offset it is given. A row taller than
-// the lines available is drawn from its top.
 func offsetShowingRow(heights []int, cursor, offset, lineCount int) int {
 	offset = min(offset, cursor)
 	linesFromOffset := 0
@@ -102,8 +90,6 @@ func offsetShowingRow(heights []int, cursor, offset, lineCount int) int {
 	return offset
 }
 
-// rowAtLine finds the row drawn at a line of the table below its header, counting from the row at
-// offset.
 func rowAtLine(heights []int, offset, line int) (int, bool) {
 	for rowIndex := offset; rowIndex < len(heights); rowIndex++ {
 		if line < heights[rowIndex] {
@@ -114,10 +100,6 @@ func rowAtLine(heights []int, offset, line int) (int, bool) {
 	return 0, false
 }
 
-// renderTable draws the header and the whole rows from offset that fit in lineCount lines. A row
-// taller than lineCount is drawn cut to it. Pass selected = -1 to draw no cursor. The columns
-// supply the headers, the widest each may be drawn, which one shrinks to fit the width, and which
-// ones wrap.
 func renderTable(columns []Column, rows [][][]ui.Segment, width, selected, offset, lineCount int) string {
 	widths := columnWidths(columns, rows, width)
 	heights := rowHeights(columns, rows, widths)
@@ -141,7 +123,6 @@ func renderTable(columns []Column, rows [][][]ui.Segment, width, selected, offse
 	return strings.Join(lines, "\n")
 }
 
-// renderRow draws a row as height lines. The cells that do not wrap sit on the first line.
 func renderRow(columns []Column, row [][]ui.Segment, widths []int, height, width int, selected bool) []string {
 	wrapped := make([][]string, len(columns))
 	for index, column := range columns {

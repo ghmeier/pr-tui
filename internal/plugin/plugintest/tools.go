@@ -14,8 +14,6 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-// FreeAddress is a loopback address with a port that nothing listens on, for a test's [mcp]
-// address.
 func FreeAddress(t *testing.T) string {
 	t.Helper()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
@@ -26,10 +24,6 @@ func FreeAddress(t *testing.T) string {
 	return listener.Addr().String()
 }
 
-// RunProgram runs the model in a real program that has no terminal, as the update loop that calls
-// to the tools reach, and stops it when the test ends. The program starts the model's boards
-// itself, so a test waits for what it needs to have loaded instead of settling commands. The
-// returned program takes messages with Send.
 func RunProgram(t *testing.T, model tea.Model) *tea.Program {
 	t.Helper()
 	program := tea.NewProgram(model, tea.WithInput(nil), tea.WithOutput(io.Discard), tea.WithoutRenderer(), tea.WithoutSignalHandler())
@@ -45,14 +39,11 @@ func RunProgram(t *testing.T, model tea.Model) *tea.Program {
 	return program
 }
 
-// ObservedModel is a model with a copy of the last screen it drew, which a test can read while a
-// program runs it on another goroutine.
 type ObservedModel struct {
 	tea.Model
 	screen atomic.Value
 }
 
-// Observe wraps the model so that its screen can be read with Screen.
 func Observe(model tea.Model) *ObservedModel { return &ObservedModel{Model: model} }
 
 func (observed *ObservedModel) Update(message tea.Msg) (tea.Model, tea.Cmd) {
@@ -61,13 +52,11 @@ func (observed *ObservedModel) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 	return observed, command
 }
 
-// Screen is the last screen drawn, without styling.
 func (observed *ObservedModel) Screen() string {
 	screen, _ := observed.screen.Load().(string)
 	return screen
 }
 
-// WaitForScreen waits until the screen shows the text.
 func (observed *ObservedModel) WaitForScreen(t *testing.T, text string) {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
@@ -79,13 +68,10 @@ func (observed *ObservedModel) WaitForScreen(t *testing.T, text string) {
 	}
 }
 
-// ToolClient calls a model's tools through its MCP server.
 type ToolClient struct {
 	session *mcp.ClientSession
 }
 
-// ServeTools serves the model's tools, runs the model, and connects a client to the URL the host
-// reports. The host's configuration must set [mcp] address, such as to FreeAddress.
 func ServeTools(t *testing.T, url string, model interface {
 	tea.Model
 	ServeTools() func()
@@ -96,8 +82,6 @@ func ServeTools(t *testing.T, url string, model interface {
 	return ConnectTools(t, url)
 }
 
-// ConnectTools connects a client to the tool server at the URL the host reports, for a test that
-// runs the program and serves the tools itself.
 func ConnectTools(t *testing.T, url string) *ToolClient {
 	t.Helper()
 	client := mcp.NewClient(&mcp.Implementation{Name: "test"}, nil)
@@ -109,7 +93,6 @@ func ConnectTools(t *testing.T, url string) *ToolClient {
 	return &ToolClient{session: session}
 }
 
-// Tools lists the tools the server offers.
 func (client *ToolClient) Tools(t *testing.T) []*mcp.Tool {
 	t.Helper()
 	listed, err := client.session.ListTools(context.Background(), nil)
@@ -119,7 +102,6 @@ func (client *ToolClient) Tools(t *testing.T) []*mcp.Tool {
 	return listed.Tools
 }
 
-// Call calls the tool and returns the text it answered with, and whether the call failed.
 func (client *ToolClient) Call(t *testing.T, name string, arguments any) (text string, failed bool) {
 	t.Helper()
 	result, err := client.session.CallTool(context.Background(), &mcp.CallToolParams{Name: name, Arguments: arguments})

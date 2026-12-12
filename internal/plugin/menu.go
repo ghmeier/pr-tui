@@ -11,15 +11,12 @@ import (
 	"github.com/ghmeier/pr-tui/internal/ui"
 )
 
-// maxMenuOptions is how many options a menu shows at once; the others scroll into view.
 const maxMenuOptions = 10
 
-// menuOpen says whether the pending choice is shown as a menu, which takes every key.
 func (m *Model) menuOpen() bool {
 	return m.mode == choiceMode && m.choice.Menu
 }
 
-// matching are the options that contain the typed text, ignoring case, in their own order.
 func (choice *Choice) matching(typed string) []string {
 	typed = strings.ToLower(typed)
 	var matches []string
@@ -31,17 +28,14 @@ func (choice *Choice) matching(typed string) []string {
 	return matches
 }
 
-// closeChoice ends the pending choice and forgets what was typed into it.
 func (m *Model) closeChoice() {
 	m.mode, m.choice, m.choiceTyped, m.choiceCursor, m.asked = boardMode, nil, "", 0, question{}
 }
 
-// closeConfirmation ends the pending confirmation.
 func (m *Model) closeConfirmation() {
 	m.mode, m.question, m.asked = boardMode, "", question{}
 }
 
-// cancelChoice closes the pending choice and carries out what its Cancel says, if it has one.
 func (m *Model) cancelChoice() tea.Cmd {
 	choice, asked := m.choice, m.asked
 	m.closeChoice()
@@ -52,8 +46,6 @@ func (m *Model) cancelChoice() tea.Cmd {
 	return m.answered(question{board: asked.board, effect: choice.Cancel(), offered: asked.offered})
 }
 
-// handleMenuKey gives a key to the open menu. Printable characters are typed, so none of them
-// can double as a command.
 func (m *Model) handleMenuKey(key string) tea.Cmd {
 	matches := m.choice.matching(m.choiceTyped)
 	switch key {
@@ -86,14 +78,10 @@ func (m *Model) handleMenuKey(key string) tea.Cmd {
 	return nil
 }
 
-// firstVisible is the index of the first of size consecutive items out of total that keeps the
-// item at the cursor in the middle of them, as far as the ends of the list allow.
 func firstVisible(cursor, total, size int) int {
 	return max(min(cursor-size/2, total-size), 0)
 }
 
-// menuView draws the open menu: the question with the typed text, the options around the cursor,
-// and a count when some options are not shown.
 func (m *Model) menuView() string {
 	matches := m.choice.matching(m.choiceTyped)
 	cursor := clampCursor(m.choiceCursor, len(matches))

@@ -2,9 +2,6 @@ package plugin
 
 import "slices"
 
-// arrange sets the rows to show from the rows as loaded: by section first, then with the rows of
-// each group moved together. Every path that changes the rows or the column values goes through
-// it, so the same data always gives the same order.
 func (board *boardState) arrange() {
 	groupColumns := board.groupColumns()
 	if board.spec.Section == nil && len(groupColumns) == 0 {
@@ -31,7 +28,6 @@ func (board *boardState) arrange() {
 	}
 }
 
-// groupColumns are the board's columns that cluster rows, in column order.
 func (board *boardState) groupColumns() []int {
 	var columns []int
 	for index, column := range board.spec.Columns {
@@ -42,9 +38,6 @@ func (board *boardState) groupColumns() []int {
 	return columns
 }
 
-// clusterByGroup moves each row that shares a group value with an earlier row of the same
-// section up to just after the last row already placed for that group, keeping their order. A row
-// never leaves its section, because the group is only looked for within it.
 func (board *boardState) clusterByGroup(order, sections []int, column int) []int {
 	type sectionGroup struct {
 		section int

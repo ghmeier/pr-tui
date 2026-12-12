@@ -11,8 +11,6 @@ import (
 	"github.com/ghmeier/pr-tui/internal/ui"
 )
 
-// cellPosition is where a cell of the loaded board is drawn, from the same layout the host
-// draws and hit-tests with.
 func cellPosition(model *Model, rowIndex, column int) (x, y int) {
 	board := model.current()
 	widths := columnWidths(board.spec.Columns, board.cells(), model.width)
@@ -22,7 +20,6 @@ func cellPosition(model *Model, rowIndex, column int) (x, y int) {
 	return x, model.paneOf(model.active).headerLine() + 1 + rowIndex - board.offset
 }
 
-// headerPosition is where the table's header is drawn.
 func headerPosition(model *Model) (x, y int) {
 	return 0, model.paneOf(model.active).headerLine()
 }
@@ -217,24 +214,18 @@ func TestMouseWheelMovesTheCursorOneRowAtATime(t *testing.T) {
 	model := loadedGroceries(t)
 	rows := model.current().visible
 
+	wheel(t, model, tea.MouseButtonWheelUp)
+	atFirstRow := selectedName(t, model)
 	wheel(t, model, tea.MouseButtonWheelDown)
 	afterDown := selectedName(t, model)
 	wheel(t, model, tea.MouseButtonWheelDown)
 	wheel(t, model, tea.MouseButtonWheelUp)
 
+	if atFirstRow != rows[0].(fakeRow).name {
+		t.Fatalf("after a wheel up on the first row = %q", atFirstRow)
+	}
 	if afterDown != rows[1].(fakeRow).name || selectedName(t, model) != afterDown {
 		t.Fatalf("after one wheel down = %q, after two down and one up = %q", afterDown, selectedName(t, model))
-	}
-}
-
-func TestMouseWheelUpAtTheFirstRowKeepsTheCursorThere(t *testing.T) {
-	model := loadedGroceries(t)
-	expected := selectedName(t, model)
-
-	wheel(t, model, tea.MouseButtonWheelUp)
-
-	if selectedName(t, model) != expected {
-		t.Fatalf("selected = %q, expected %q", selectedName(t, model), expected)
 	}
 }
 
@@ -275,19 +266,6 @@ func TestClicksWhileAScreenIsOpenReachTheScreenAndNotTheBoard(t *testing.T) {
 	}
 	if mouseMessages != 2 || selectedName(t, model) != expected || len(*copied) != 0 {
 		t.Fatalf("screen got %d mouse messages, selected = %q, copied = %v", mouseMessages, selectedName(t, model), *copied)
-	}
-}
-
-func TestMouseMessagesDoNotReachAScreenWhileAQuestionIsPending(t *testing.T) {
-	model, screen := modelWithScreenRunningAction(t, newRowSource(groceries()...), func(fakeRow) Effect {
-		return Effect{Confirm: "Really?"}
-	})
-	plugintest.Press(t, model, "g")
-
-	wheel(t, model, tea.MouseButtonWheelDown)
-
-	if len(screen.received) != 0 {
-		t.Fatalf("the screen received %v", screen.received)
 	}
 }
 

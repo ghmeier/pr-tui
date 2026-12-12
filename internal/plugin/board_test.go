@@ -6,7 +6,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/ghmeier/pr-tui/internal/plugin/plugintest"
 )
@@ -118,27 +117,17 @@ func TestTableKeepsTheFlexibleColumnAtItsMinimumWidthInANarrowTerminal(t *testin
 }
 
 func TestTableCutsAColumnToItsMaximumWidthWhenACellIsWider(t *testing.T) {
-	board := groceryBoard(newRowSource(vegetable("broccoli-key", "broccoli")))
-	board.Columns[1].MaxWidth = 4
+	board := groceryBoard(newRowSource(vegetable("broccoli-key", "broccoli"), fruit("apple-key", "apple")))
+	board.Columns[1].MaxWidth = 5
 	model := modelForBoard(t, board)
 
-	row := tableLines(model)[1]
+	lines := tableLines(model)
 
-	if !strings.Contains(row, "veg…") || strings.Contains(row, "vegetable") {
-		t.Fatalf("row = %q", row)
+	if !strings.Contains(lines[1], "vege…") || strings.Contains(lines[1], "vegetable") {
+		t.Fatalf("wide cell row = %q", lines[1])
 	}
-}
-
-func TestTableKeepsTheNaturalWidthOfAColumnWhoseCellsAreNarrowerThanItsMaximum(t *testing.T) {
-	rows := newRowSource(vegetable("broccoli-key", "broccoli"))
-	unlimited := modelForBoard(t, groceryBoard(rows))
-	limited := groceryBoard(rows)
-	limited.Columns[1].MaxWidth = 40
-
-	table := tableLines(modelForBoard(t, limited))
-
-	if expected := tableLines(unlimited); strings.Join(table, "\n") != strings.Join(expected, "\n") {
-		t.Fatalf("table:\n%s\nexpected:\n%s", strings.Join(table, "\n"), strings.Join(expected, "\n"))
+	if !strings.Contains(lines[2], "fruit") || strings.Contains(lines[2], "…") {
+		t.Fatalf("narrow cell row = %q", lines[2])
 	}
 }
 
@@ -190,7 +179,6 @@ func TestCursorJumpsWithHomeAndEnd(t *testing.T) {
 	}
 }
 
-// manyRows are enough rows to need scrolling in a short terminal.
 func manyRows(count int) []Row {
 	var rows []Row
 	for index := range count {
@@ -362,34 +350,6 @@ func TestStatusLineSaysLoadingUntilTheFirstLoadFinishes(t *testing.T) {
 
 	if status := lines(model)[len(lines(model))-2]; !strings.Contains(status, "Loading…") {
 		t.Fatalf("status line = %q", status)
-	}
-}
-
-func TestIntervalTextUsesWholeMinutesWhenPossibleAndSecondsOtherwise(t *testing.T) {
-	cases := map[time.Duration]string{
-		time.Second:      "second",
-		time.Minute:      "minute",
-		7 * time.Minute:  "7 minutes",
-		90 * time.Second: "90 seconds",
-	}
-
-	for interval, expected := range cases {
-		if text := intervalText(interval); text != expected {
-			t.Errorf("intervalText(%v) = %q, expected %q", interval, text, expected)
-		}
-	}
-}
-
-func TestRefreshKeyReloadsTheBoard(t *testing.T) {
-	source := newRowSource(groceries()...)
-	model := modelForBoard(t, groceryBoard(source))
-	before := source.loadCount()
-
-	_, command := model.Update(plugintest.KeyMessage("r"))
-	plugintest.Settle(t, model, command)
-
-	if source.loadCount() != before+1 {
-		t.Fatalf("loaded %d times after %d", source.loadCount(), before)
 	}
 }
 

@@ -13,18 +13,13 @@ import (
 	"github.com/ghmeier/pr-tui/internal/ui"
 )
 
-// RunEditor hands the terminal to an editor on the file at path, and delivers finished's message
-// once the editor exits. Tests replace it, because they must never hand the terminal to an editor.
 var RunEditor = func(path string, finished func(error) tea.Msg) tea.Cmd {
 	editor := strings.Fields(cmp.Or(os.Getenv("VISUAL"), os.Getenv("EDITOR"), "vi"))
 	return tea.ExecProcess(exec.Command(editor[0], append(editor[1:], path)...), finished)
 }
 
-// writingNotice is shown while the configured text command runs beside prs.
 const writingNotice = "Writing in your editor…"
 
-// runTextCommand runs the configured command beside prs on a background goroutine, so the
-// screen keeps updating until the command exits.
 func runTextCommand(command []string, path string, finished func(error) tea.Msg) tea.Cmd {
 	return func() tea.Msg {
 		_, err := shell.RunUntilExit(append(slices.Clone(command), path)...)
@@ -32,7 +27,6 @@ func runTextCommand(command []string, path string, finished func(error) tea.Msg)
 	}
 }
 
-// editFinishedMessage says the editor started for an edit has exited.
 type editFinishedMessage struct {
 	board int
 	edit  *Edit
@@ -40,7 +34,6 @@ type editFinishedMessage struct {
 	err   error
 }
 
-// startEdit writes the text to a temporary file and opens it in the editor.
 func (m *Model) startEdit(index int, edit *Edit) tea.Cmd {
 	file, err := os.CreateTemp("", "prs-edit-*.md")
 	if err == nil {
@@ -63,9 +56,7 @@ func (m *Model) startEdit(index int, edit *Edit) tea.Cmd {
 	return runTextCommand(m.textCommand, file.Name(), finished)
 }
 
-// finishEdit reads back what the editor saved and hands it to the edit's Done. The editor
-// switched off the terminal's mouse reporting on the way out and nothing switches it back on, so
-// it is turned on again whatever happened.
+// An editor switches off the terminal's mouse reporting when it exits, so it is turned on again.
 func (m *Model) finishEdit(message editFinishedMessage) tea.Cmd {
 	saved, err := os.ReadFile(message.path)
 	os.Remove(message.path)

@@ -16,8 +16,6 @@ import (
 	"github.com/ghmeier/pr-tui/internal/ui"
 )
 
-// savedRow is a row that survives being saved, which fakeRow does not because its fields are
-// not exported.
 type savedRow struct {
 	ID   string
 	Name string
@@ -37,7 +35,6 @@ func savedGroceries() []Row {
 	return []Row{savedRow{ID: "apple-key", Name: "apple"}, savedRow{ID: "broccoli-key", Name: "broccoli"}, savedRow{ID: "cherry-key", Name: "cherry"}}
 }
 
-// restorableBoard is a board that saves its rows and the values of its stock column.
 func restorableBoard(source *rowSource, stock map[string]any) Board {
 	return Board{
 		Name:    "saved",
@@ -63,14 +60,11 @@ func restorableBoard(source *rowSource, stock map[string]any) Board {
 	}
 }
 
-// savedSession is an interactive model of the saved board, as one run of the program has it.
 type savedSession struct {
 	model    *Model
 	recorder *eventRecorder
 }
 
-// beginSession builds the interactive model of a run that started at the given time, without
-// loading anything.
 func beginSession(t *testing.T, board Board, at time.Time) savedSession {
 	t.Helper()
 	recorder := &eventRecorder{}
@@ -91,7 +85,6 @@ func beginSession(t *testing.T, board Board, at time.Time) savedSession {
 	return savedSession{model: model, recorder: recorder}
 }
 
-// finishedSession is a run that loaded the board and then ended, leaving its state behind.
 func finishedSession(t *testing.T, board Board, at time.Time) {
 	t.Helper()
 	session := beginSession(t, board, at)
@@ -371,7 +364,6 @@ func TestRowReloadAfterAFailedFirstLoadReportsNoChangesSinceTheRestoredRow(t *te
 	}
 }
 
-// savedDocument reads the boards state file of the test configuration.
 func savedDocument(t *testing.T, directory string) savedBoardsDocument {
 	t.Helper()
 	text, err := os.ReadFile(savedBoardsPath(directory))
@@ -403,7 +395,6 @@ func TestRestoredColumnValueThatNoFetchRefreshedIsNotSavedAgain(t *testing.T) {
 	}
 }
 
-// savedGroceriesJSON is what a saved board of groceries looks like in the state file.
 func savedGroceriesJSON(t *testing.T, rows ...Row) json.RawMessage {
 	t.Helper()
 	encoded, err := json.Marshal(rows)

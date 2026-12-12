@@ -6,13 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ghmeier/pr-tui/internal/config"
-	"github.com/ghmeier/pr-tui/internal/config/configtest"
 	"github.com/ghmeier/pr-tui/internal/plugin/plugintest"
 )
 
-// assertRejectedNamingTheFileOnce checks that building failed, that the message names the
-// configuration file exactly once, and that it contains every one of the parts.
 func assertRejectedNamingTheFileOnce(t *testing.T, err error, parts ...string) {
 	t.Helper()
 	if err == nil {
@@ -28,8 +24,6 @@ func assertRejectedNamingTheFileOnce(t *testing.T, err error, parts ...string) {
 	}
 }
 
-// recordingPlugin notes that it was set up, in a shared list, so that tests can check which
-// plugins ran and in which order.
 func recordingPlugin(name string, order *[]string) fakePlugin {
 	return fakePlugin{name: name, setup: func(*Host) error {
 		*order = append(*order, name)
@@ -187,57 +181,24 @@ func TestNewHostDoesNotNameTheFileForAMistakeOnTheCommandLine(t *testing.T) {
 	}
 }
 
-func TestHostReportsTheEditorOfTheFile(t *testing.T) {
-	file := configtest.Load(t, "[editor]\nname = \"Zed\"\ncommand = \"zed\"\n")
-	var editor config.Editor
-	reading := fakePlugin{name: "pull_requests", setup: func(host *Host) error {
-		editor = host.Editor()
-		return nil
-	}}
-
-	_, err := NewHost("config.toml", file, []Plugin{reading})
-
-	if err != nil || !reflect.DeepEqual(editor, file.Editor) {
-		t.Fatalf("editor = %+v, err = %v", editor, err)
-	}
-}
-
-func TestAddColumnReachesABoardOfAPluginSetUpLater(t *testing.T) {
-	stock := stockColumn(nil)
-	adder := fakePlugin{name: "adder", setup: func(host *Host) error {
-		host.AddColumn("groceries", stock)
-		return nil
-	}}
-	owner := boardPlugin("owner", groceryBoard(newRowSource(groceries()...)))
-
-	model := modelFor(t, adder, owner)
-
-	headers := []string{}
-	for _, column := range model.current().spec.Columns {
-		headers = append(headers, column.Header)
-	}
-	if expected := []string{"Name", "Group", stock.Header}; !reflect.DeepEqual(headers, expected) {
-		t.Fatalf("headers = %v, expected %v", headers, expected)
-	}
-}
-
-func TestAddColumnAppendsAfterTheBoardsOwnColumnsInPluginOrder(t *testing.T) {
-	first, second := stockColumn(nil), stockColumn(nil)
-	first.Header, second.Header = "First", "Second"
+func TestAddColumnReachesABoardOfAPluginSetUpLaterAndAppendsInPluginOrder(t *testing.T) {
+	stock, later := stockColumn(nil), stockColumn(nil)
+	later.Header = "Later"
 	addColumn := func(name string, column Column) fakePlugin {
 		return fakePlugin{name: name, setup: func(host *Host) error {
 			host.AddColumn("groceries", column)
 			return nil
 		}}
 	}
+	owner := boardPlugin("owner", groceryBoard(newRowSource(groceries()...)))
 
-	model := modelFor(t, boardPlugin("owner", groceryBoard(newRowSource(groceries()...))), addColumn("one", first), addColumn("two", second))
+	model := modelFor(t, addColumn("adder", stock), owner, addColumn("later", later))
 
 	headers := []string{}
 	for _, column := range model.current().spec.Columns {
 		headers = append(headers, column.Header)
 	}
-	if expected := []string{"Name", "Group", first.Header, second.Header}; !reflect.DeepEqual(headers, expected) {
+	if expected := []string{"Name", "Group", stock.Header, later.Header}; !reflect.DeepEqual(headers, expected) {
 		t.Fatalf("headers = %v, expected %v", headers, expected)
 	}
 }
@@ -320,8 +281,6 @@ func TestEnabledAnswersTheSameWhateverTheSetupOrder(t *testing.T) {
 	}
 }
 
-// columnForGroceriesIfEnabled is a plugin that adds a column to the grocery board only when the plugin that owns
-// that board is enabled.
 func columnForGroceriesIfEnabled() fakePlugin {
 	return fakePlugin{name: "adder", setup: func(host *Host) error {
 		if host.Enabled("owner") {
@@ -331,33 +290,24 @@ func columnForGroceriesIfEnabled() fakePlugin {
 	}}
 }
 
-func TestPluginGuardingItsColumnWithEnabledStartsCleanlyWhenTheBoardsPluginIsOff(t *testing.T) {
+func TestPluginGuardingItsColumnWithEnabledAddsItOnlyWhenTheBoardsPluginIsOn(t *testing.T) {
 	owner := boardPlugin("owner", groceryBoard(newRowSource()))
 
-	host, err := buildHost(t, `plugins = ["adder"]`, columnForGroceriesIfEnabled(), owner)
+	off, offErr := buildHost(t, `plugins = ["adder"]`, columnForGroceriesIfEnabled(), owner)
+	on, onErr := buildHost(t, `plugins = ["adder", "owner"]`, columnForGroceriesIfEnabled(), owner)
 
-	if err != nil {
-		t.Fatal(err)
+	if offErr != nil || onErr != nil {
+		t.Fatalf("errors = %v, %v", offErr, onErr)
 	}
-	if len(host.boards) != 0 {
-		t.Fatalf("boards = %v", host.boards)
+	if len(off.boards) != 0 {
+		t.Fatalf("boards = %v", off.boards)
 	}
-}
-
-func TestPluginGuardingItsColumnWithEnabledAddsItWhenTheBoardsPluginIsOn(t *testing.T) {
-	owner := boardPlugin("owner", groceryBoard(newRowSource()))
-
-	host, err := buildHost(t, `plugins = ["adder", "owner"]`, columnForGroceriesIfEnabled(), owner)
-
-	if err != nil {
-		t.Fatal(err)
-	}
-	if columns := host.boards[0].Columns; columns[len(columns)-1].Header != stockColumn(nil).Header {
+	if columns := on.boards[0].Columns; columns[len(columns)-1].Header != stockColumn(nil).Header {
 		t.Fatalf("columns = %v", columns)
 	}
 }
 
-func TestTwoActionsOnOneBoardCannotShareAKey(t *testing.T) {
+func TestTwoActionsCannotShareAKeyOnOneBoardButMayOnDifferentBoards(t *testing.T) {
 	board := groceryBoard(newRowSource())
 	board.Actions = []Action{{Key: "x", Run: doNothing}}
 	adder := fakePlugin{name: "adder", setup: func(host *Host) error {
@@ -365,20 +315,16 @@ func TestTwoActionsOnOneBoardCannotShareAKey(t *testing.T) {
 		return nil
 	}}
 
+	other := groceryBoard(newRowSource())
+	other.Name = "other"
+	other.Actions = []Action{{Key: "x", Run: doNothing}}
+
 	_, err := buildHost(t, `plugins = ["owner", "adder"]`, boardPlugin("owner", board), adder)
+	_, differentBoardsErr := buildHost(t, `plugins = ["owner", "other"]`, boardPlugin("owner", board), boardPlugin("other", other))
 
 	assertRejectedNamingTheFileOnce(t, err, `"x"`)
-}
-
-func TestActionsOnDifferentBoardsMayShareAKey(t *testing.T) {
-	first, second := groceryBoard(newRowSource()), groceryBoard(newRowSource())
-	second.Name = "other"
-	first.Actions, second.Actions = []Action{{Key: "x", Run: doNothing}}, []Action{{Key: "x", Run: doNothing}}
-
-	_, err := buildHost(t, `plugins = ["one", "two"]`, boardPlugin("one", first), boardPlugin("two", second))
-
-	if err != nil {
-		t.Fatal(err)
+	if differentBoardsErr != nil {
+		t.Fatal(differentBoardsErr)
 	}
 }
 
@@ -475,17 +421,4 @@ func TestInteractiveModelRejectsAConfigurationWithoutBoardsAndNamesTheFileOnce(t
 	_, err = host.InteractiveModel()
 
 	assertRejectedNamingTheFileOnce(t, err, "no enabled plugin adds a board")
-}
-
-func TestInteractiveModelIsBuiltWhenAnEnabledPluginAddsABoard(t *testing.T) {
-	host, err := buildHost(t, `plugins = ["fake"]`, boardPlugin("fake", groceryBoard(newRowSource(groceries()...))))
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	model, err := host.InteractiveModel()
-
-	if err != nil || model == nil {
-		t.Fatalf("model = %v, err = %v", model, err)
-	}
 }

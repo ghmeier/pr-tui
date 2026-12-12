@@ -14,12 +14,10 @@ import (
 
 var sizes = []string{"small", "medium", "large"}
 
-// choosingSize is an effect that asks for a size, and picks the effect the function returns.
 func choosingSize(current string, pick func(option string) Effect) Effect {
 	return Effect{Choice: &Choice{Question: "Size?", Options: UnkeyedOptions(sizes), Current: current, Pick: pick}}
 }
 
-// commandsByOption makes each option's effect run a command of its own, counted separately.
 func commandsByOption() (map[string]*counter, func(option string) Effect) {
 	counters := map[string]*counter{}
 	for _, option := range sizes {
@@ -175,7 +173,6 @@ func TestChoiceFromRunActionCanBeCancelledAndLeavesTheScreenOpen(t *testing.T) {
 	}
 }
 
-// choosingLetters asks a choice over the options and records the labels that are picked.
 func choosingLetters(options []ChoiceOption, picked *[]string) Effect {
 	return Effect{Choice: &Choice{Question: "Letter?", Options: options, Pick: func(label string) Effect {
 		*picked = append(*picked, label)

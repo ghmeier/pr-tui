@@ -19,10 +19,6 @@ import (
 	"github.com/ghmeier/pr-tui/internal/config"
 )
 
-// ServeTools serves the registered tools over streamable HTTP at the configured [mcp] address, and
-// returns the function that stops the server. It serves nothing when no address is set or no
-// plugin added a tool. When the address cannot be bound, the program still runs: the status line
-// says that the tools are not served and why. It must be called before the program starts.
 func (m *Model) ServeTools() (stop func()) {
 	stop = func() {}
 	address := m.tools.address
@@ -52,9 +48,6 @@ func toolsNotServedNotice(address string, err error) string {
 	return "Tools are not served: " + err.Error()
 }
 
-// toolHandler is the MCP server at /mcp. It answers only requests that were addressed to the
-// given host and port and that do not come from a web page on another site, which is what keeps a
-// page in a browser from reaching the tools through a name that resolves to this machine.
 func (m *Model) toolHandler(allowedHost string) (http.Handler, error) {
 	server := mcp.NewServer(&mcp.Implementation{Name: "prs"}, nil)
 	for _, tool := range m.tools.tools {
@@ -74,8 +67,8 @@ func (m *Model) toolHandler(allowedHost string) (http.Handler, error) {
 	return loopbackOnly(allowedHost, mux), nil
 }
 
-// loopbackOnly rejects a request whose Host header is not the allowed one, and one that has an
-// Origin that is not on this machine.
+// A web page in a browser can reach a loopback server through a name that resolves to this machine,
+// so the Host and Origin headers are checked.
 func loopbackOnly(allowedHost string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
 		if !strings.EqualFold(request.Host, allowedHost) {
@@ -95,7 +88,6 @@ func loopbackOrigin(origin string) bool {
 	return err == nil && config.IsLoopbackHost(parsed.Hostname())
 }
 
-// inputSchemaOf describes the arguments of the tool. A tool without an Input takes none.
 func inputSchemaOf(tool Tool) (*jsonschema.Schema, error) {
 	if tool.Input == nil {
 		return jsonschema.For[struct{}](nil)
@@ -103,9 +95,6 @@ func inputSchemaOf(tool Tool) (*jsonschema.Schema, error) {
 	return jsonschema.ForType(reflect.TypeOf(tool.Input), nil)
 }
 
-// handlerFor decodes a call's arguments into a new value of the tool's Input type, hands the call
-// to the update loop, and returns what comes back as JSON text. A failure of either step is a
-// failed tool call that the agent can read, not a failure of the protocol.
 func (hub *toolHub) handlerFor(tool Tool) mcp.ToolHandler {
 	return func(ctx context.Context, request *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		arguments, err := decodeArguments(tool.Input, request.Params.Arguments)
@@ -128,8 +117,6 @@ func failedCall(err error) *mcp.CallToolResult {
 	return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: err.Error()}}}
 }
 
-// decodeArguments fills a new value of the input's type, which is the struct itself and not a
-// pointer to it.
 func decodeArguments(input any, raw json.RawMessage) (any, error) {
 	if input == nil {
 		return nil, nil

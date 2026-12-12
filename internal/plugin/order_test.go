@@ -7,7 +7,6 @@ import (
 	"github.com/ghmeier/pr-tui/internal/plugin/plugintest"
 )
 
-// vegetablesFirst puts the vegetables before everything else.
 func vegetablesFirst(row Row) int {
 	if row.(fakeRow).group == "vegetable" {
 		return 0
@@ -15,7 +14,6 @@ func vegetablesFirst(row Row) int {
 	return 1
 }
 
-// mixedGroceries have vegetables between and after the fruit, so sections change the order.
 func mixedGroceries() []Row {
 	return []Row{
 		fruit("apple-key", "apple"), vegetable("broccoli-key", "broccoli"), fruit("cherry-key", "cherry"),
@@ -33,7 +31,6 @@ func keysOf(rows ...Row) []string {
 	return keys
 }
 
-// batchColumn is a stock column whose value, a batch name, is what Group clusters on.
 func batchColumn(batches map[string]any) Column {
 	column := stockColumn(func([]Row) []Fetch { return []Fetch{stockFor(batches)} })
 	column.Group = func(_ Row, data any) string {
@@ -49,20 +46,14 @@ func TestBoardShowsRowsBySectionAndKeepsLoadOrderWithinASection(t *testing.T) {
 	board.Section = vegetablesFirst
 
 	model := modelForBoard(t, board)
+	withoutSection := modelForBoard(t, groceryBoard(newRowSource(rows...)))
 
 	expected := keysOf(rows[1], rows[4], rows[0], rows[2], rows[3])
 	if actual := visibleKeys(model); !slices.Equal(actual, expected) {
 		t.Fatalf("shown = %v, expected %v", actual, expected)
 	}
-}
-
-func TestBoardWithoutASectionShowsRowsInLoadOrder(t *testing.T) {
-	rows := mixedGroceries()
-
-	model := modelForBoard(t, groceryBoard(newRowSource(rows...)))
-
-	if actual := visibleKeys(model); !slices.Equal(actual, keysOf(rows...)) {
-		t.Fatalf("shown = %v, expected %v", actual, keysOf(rows...))
+	if actual := visibleKeys(withoutSection); !slices.Equal(actual, keysOf(rows...)) {
+		t.Fatalf("shown without a section = %v, expected %v", actual, keysOf(rows...))
 	}
 }
 
@@ -83,7 +74,6 @@ func TestGroupColumnClustersRowsWithinASectionOnceItsDataArrives(t *testing.T) {
 	before := visibleKeys(model)
 	plugintest.Settle(t, model, fetching)
 
-	// The "first" batch spans both sections, but each row only joins the rows of its own section.
 	if expected := keysOf(rows[1], rows[4], rows[0], rows[2], rows[3]); !slices.Equal(before, expected) {
 		t.Fatalf("before the data = %v, expected %v", before, expected)
 	}

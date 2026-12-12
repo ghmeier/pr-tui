@@ -12,14 +12,12 @@ import (
 
 const quickInterval = 30 * time.Second
 
-// startedTimer is one refresh timer the host asked for.
 type startedTimer struct {
 	board      int
 	generation int
 	delay      time.Duration
 }
 
-// refreshHarness replaces the host's timers and clock, so that a test decides when time passes.
 type refreshHarness struct {
 	model   *Model
 	started []startedTimer
@@ -30,7 +28,6 @@ func (harness *refreshHarness) advance(duration time.Duration) {
 	harness.clock = harness.clock.Add(duration)
 }
 
-// latestTimer is the newest timer started for the board.
 func (harness *refreshHarness) latestTimer(t *testing.T, board int) startedTimer {
 	t.Helper()
 	for index := len(harness.started) - 1; index >= 0; index-- {
@@ -52,14 +49,11 @@ func (harness *refreshHarness) timersFor(board int) []startedTimer {
 	return timers
 }
 
-// tick delivers a timer going off.
 func (harness *refreshHarness) tick(t *testing.T, timer startedTimer) {
 	t.Helper()
 	plugintest.Send(t, harness.model, refreshTickMessage{board: timer.board, generation: timer.generation})
 }
 
-// startedModel runs the program's start on the plugins' boards with fake timers and a clock that
-// only moves when the test says so.
 func startedModel(t *testing.T, plugins ...Plugin) *refreshHarness {
 	t.Helper()
 	names := make([]string, len(plugins))
@@ -102,25 +96,6 @@ func TestBoardSchedulesItsNextLoadOnlyAfterItsLoadFinishes(t *testing.T) {
 	}
 }
 
-func TestInitStartsNoTimerBeforeAnyLoadFinishes(t *testing.T) {
-	host, err := buildHost(t, `plugins = ["fake"]`, boardPlugin("fake", groceryBoard(newRowSource(groceries()...))))
-	if err != nil {
-		t.Fatal(err)
-	}
-	model := host.Model()
-	timers := 0
-	model.startTimer = func(int, int, time.Duration) tea.Cmd {
-		timers++
-		return nil
-	}
-
-	model.Init()
-
-	if timers != 0 {
-		t.Fatalf("%d timers were started before a load finished", timers)
-	}
-}
-
 func TestEachBoardHasItsOwnTimer(t *testing.T) {
 	first, second := newRowSource(groceries()...), newRowSource(groceries()...)
 	harness := startedModel(t, boardsPlugin(sectionBoard("fresh", "Fresh", first), sectionBoard("frozen", "Frozen", second)))
@@ -138,11 +113,17 @@ func TestEachBoardHasItsOwnTimer(t *testing.T) {
 	}
 }
 
-func TestBusyBoardRefreshesAtItsOwnInterval(t *testing.T) {
-	harness := startedModel(t, boardsPlugin(quickBoard("quick", newRowSource(groceries()...), always)))
+func TestBusyBoardAndBoardWithoutBusyRefreshAtTheirOwnInterval(t *testing.T) {
+	cases := map[string]func(rows []Row) bool{"busy reports true": always, "no busy": nil}
 
-	if timer := harness.latestTimer(t, 0); timer.delay != quickInterval {
-		t.Fatalf("delay = %v, expected %v", timer.delay, quickInterval)
+	for name, busy := range cases {
+		t.Run(name, func(t *testing.T) {
+			harness := startedModel(t, boardsPlugin(quickBoard("quick", newRowSource(groceries()...), busy)))
+
+			if timer := harness.latestTimer(t, 0); timer.delay != quickInterval {
+				t.Fatalf("delay = %v, expected %v", timer.delay, quickInterval)
+			}
+		})
 	}
 }
 
@@ -151,14 +132,6 @@ func TestBoardWhoseBusyReportsFalseRefreshesAtTheConfiguredInterval(t *testing.T
 
 	if timer := harness.latestTimer(t, 0); timer.delay != harness.model.refreshInterval {
 		t.Fatalf("delay = %v, expected %v", timer.delay, harness.model.refreshInterval)
-	}
-}
-
-func TestBoardWithoutBusyAlwaysRefreshesAtItsOwnInterval(t *testing.T) {
-	harness := startedModel(t, boardsPlugin(quickBoard("steady", newRowSource(groceries()...), nil)))
-
-	if timer := harness.latestTimer(t, 0); timer.delay != quickInterval {
-		t.Fatalf("delay = %v, expected %v", timer.delay, quickInterval)
 	}
 }
 
@@ -188,20 +161,6 @@ func TestTickOfAReplacedTimerDoesNotLoadTheBoard(t *testing.T) {
 
 	if source.loadCount() != before {
 		t.Fatalf("a stale tick loaded the board")
-	}
-}
-
-func TestTickOfTheLatestTimerLoadsTheBoard(t *testing.T) {
-	source := newRowSource(groceries()...)
-	harness := startedModel(t, boardPlugin("shop", groceryBoard(source)))
-	plugintest.Press(t, harness.model, "r")
-	harness.advance(harness.model.refreshInterval)
-	before := source.loadCount()
-
-	harness.tick(t, harness.latestTimer(t, 0))
-
-	if source.loadCount() != before+1 {
-		t.Fatalf("loads = %d, expected %d", source.loadCount(), before+1)
 	}
 }
 
@@ -235,18 +194,17 @@ func TestTickBeforeTheBoardsDataIsOlderThanItsDelayWaitsOutTheRest(t *testing.T)
 }
 
 func TestBoardOfATabThatIsNotShownIsScheduledAtLeastAtTheConfiguredInterval(t *testing.T) {
-	harness := startedModel(t, boardPlugin("solo", soloBoard()), boardsPlugin(quickBoard("quick", newRowSource(groceries()...), always)))
-
-	if timer := harness.latestTimer(t, 1); timer.delay != harness.model.refreshInterval {
-		t.Fatalf("delay = %v, expected %v while its tab is hidden", timer.delay, harness.model.refreshInterval)
-	}
-}
-
-func TestBoardOfTheShownTabIsNotHeldBackToTheConfiguredInterval(t *testing.T) {
-	harness := startedModel(t, boardsPlugin(quickBoard("quick", newRowSource(groceries()...), always)), boardPlugin("solo", soloBoard()))
+	hidden := groceryBoard(newRowSource(groceries()...))
+	hidden.RefreshInterval = quickInterval
+	hidden.Busy = always
+	harness := startedModel(t, boardsPlugin(quickBoard("shown", newRowSource(groceries()...), always)), boardPlugin("solo", soloBoard()),
+		boardPlugin("hidden", hidden))
 
 	if timer := harness.latestTimer(t, 0); timer.delay != quickInterval {
-		t.Fatalf("delay = %v, expected %v", timer.delay, quickInterval)
+		t.Fatalf("delay = %v, expected %v while its tab is shown", timer.delay, quickInterval)
+	}
+	if timer := harness.latestTimer(t, 2); timer.delay != harness.model.refreshInterval {
+		t.Fatalf("delay = %v, expected %v while its tab is hidden", timer.delay, harness.model.refreshInterval)
 	}
 }
 

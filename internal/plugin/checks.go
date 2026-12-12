@@ -15,59 +15,42 @@ import (
 	"github.com/ghmeier/pr-tui/internal/shell"
 )
 
-// Check tests something a plugin needs from the machine or an account, such as a command on the
-// PATH or a repository the login can read. Only prs --setup runs checks.
 type Check struct {
 	Title string
-	// Run runs on a background goroutine.
-	Run func() []Finding
+	Run   func() []Finding
 }
 
-// Severity says how much a finding matters. A higher severity is listed first in the report.
 type Severity int
 
 const (
 	Passed Severity = iota
-	// Suggestion means nothing is wrong, but a setting or plugin would help on this machine.
 	Suggestion
-	// Warning means a feature will not work, but prs starts.
 	Warning
-	// Problem means prs will not start or its main board will not load.
 	Problem
 )
 
-// Finding is one result of a check.
 type Finding struct {
 	Severity Severity
-	// Text says what was found, naming the table and key when a setting is involved.
-	Text string
-	// Fix says what to change, in words an agent can act on. It is empty for Passed.
-	Fix string
+	Text     string
+	Fix      string
 }
 
-// Checker is a provider, or anything else a plugin sets up, that has checks for prs --setup.
 type Checker interface {
 	Checks() []Check
 }
 
-// Advising is a plugin that, while it is off, can look at the machine and suggest turning it on.
-// Advice runs on a background goroutine, only for prs --setup.
 type Advising interface {
 	Advice() []Finding
 }
 
-// AdviceSources collects the advice that providers register for the plugin they belong to, so
-// that each plugin with providers does not keep its own list.
 type AdviceSources struct {
 	sources []func() []Finding
 }
 
-// Register adds a function that looks at the machine and suggests turning the plugin on.
 func (advice *AdviceSources) Register(source func() []Finding) {
 	advice.sources = append(advice.sources, source)
 }
 
-// Advice is what every registered source suggests.
 func (advice *AdviceSources) Advice() []Finding {
 	var findings []Finding
 	for _, source := range advice.sources {
@@ -76,8 +59,6 @@ func (advice *AdviceSources) Advice() []Finding {
 	return findings
 }
 
-// ProgramFinding says whether the program is on the PATH. It is the passed finding when it is, and
-// the finding for a missing program otherwise, so each caller says what a missing program costs.
 func ProgramFinding(program string, missing Finding) Finding {
 	if _, err := shell.LookPath(program); err != nil {
 		return missing
@@ -85,28 +66,20 @@ func ProgramFinding(program string, missing Finding) Finding {
 	return Finding{Severity: Passed, Text: program + " is on the PATH."}
 }
 
-// Described is a plugin that can say what it adds and what it needs, for prs --setup's list of
-// plugins that are off.
 type Described interface {
 	Description() string
 }
 
-// checkTimeLimit is how long a check may run before the report gives up on it. Tests shorten it.
 var checkTimeLimit = 15 * time.Second
 
-// listen is what the host's own check of [mcp] address asks of the machine. Tests replace it.
 var listen = net.Listen
 
-// recommendedMCPAddress is the address the report suggests when none is set.
 const recommendedMCPAddress = "127.0.0.1:7341"
 
-// AddCheck registers something for prs --setup to test.
 func (host *Host) AddCheck(check Check) {
 	host.checks = append(host.checks, check)
 }
 
-// AddChecksOf registers the checks of the value when it is a Checker, and does nothing when it is
-// not, so a plugin can offer every provider it makes without asking what each one is.
 func (host *Host) AddChecksOf(value any) {
 	if checker, isChecker := value.(Checker); isChecker {
 		for _, check := range checker.Checks() {
@@ -115,7 +88,6 @@ func (host *Host) AddChecksOf(value any) {
 	}
 }
 
-// addOwnChecks registers the checks of the settings the host itself reads.
 func (host *Host) addOwnChecks() {
 	editor := host.file.Editor
 	host.AddCheck(Check{Title: "[editor] command", Run: func() []Finding {
@@ -130,7 +102,6 @@ func (host *Host) addOwnChecks() {
 	host.AddCheck(Check{Title: "[mcp] address", Run: func() []Finding { return mcpAddressFindings(address) }})
 }
 
-// ExecutableFinding says whether the executable that a setting names is on the PATH.
 func ExecutableFinding(setting, executable string) Finding {
 	if _, err := shell.LookPath(executable); err != nil {
 		return Finding{
@@ -163,8 +134,6 @@ func mcpAddressFindings(address string) []Finding {
 	return []Finding{{Severity: Passed, Text: fmt.Sprintf("[mcp] address %q is free to serve on.", address)}}
 }
 
-// adviceChecks are the advice of every plugin that is off, as checks, so that it runs with the
-// others and under the same time limit.
 func (host *Host) adviceChecks() []Check {
 	var checks []Check
 	for _, available := range host.available {
@@ -175,9 +144,6 @@ func (host *Host) adviceChecks() []Check {
 	return checks
 }
 
-// runChecks runs every check, and the advice of the plugins that are off, at once and returns their
-// findings in the order they were registered, each identical finding once. A check that is still
-// running at the time limit becomes a warning, and the findings of the checks that finished are kept.
 func (host *Host) runChecks() []Finding {
 	checks := append(slices.Clone(host.checks), host.adviceChecks()...)
 	results := make([]chan []Finding, len(checks))
@@ -208,8 +174,6 @@ func (host *Host) runChecks() []Finding {
 	return findings
 }
 
-// awaitFindings waits for a check until the limit has expired, then takes a last look, so a check
-// that finished is never reported as slow.
 func awaitFindings(result <-chan []Finding, expired <-chan struct{}) ([]Finding, bool) {
 	select {
 	case findings := <-result:
@@ -224,12 +188,8 @@ func awaitFindings(result <-chan []Finding, expired <-chan struct{}) ([]Finding,
 	}
 }
 
-// referenceLine ends every report so that a person or an agent knows where every setting is shown.
 const referenceLine = "Every setting, with comments: prs --reference"
 
-// WriteSetup writes the report of prs --setup for the configuration file at the path and says
-// whether it found a problem. It writes the starter when there is no file, which is the only
-// change it makes. It never starts the board or serves the tools.
 func WriteSetup(out io.Writer, path string, available []Plugin) (problems bool) {
 	created, err := writeStarterIfMissing(path)
 	if created {
@@ -266,8 +226,6 @@ func writeStarterIfMissing(path string) (created bool, err error) {
 	return true, nil
 }
 
-// writeFindings writes the findings grouped from problems to passed, leaving out an empty
-// group, and says whether any is a problem.
 func writeFindings(out io.Writer, findings []Finding) (problems bool) {
 	headings := []struct {
 		severity Severity
@@ -292,8 +250,6 @@ func writeFindings(out io.Writer, findings []Finding) (problems bool) {
 	return slices.ContainsFunc(findings, func(finding Finding) bool { return finding.Severity == Problem })
 }
 
-// writeReport runs the checks and writes their findings, then the plugins that the
-// configuration file leaves off. It says whether any finding is a problem.
 func (host *Host) writeReport(out io.Writer) (problems bool) {
 	problems = writeFindings(out, host.runChecks())
 

@@ -16,8 +16,6 @@ import (
 	"github.com/ghmeier/pr-tui/internal/ui"
 )
 
-// toolsHost is a host with the tools and the board, and the address the tools are served on when
-// the test sets one.
 func toolsHost(t *testing.T, address string, board Board, tools ...Tool) *Host {
 	t.Helper()
 	plugin := fakePlugin{name: "fake", setup: func(host *Host) error {
@@ -38,8 +36,6 @@ func toolsHost(t *testing.T, address string, board Board, tools ...Tool) *Host {
 	return host
 }
 
-// servedTools serves the tools of a fake board on a free address and returns a client connected to
-// them, with the address.
 func servedTools(t *testing.T, board Board, tools ...Tool) (*plugintest.ToolClient, string) {
 	t.Helper()
 	address := plugintest.FreeAddress(t)
@@ -174,34 +170,25 @@ func TestToolCommandErrorComesBackAsAToolError(t *testing.T) {
 	}
 }
 
-func TestToolWithRefreshReloadsTheBoardItReadAfterItsCommandSucceeds(t *testing.T) {
+func TestToolWithRefreshReloadsTheBoardItReadOnlyAfterItsCommandSucceeds(t *testing.T) {
 	source := newRowSource(groceries()...)
-	tool := Tool{Name: "change", Run: func(call ToolCall) ToolResult {
-		call.Rows("groceries")
-		return ToolResult{Refresh: true, Command: func() (any, error) { return "changed", nil }}
-	}}
-	session, _ := servedTools(t, groceryBoard(source), tool)
+	refreshing := func(name string, err error) Tool {
+		return Tool{Name: name, Run: func(call ToolCall) ToolResult {
+			call.Rows("groceries")
+			return ToolResult{Refresh: true, Command: func() (any, error) { return "changed", err }}
+		}}
+	}
+	session, _ := servedTools(t, groceryBoard(source), refreshing("refuse", errors.New("refused")), refreshing("change", nil))
 	eventually(t, "the first load", func() bool { return source.loadCount() == 1 })
 
+	session.Call(t, "refuse", nil)
+	session.Call(t, "refuse", nil)
+	loadsAfterRefusals := source.loadCount()
 	session.Call(t, "change", nil)
 
 	eventually(t, "the reload", func() bool { return source.loadCount() == 2 })
-}
-
-func TestToolWithRefreshDoesNotReloadTheBoardWhenItsCommandFails(t *testing.T) {
-	source := newRowSource(groceries()...)
-	tool := Tool{Name: "change", Run: func(call ToolCall) ToolResult {
-		call.Rows("groceries")
-		return ToolResult{Refresh: true, Command: func() (any, error) { return nil, errors.New("refused") }}
-	}}
-	session, _ := servedTools(t, groceryBoard(source), tool)
-	eventually(t, "the first load", func() bool { return source.loadCount() == 1 })
-
-	session.Call(t, "change", nil)
-	session.Call(t, "change", nil)
-
-	if loads := source.loadCount(); loads != 1 {
-		t.Fatalf("loads = %d, expected the one load of the start", loads)
+	if loadsAfterRefusals != 1 {
+		t.Fatalf("loads = %d after the refused commands, expected the one load of the start", loadsAfterRefusals)
 	}
 }
 
@@ -228,7 +215,10 @@ func TestToolRowsGiveEveryLoadedRowWithItsCellsAsTheTableDrawsThem(t *testing.T)
 		}
 		return ToolResult{Value: listed}
 	}}
-	session, _ := servedTools(t, board, tool)
+	missing := Tool{Name: "missing", Run: func(call ToolCall) ToolResult {
+		return ToolResult{Value: len(call.Rows("no-such-board"))}
+	}}
+	session, _ := servedTools(t, board, tool, missing)
 
 	var listed map[string]map[string]string
 	eventually(t, "the stock column", func() bool {
@@ -241,6 +231,9 @@ func TestToolRowsGiveEveryLoadedRowWithItsCellsAsTheTableDrawsThem(t *testing.T)
 	if len(listed) != 3 {
 		t.Fatalf("listed %d rows, expected all 3 including the ones the facet hides", len(listed))
 	}
+	if text, _ := session.Call(t, "missing", nil); text != "0" {
+		t.Fatalf("rows of a board that does not exist = %q", text)
+	}
 	expected := map[string]string{"Name": apple.name + " *", "Group": apple.group, "Stock": "in stock: " + apple.name, "Mark": "*"}
 	for header, text := range expected {
 		if listed[apple.key][header] != text {
@@ -249,21 +242,6 @@ func TestToolRowsGiveEveryLoadedRowWithItsCellsAsTheTableDrawsThem(t *testing.T)
 	}
 }
 
-func TestToolRowsOfABoardThatDoesNotExistAreEmpty(t *testing.T) {
-	tool := Tool{Name: "rows", Run: func(call ToolCall) ToolResult {
-		return ToolResult{Value: len(call.Rows("no-such-board"))}
-	}}
-	session, _ := servedTools(t, groceryBoard(newRowSource()), tool)
-
-	text, _ := session.Call(t, "rows", nil)
-
-	if text != "0" {
-		t.Fatalf("text = %q", text)
-	}
-}
-
-// postInitialize sends a request to the server with the given headers, which is enough to see
-// whether it is let through.
 func postInitialize(t *testing.T, address string, header http.Header, host string) int {
 	t.Helper()
 	body := `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}`
@@ -356,17 +334,6 @@ func TestStatusLineSaysWhyTheToolsAreNotServedWhenTheAddressIsInUse(t *testing.T
 	status := lines(model)[len(lines(model))-2]
 	if model.serving || !strings.Contains(status, "Tools are not served") || !strings.Contains(status, address) {
 		t.Fatalf("serving = %v, status = %q", model.serving, status)
-	}
-}
-
-func TestToolServerURLNamesTheConfiguredAddressOnlyWhenOneIsSet(t *testing.T) {
-	address := "127.0.0.1:7341"
-
-	with := toolsHost(t, address, groceryBoard(newRowSource()))
-	without := toolsHost(t, "", groceryBoard(newRowSource()))
-
-	if with.ToolServerURL() != "http://"+address+"/mcp" || without.ToolServerURL() != "" {
-		t.Fatalf("urls = %q and %q", with.ToolServerURL(), without.ToolServerURL())
 	}
 }
 

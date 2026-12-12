@@ -15,17 +15,10 @@ import (
 	"github.com/ghmeier/pr-tui/internal/config"
 )
 
-// stateDirectory is where the host keeps what feeds and boards remember between runs. Tests
-// replace it.
 var stateDirectory = config.StateDirectory
 
-// stateWriteDelay is how long a write waits after a change, so that a burst of changes, such as
-// the values of many column fetches arriving one after another, is written once. Tests replace it.
 var stateWriteDelay = 2 * time.Second
 
-// stateFileName names the state file of a kind in a configuration file. Each configuration has its
-// own, so that two configurations with feeds or boards of the same name do not read or overwrite
-// each other's records.
 func stateFileName(kind, configurationPath string) string {
 	absolute, err := filepath.Abs(configurationPath)
 	if err != nil {
@@ -35,8 +28,6 @@ func stateFileName(kind, configurationPath string) string {
 	return kind + "-" + hex.EncodeToString(digest[:])[:12] + ".json"
 }
 
-// stateFilePath is where the state file of a kind in a configuration file lives. It fails when the
-// state directory is unknown.
 func stateFilePath(kind, configurationPath string) (string, error) {
 	directory, err := stateDirectory()
 	if err != nil {
@@ -45,33 +36,22 @@ func stateFilePath(kind, configurationPath string) (string, error) {
 	return filepath.Join(directory, stateFileName(kind, configurationPath)), nil
 }
 
-// feedRecord is what is remembered of one feed: when its last successful poll started, and the
-// event IDs it had seen by then.
 type feedRecord struct {
 	LastPollStart time.Time `json:"last_poll_start"`
 	Seen          []string  `json:"seen"`
 }
 
-// feedStateDocument is the content of the state file, with the records keyed by feed name.
 type feedStateDocument struct {
 	Feeds map[string]feedRecord `json:"feeds"`
 }
 
-// stateWriter writes a state file from background goroutines. Writes run one at a time and each
-// writes the latest state, so the order the commands that start them run in does not matter and a
-// burst of changes is written by few of them.
 type stateWriter struct {
-	// write saves the latest state. It runs with writing held.
-	write   func()
-	writing sync.Mutex
-	mutex   sync.Mutex
-	// unwritten is true while the state holds something the file does not.
+	write     func()
+	writing   sync.Mutex
+	mutex     sync.Mutex
 	unwritten bool
 }
 
-// changed records that the state changed and returns a command that writes it after stateWriteDelay,
-// by when later changes have usually been recorded too, and the first command to wake finds nothing
-// left for the others. The state must be updated before it is called.
 func (writer *stateWriter) changed() tea.Cmd {
 	writer.mutex.Lock()
 	writer.unwritten = true
@@ -83,7 +63,6 @@ func (writer *stateWriter) changed() tea.Cmd {
 	}
 }
 
-// writeIfUnwritten writes the state unless the file already has it.
 func (writer *stateWriter) writeIfUnwritten() {
 	writer.writing.Lock()
 	defer writer.writing.Unlock()
@@ -96,7 +75,6 @@ func (writer *stateWriter) writeIfUnwritten() {
 	}
 }
 
-// feedStateFile holds the records of every feed and writes them to disk.
 type feedStateFile struct {
 	path    string
 	mutex   sync.Mutex
@@ -104,9 +82,6 @@ type feedStateFile struct {
 	writer  stateWriter
 }
 
-// openFeedStateFile finds the state file of the configuration file and reads the records in it. It returns nil when the
-// state directory is unknown, and a file without records when the file is missing or cannot be
-// understood, so a feed without a record starts as if it had never run.
 func openFeedStateFile(configurationPath string) *feedStateFile {
 	path, err := stateFilePath("feeds", configurationPath)
 	if err != nil {
@@ -125,8 +100,6 @@ func openFeedStateFile(configurationPath string) *feedStateFile {
 	return file
 }
 
-// rememberFeeds is the one thing the interactive program does that Model does not: it reads what
-// the feeds saved last time and starts saving them from now on.
 func (m *Model) rememberFeeds(configurationPath string) {
 	if len(m.feeds) == 0 {
 		return
@@ -135,8 +108,6 @@ func (m *Model) rememberFeeds(configurationPath string) {
 	if m.feedFile == nil {
 		return
 	}
-	// The program ends without waiting for a write that is still pending, so the last one is made
-	// here.
 	m.shutdowns = append(m.shutdowns, m.feedFile.writer.writeIfUnwritten)
 	for _, feed := range m.feeds {
 		record, found := m.feedFile.record(feed.spec.Name)
@@ -151,7 +122,6 @@ func (m *Model) rememberFeeds(configurationPath string) {
 	}
 }
 
-// record returns what is remembered of the named feed.
 func (file *feedStateFile) record(name string) (feedRecord, bool) {
 	file.mutex.Lock()
 	defer file.mutex.Unlock()
@@ -159,15 +129,11 @@ func (file *feedStateFile) record(name string) (feedRecord, bool) {
 	return record, found
 }
 
-// has reports whether anything is remembered of the named feed.
 func (file *feedStateFile) has(name string) bool {
 	_, found := file.record(name)
 	return found
 }
 
-// remember replaces the record of the named feed and returns a command that writes all records.
-// The slice inside the record must not change afterwards. A failed write is ignored, because
-// remembering is a convenience and the next change writes again.
 func (file *feedStateFile) remember(name string, record feedRecord) tea.Cmd {
 	file.mutex.Lock()
 	file.records[name] = record
@@ -182,8 +148,6 @@ func (file *feedStateFile) write() {
 	_ = writeAtomically(file.path, feedStateDocument{Feeds: records})
 }
 
-// writeAtomically replaces the file in one step, so a program that stops half way through leaves
-// the old content and not a torn file.
 func writeAtomically(path string, document any) error {
 	text, err := json.Marshal(document)
 	if err != nil {

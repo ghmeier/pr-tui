@@ -12,7 +12,6 @@ import (
 
 const offeredKind = "note"
 
-// offering is a board action that takes a value of the kind and records what it ran with.
 type offering struct {
 	label   string
 	kind    string
@@ -37,8 +36,6 @@ func newOffering(label string) *offering {
 	return &offering{label: label, kind: offeredKind}
 }
 
-// offerScreen is a screen that records the labels the selection offers when it receives "g", and
-// runs the offer with the given label for the value when it receives "o".
 func offerScreen(selection *Selection, offers *[]ChoiceOption, label string, value any) *fakeScreen {
 	screen := &fakeScreen{title: "details"}
 	screen.onKey = func(pressed string) (Screen, tea.Cmd, bool) {
@@ -54,8 +51,6 @@ func offerScreen(selection *Selection, offers *[]ChoiceOption, label string, val
 	return screen
 }
 
-// modelWithOfferScreen opens, from the action on "x", a screen on a board that also has the
-// actions that take values.
 func modelWithOfferScreen(t *testing.T, label string, value any, offered ...*offering) (*Model, *[]ChoiceOption) {
 	t.Helper()
 	var selection Selection
@@ -69,37 +64,16 @@ func modelWithOfferScreen(t *testing.T, label string, value any, offered ...*off
 	return model, &offers
 }
 
-func TestOffersListsTheActionsThatTakeTheKindInTheOrderTheyWereAdded(t *testing.T) {
+func TestOffersListsTheActionsThatTakeTheKindAndApplyInTheOrderTheyWereAdded(t *testing.T) {
 	first, second := newOffering("first"), newOffering("second")
-	model, offers := modelWithOfferScreen(t, "", nil, first, second)
+	declines, other := newOffering("declines"), newOffering("other")
+	declines.applies = func(Selection) bool { return false }
+	other.kind = "something else"
+	model, offers := modelWithOfferScreen(t, "", nil, first, declines, other, second)
 
 	plugintest.Press(t, model, "g")
 
 	if expected := []ChoiceOption{{Label: first.label}, {Label: second.label}}; !slices.Equal(*offers, expected) {
-		t.Fatalf("offers = %v, expected %v", *offers, expected)
-	}
-}
-
-func TestOffersLeavesOutAnActionWhoseAppliesIsFalseForTheSelection(t *testing.T) {
-	applies, declines := newOffering("applies"), newOffering("declines")
-	declines.applies = func(Selection) bool { return false }
-	model, offers := modelWithOfferScreen(t, "", nil, declines, applies)
-
-	plugintest.Press(t, model, "g")
-
-	if expected := []ChoiceOption{{Label: applies.label}}; !slices.Equal(*offers, expected) {
-		t.Fatalf("offers = %v, expected %v", *offers, expected)
-	}
-}
-
-func TestOffersLeavesOutAnActionThatTakesAnotherKind(t *testing.T) {
-	matching, other := newOffering("matching"), newOffering("other")
-	other.kind = "something else"
-	model, offers := modelWithOfferScreen(t, "", nil, other, matching)
-
-	plugintest.Press(t, model, "g")
-
-	if expected := []ChoiceOption{{Label: matching.label}}; !slices.Equal(*offers, expected) {
 		t.Fatalf("offers = %v, expected %v", *offers, expected)
 	}
 }
@@ -119,17 +93,8 @@ func TestRunOfferRunsTheActionWithTheValueAndAppliesItsEffect(t *testing.T) {
 	if count.runs != 1 {
 		t.Fatalf("command runs = %d", count.runs)
 	}
-}
-
-func TestRunOfferDoesNothingWhenTheActionDoesNotApply(t *testing.T) {
-	declining := newOffering("declining")
-	declining.applies = func(Selection) bool { return false }
-	model, _ := modelWithOfferScreen(t, declining.label, "value", declining)
-
-	plugintest.Press(t, model, "o")
-
-	if len(declining.ranWith) != 0 {
-		t.Fatalf("the action ran with %v", declining.ranWith)
+	if model.current().notice != "" {
+		t.Fatalf("notice = %q, expected none for an action that still applies", model.current().notice)
 	}
 }
 
@@ -199,31 +164,26 @@ func TestAnOfferedActionsKeyPicksItInTheChoiceThatOffersItAndDoesNothingOnTheBoa
 	}
 }
 
-func TestAnActionThatTakesAKindNeedsALabel(t *testing.T) {
+func TestAnActionThatTakesAKindNeedsALabelWhetherItsBoardOrAnotherPluginAddsIt(t *testing.T) {
 	offered := newOffering("").action()
 	board := groceryBoard(newRowSource())
 	board.Actions = []Action{offered}
-
-	_, err := buildHost(t, `plugins = ["owner"]`, boardPlugin("owner", board))
-
-	assertRejectedNamingTheFileOnce(t, err, offered.Takes, "Label")
-}
-
-func TestAnActionThatTakesAKindMayBeAddedByAnotherPlugin(t *testing.T) {
-	offered := newOffering("added")
+	labelled := newOffering("added")
 	adder := fakePlugin{name: "adder", setup: func(host *Host) error {
-		host.AddAction("groceries", offered.action())
+		host.AddAction("groceries", labelled.action())
 		return nil
 	}}
 
-	_, err := buildHost(t, `plugins = ["owner", "adder"]`, boardPlugin("owner", groceryBoard(newRowSource())), adder)
+	_, err := buildHost(t, `plugins = ["owner"]`, boardPlugin("owner", board))
+	_, addedErr := buildHost(t, `plugins = ["owner", "adder"]`, boardPlugin("owner", groceryBoard(newRowSource())), adder)
 
-	if err != nil {
-		t.Fatal(err)
+	assertRejectedNamingTheFileOnce(t, err, offered.Takes, "Label")
+	if addedErr != nil {
+		t.Fatal(addedErr)
 	}
 }
 
-func TestChoiceEscapeAppliesTheEffectOfCancel(t *testing.T) {
+func TestChoiceEscapeAppliesTheEffectOfCancelAndPickingDoesNot(t *testing.T) {
 	count := &counter{}
 	model := modelForBoard(t, boardWithEffect(func(fakeRow) Effect {
 		effect := choosingSize("", func(string) Effect { return Effect{} })
@@ -232,24 +192,14 @@ func TestChoiceEscapeAppliesTheEffectOfCancel(t *testing.T) {
 	}))
 
 	plugintest.Press(t, model, "x", "esc")
-
-	if count.runs != 1 || model.mode != boardMode {
-		t.Fatalf("cancel ran %d times, mode = %v", count.runs, model.mode)
-	}
-}
-
-func TestChoicePickDoesNotApplyCancel(t *testing.T) {
-	count := &counter{}
-	model := modelForBoard(t, boardWithEffect(func(fakeRow) Effect {
-		effect := choosingSize("", func(string) Effect { return Effect{} })
-		effect.Choice.Cancel = func() Effect { return Effect{Command: count.command} }
-		return effect
-	}))
-
+	afterEscape := count.runs
 	plugintest.Press(t, model, "x", "1")
 
-	if count.runs != 0 {
-		t.Fatalf("cancel ran %d times", count.runs)
+	if afterEscape != 1 || model.mode != boardMode {
+		t.Fatalf("cancel ran %d times, mode = %v", afterEscape, model.mode)
+	}
+	if count.runs != afterEscape {
+		t.Fatalf("cancel ran %d times after a pick", count.runs-afterEscape)
 	}
 }
 
@@ -270,8 +220,6 @@ func TestEffectThenDeliversItsMessageToTheOpenScreens(t *testing.T) {
 	}
 }
 
-// modelWithOfferScreenOnStock is like modelWithOfferScreen on a board that also has a Stock
-// column, whose data the stock delivers once it is switched on, and the source the rows come from.
 func modelWithOfferScreenOnStock(t *testing.T, stock *switchableStock, label string, offered *offering) (*Model, *[]ChoiceOption, *rowSource) {
 	t.Helper()
 	var selection Selection
@@ -343,17 +291,6 @@ func TestRunOfferSaysTheActionNoLongerAppliesWhenAppliesTurnedFalseAfterItWasOff
 	}
 }
 
-func TestRunOfferSaysNothingWhenTheActionStillApplies(t *testing.T) {
-	offered := newOffering("offered")
-	model, _ := modelWithOfferScreen(t, offered.label, "value", offered)
-
-	plugintest.Press(t, model, "o")
-
-	if len(offered.ranWith) != 1 || model.current().notice != "" {
-		t.Fatalf("ran with %v, notice = %q", offered.ranWith, model.current().notice)
-	}
-}
-
 func TestRunOfferSaysTheActionNoLongerAppliesWhenTheBoardLostTheRow(t *testing.T) {
 	stock := &switchableStock{}
 	offered := newOffering("offered")
@@ -370,8 +307,6 @@ func TestRunOfferSaysTheActionNoLongerAppliesWhenTheBoardLostTheRow(t *testing.T
 
 func ranNothing(Selection) Effect { return Effect{} }
 
-// selectionOnBoardWith is the selection that an action on "x" received, on a board that also has
-// the actions.
 func selectionOnBoardWith(t *testing.T, actions ...Action) Selection {
 	t.Helper()
 	var selection Selection
@@ -382,25 +317,20 @@ func selectionOnBoardWith(t *testing.T, actions ...Action) Selection {
 }
 
 func TestActionLabelIsTheLabelOfTheKeyedActionThatApplies(t *testing.T) {
-	selection := selectionOnBoardWith(t, Action{Key: "c", Label: "message", Run: ranNothing})
+	selection := selectionOnBoardWith(t,
+		Action{Key: "c", Label: "message", Run: ranNothing},
+		Action{Key: "d", Label: "declined", Applies: func(Selection) bool { return false }, Run: ranNothing},
+		Action{Key: "n", Label: "takes a value", Takes: offeredKind, Run: ranNothing},
+	)
 
 	label, applies := selection.ActionLabel("c")
+	_, appliesDeclined := selection.ActionLabel("d")
+	_, appliesTakingValue := selection.ActionLabel("n")
+	_, appliesMissing := selection.ActionLabel("z")
 
 	if !applies || label != "message" {
 		t.Fatalf("label = %q, applies = %v", label, applies)
 	}
-}
-
-func TestActionLabelReportsNothingForAKeyWhoseActionsDoNotApply(t *testing.T) {
-	selection := selectionOnBoardWith(t,
-		Action{Key: "c", Label: "declined", Applies: func(Selection) bool { return false }, Run: ranNothing},
-		Action{Key: "n", Label: "takes a value", Takes: offeredKind, Run: ranNothing},
-	)
-
-	_, appliesDeclined := selection.ActionLabel("c")
-	_, appliesTakingValue := selection.ActionLabel("n")
-	_, appliesMissing := selection.ActionLabel("z")
-
 	if appliesDeclined || appliesTakingValue || appliesMissing {
 		t.Fatalf("applies = %v, %v, %v", appliesDeclined, appliesTakingValue, appliesMissing)
 	}

@@ -13,14 +13,11 @@ import (
 	"github.com/ghmeier/pr-tui/internal/shell"
 )
 
-// editorSession is a replaced editor, and what it was opened with.
 type editorSession struct {
 	opened    []string
 	directory string
 }
 
-// editorSaves replaces the editor with one that saves the given text, or fails with the given
-// error. Temporary files go to a directory that the test removes.
 func editorSaves(t *testing.T, text string, failure error) *editorSession {
 	t.Helper()
 	session := &editorSession{directory: t.TempDir()}
@@ -49,12 +46,10 @@ func (session *editorSession) leftFiles(t *testing.T) []string {
 	return left
 }
 
-// editBoard is a board whose action on "x" asks for an edit of the given text.
 func editBoard(edit *Edit) Board {
 	return boardWithEffect(func(fakeRow) Effect { return Effect{Edit: edit} })
 }
 
-// flatten runs a command and everything a batch in it contains, and returns the messages.
 func flatten(command tea.Cmd) []tea.Msg {
 	if command == nil {
 		return nil
@@ -166,8 +161,6 @@ func TestEditTurnsMouseReportingBackOnAfterTheEditorReturns(t *testing.T) {
 	}
 }
 
-// textCommandRuns configures a text command and replaces shell.Run with one that records the
-// command line and saves the given text into the file it was given, or fails with the error.
 func textCommandRuns(t *testing.T, model *Model, text string, failure error) *[][]string {
 	t.Helper()
 	t.Setenv("TMPDIR", t.TempDir())
@@ -186,6 +179,7 @@ func textCommandRuns(t *testing.T, model *Model, text string, failure error) *[]
 }
 
 func TestEditWithATextCommandRunsItWithTheFilePathAddedAtTheEnd(t *testing.T) {
+	session := editorSaves(t, "from the terminal", nil)
 	model := modelForBoard(t, editBoard(&Edit{Text: "original"}))
 	commandLines := textCommandRuns(t, model, "saved", nil)
 
@@ -194,22 +188,13 @@ func TestEditWithATextCommandRunsItWithTheFilePathAddedAtTheEnd(t *testing.T) {
 	if len(*commandLines) != 1 {
 		t.Fatalf("command lines = %v", *commandLines)
 	}
+	if len(session.opened) != 0 {
+		t.Fatalf("the in-terminal editor was opened with %q", session.opened)
+	}
 	line := (*commandLines)[0]
 	prefix := len(model.textCommand)
 	if len(line) != prefix+1 || !reflect.DeepEqual(line[:prefix], model.textCommand) || !strings.HasSuffix(line[prefix], ".md") {
 		t.Fatalf("command line = %v", line)
-	}
-}
-
-func TestEditWithATextCommandDoesNotUseTheInTerminalEditor(t *testing.T) {
-	session := editorSaves(t, "from the terminal", nil)
-	model := modelForBoard(t, editBoard(&Edit{Text: "original"}))
-	textCommandRuns(t, model, "saved", nil)
-
-	plugintest.Press(t, model, "x")
-
-	if len(session.opened) != 0 {
-		t.Fatalf("the in-terminal editor was opened with %q", session.opened)
 	}
 }
 
@@ -311,7 +296,6 @@ func TestEditDoneCommandRuns(t *testing.T) {
 	}
 }
 
-// editingScreen is a screen that asks the host for an edit when any key is pressed.
 type editingScreen struct {
 	selection Selection
 	received  *[]string

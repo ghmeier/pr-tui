@@ -15,7 +15,6 @@ import (
 	"github.com/ghmeier/pr-tui/internal/shell"
 )
 
-// describedPlugin is a fake plugin that says what it adds.
 type describedPlugin struct {
 	fakePlugin
 	description string
@@ -36,7 +35,6 @@ func finding(severity Severity, text, fix string) Check {
 	return Check{Title: text, Run: func() []Finding { return []Finding{{Severity: severity, Text: text, Fix: fix}} }}
 }
 
-// setupReport builds a host from the configuration text and writes its report.
 func setupReport(t *testing.T, text string, plugins ...Plugin) (string, bool) {
 	t.Helper()
 	host, err := buildHost(t, text, plugins...)
@@ -48,7 +46,6 @@ func setupReport(t *testing.T, text string, plugins ...Plugin) (string, bool) {
 	return output.String(), problems
 }
 
-// withMachine replaces what the host's own checks ask of the machine, for one test.
 func withMachine(t *testing.T, found func(executable string) bool, listenError error) {
 	t.Helper()
 	previousLookPath, previousListen := shell.LookPath, listen
@@ -91,19 +88,6 @@ func TestSetupReportGroupsFindingsFromProblemsToPassed(t *testing.T) {
 	assertInOrder(t, output, wantInOrder)
 }
 
-func TestSetupReportLeavesOutEmptyGroupsAndSaysThereIsNoProblem(t *testing.T) {
-	withMachine(t, func(string) bool { return true }, nil)
-
-	output, problems := setupReport(t, "plugins = [\"first\"]\n[mcp]\naddress = \"127.0.0.1:7777\"\n", checkPlugin("first", finding(Warning, "a warning", "fix it")))
-
-	if problems {
-		t.Fatalf("a warning is not a problem:\n%s", output)
-	}
-	if strings.Contains(output, "Problems") || strings.Contains(output, "Suggestions") {
-		t.Fatalf("an empty group should be left out:\n%s", output)
-	}
-}
-
 func TestSetupReportKeepsTheOrderTheChecksWereRegisteredWithinAGroup(t *testing.T) {
 	withMachine(t, func(string) bool { return true }, nil)
 
@@ -131,6 +115,9 @@ func TestSetupReportWarnsNamingACheckThatExceedsTheTimeLimit(t *testing.T) {
 		t.Fatalf("a timeout is a warning:\n%s", output)
 	}
 	assertInOrder(t, output, []string{"Warnings\n  The check \"stuck lookup\" did not finish", "Passed\n  quick check"})
+	if strings.Contains(output, "Problems") {
+		t.Fatalf("an empty group should be left out:\n%s", output)
+	}
 }
 
 func TestSetupReportListsAPluginThatIsOffWithItsDescriptionOrItsNameAlone(t *testing.T) {
@@ -147,17 +134,6 @@ func TestSetupReportListsAPluginThatIsOffWithItsDescriptionOrItsNameAlone(t *tes
 	}
 }
 
-func TestSetupReportLeavesOutThePluginListWhenNoneIsOff(t *testing.T) {
-	withMachine(t, func(string) bool { return true }, nil)
-
-	output, _ := setupReport(t, "plugins = [\"enabled\"]\n", fakePlugin{name: "enabled"})
-
-	if strings.Contains(output, "Plugins that are off") {
-		t.Fatalf("output:\n%s", output)
-	}
-}
-
-// advisingPlugin is a fake plugin that suggests turning itself on and counts how often it is asked.
 type advisingPlugin struct {
 	fakePlugin
 	advice []Finding
@@ -172,27 +148,20 @@ func (plugin advisingPlugin) Advice() []Finding {
 func TestSetupReportShowsTheAdviceOfAPluginThatIsOff(t *testing.T) {
 	withMachine(t, func(string) bool { return true }, nil)
 	advice := Finding{Severity: Suggestion, Text: "fruit is ripe", Fix: "add fruit to plugins"}
-	asked := 0
+	enabledAdvice := Finding{Severity: Suggestion, Text: "vegetables are ripe"}
+	asked, enabledAsked := 0, 0
 
-	output, problems := setupReport(t, "plugins = []\n", advisingPlugin{fakePlugin: fakePlugin{name: "fruit"}, advice: []Finding{advice}, asked: &asked})
+	output, problems := setupReport(t, "plugins = [\"vegetables\"]\n",
+		advisingPlugin{fakePlugin: fakePlugin{name: "fruit"}, advice: []Finding{advice}, asked: &asked},
+		advisingPlugin{fakePlugin: fakePlugin{name: "vegetables"}, advice: []Finding{enabledAdvice}, asked: &enabledAsked})
 
 	if problems {
 		t.Fatalf("a suggestion is not a problem:\n%s", output)
 	}
-	assertInOrder(t, output, []string{"Suggestions\n", "  " + advice.Text + "\n    Fix: " + advice.Fix + "\n"})
-}
-
-func TestSetupReportDoesNotAskAnEnabledPluginForAdvice(t *testing.T) {
-	withMachine(t, func(string) bool { return true }, nil)
-	asked := 0
-
-	output, _ := setupReport(t, "plugins = [\"fruit\"]\n", advisingPlugin{
-		fakePlugin: fakePlugin{name: "fruit"}, advice: []Finding{{Severity: Suggestion, Text: "fruit is ripe"}}, asked: &asked,
-	})
-
-	if asked != 0 || strings.Contains(output, "fruit is ripe") {
-		t.Fatalf("asked %d times, output:\n%s", asked, output)
+	if enabledAsked != 0 || strings.Contains(output, enabledAdvice.Text) {
+		t.Fatalf("an enabled plugin was asked %d times, output:\n%s", enabledAsked, output)
 	}
+	assertInOrder(t, output, []string{"Suggestions\n", "  " + advice.Text + "\n    Fix: " + advice.Fix + "\n"})
 }
 
 func TestSetupReportShowsAFindingThatSeveralChecksShareOnce(t *testing.T) {
@@ -204,38 +173,23 @@ func TestSetupReportShowsAFindingThatSeveralChecksShareOnce(t *testing.T) {
 	if count := strings.Count(output, "pears are missing"); count != 1 {
 		t.Fatalf("the finding appears %d times, expected once:\n%s", count, output)
 	}
+	if strings.Contains(output, "Plugins that are off") {
+		t.Fatalf("no plugin is off:\n%s", output)
+	}
 }
 
 func TestEditorCommandIsAWarningWhenItsExecutableIsNotOnThePath(t *testing.T) {
-	withMachine(t, func(string) bool { return false }, nil)
+	withMachine(t, func(executable string) bool { return executable != "nosuch-editor" }, nil)
 
-	output, problems := setupReport(t, "plugins = []\n[editor]\ncommand = [\"nosuch-editor\", \"--wait\"]\n")
+	output, problems := setupReport(t, "plugins = []\n[editor]\ncommand = [\"nosuch-editor\", \"--wait\"]\ntext_command = [\"my-text-editor\"]\n")
 
 	if problems {
 		t.Fatalf("a missing editor is a warning:\n%s", output)
 	}
-	assertInOrder(t, output, []string{"Warnings\n  [editor] command runs \"nosuch-editor\", which is not on the PATH.\n    Fix: "})
-}
-
-func TestEditorCommandPassesWhenItsExecutableIsOnThePath(t *testing.T) {
-	withMachine(t, func(string) bool { return true }, nil)
-
-	output, _ := setupReport(t, "plugins = []\n[editor]\ncommand = [\"my-editor\"]\ntext_command = [\"my-text-editor\"]\n")
-
-	assertInOrder(t, output, []string{"Passed\n  [editor] command runs \"my-editor\"", "[editor] text_command runs \"my-text-editor\""})
-	if strings.Contains(output, "Warnings") {
-		t.Fatalf("output:\n%s", output)
-	}
-}
-
-func TestTextCommandIsOnlyCheckedWhenItIsSet(t *testing.T) {
-	withMachine(t, func(string) bool { return true }, nil)
-
-	output, _ := setupReport(t, "plugins = []\n")
-
-	if strings.Contains(output, "text_command") {
-		t.Fatalf("output:\n%s", output)
-	}
+	assertInOrder(t, output, []string{
+		"Warnings\n  [editor] command runs \"nosuch-editor\", which is not on the PATH.\n    Fix: ",
+		"Passed\n  [editor] text_command runs \"my-text-editor\"",
+	})
 }
 
 func TestEmptyMCPAddressIsASuggestionToSetItAndAddItToClaudeCode(t *testing.T) {
@@ -247,27 +201,42 @@ func TestEmptyMCPAddressIsASuggestionToSetItAndAddItToClaudeCode(t *testing.T) {
 		t.Fatalf("a suggestion is not a problem:\n%s", output)
 	}
 	assertInOrder(t, output, []string{"Suggestions\n  [mcp] address is not set", "claude mcp add --transport http --scope user prs http://127.0.0.1:7341/mcp"})
-}
-
-func TestMCPAddressInUseIsAWarningThatSaysARunningPrsMayHoldIt(t *testing.T) {
-	withMachine(t, func(string) bool { return true }, errors.New("address already in use"))
-
-	output, problems := setupReport(t, "plugins = []\n[mcp]\naddress = \"127.0.0.1:7777\"\n")
-
-	if problems {
-		t.Fatalf("a busy port is a warning:\n%s", output)
+	if strings.Contains(output, "text_command") {
+		t.Fatalf("text_command is checked only when it is set:\n%s", output)
 	}
-	assertInOrder(t, output, []string{"Warnings\n  [mcp] address \"127.0.0.1:7777\" cannot be listened on: address already in use. A running prs may hold it."})
 }
 
-func TestMCPAddressThatIsFreePasses(t *testing.T) {
-	withMachine(t, func(string) bool { return true }, nil)
+func TestMCPAddressIsAWarningWhenInUseAndPassesWhenFree(t *testing.T) {
+	cases := map[string]struct {
+		listenError error
+		expected    []string
+		absent      string
+	}{
+		"in use": {
+			listenError: errors.New("address already in use"),
+			expected:    []string{"Warnings\n  [mcp] address \"127.0.0.1:7777\" cannot be listened on: address already in use. A running prs may hold it."},
+			absent:      "is free to serve on",
+		},
+		"free": {
+			expected: []string{"Passed\n", "[mcp] address \"127.0.0.1:7777\" is free"},
+			absent:   "Warnings",
+		},
+	}
 
-	output, _ := setupReport(t, "plugins = []\n[mcp]\naddress = \"127.0.0.1:7777\"\n")
+	for name, test := range cases {
+		t.Run(name, func(t *testing.T) {
+			withMachine(t, func(string) bool { return true }, test.listenError)
 
-	assertInOrder(t, output, []string{"Passed\n", "[mcp] address \"127.0.0.1:7777\" is free"})
-	if strings.Contains(output, "Warnings") || strings.Contains(output, "Suggestions") {
-		t.Fatalf("output:\n%s", output)
+			output, problems := setupReport(t, "plugins = []\n[mcp]\naddress = \"127.0.0.1:7777\"\n")
+
+			if problems {
+				t.Fatalf("a busy port is a warning:\n%s", output)
+			}
+			assertInOrder(t, output, test.expected)
+			if strings.Contains(output, test.absent) {
+				t.Fatalf("output:\n%s", output)
+			}
+		})
 	}
 }
 
@@ -322,7 +291,6 @@ func TestSetupReportsAConfigurationThatDoesNotLoadAsAProblemAndSkipsTheChecks(t 
 	}
 }
 
-// assertInOrder checks that every part appears in the output, each after the one before it.
 func assertInOrder(t *testing.T, output string, parts []string) {
 	t.Helper()
 	rest := output
