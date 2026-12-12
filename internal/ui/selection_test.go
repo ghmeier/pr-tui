@@ -7,13 +7,13 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 )
 
-func replaceClock(t *testing.T) *time.Time {
+func replaceClock(t *testing.T) time.Time {
 	t.Helper()
 	current := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	original := Now
 	Now = func() time.Time { return current }
 	t.Cleanup(func() { Now = original })
-	return &current
+	return current
 }
 
 func TestSecondPressIsADoubleClickOnlyOnTheSameSpotWithinTheInterval(t *testing.T) {
@@ -29,11 +29,11 @@ func TestSecondPressIsADoubleClickOnlyOnTheSameSpotWithinTheInterval(t *testing.
 
 	for description, example := range cases {
 		t.Run(description, func(t *testing.T) {
-			clock := replaceClock(t)
+			start := replaceClock(t)
 			var clicks Clicks
 
 			first := clicks.Press(3)
-			later := clock.Add(example.delay)
+			later := start.Add(example.delay)
 			Now = func() time.Time { return later }
 			second := clicks.Press(example.secondSpot)
 

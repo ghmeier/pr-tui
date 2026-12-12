@@ -117,3 +117,25 @@ func TestRunInWithInputContextAppliesNoTimeoutOfItsOwn(t *testing.T) {
 		t.Fatalf("output = %q, error = %v", output, err)
 	}
 }
+
+func TestOpenURLRunsTheOpenerOfTheOperatingSystem(t *testing.T) {
+	const address = "https://example.com/pull/1"
+	for operatingSystem, opener := range map[string]string{"darwin": "open", "linux": "xdg-open"} {
+		t.Run(operatingSystem, func(t *testing.T) {
+			var recorded []string
+			originalRun, originalSystem := Run, OperatingSystem
+			Run = func(arguments ...string) ([]byte, error) {
+				recorded = arguments
+				return nil, nil
+			}
+			OperatingSystem = operatingSystem
+			t.Cleanup(func() { Run, OperatingSystem = originalRun, originalSystem })
+
+			err := OpenURL(address)
+
+			if err != nil || len(recorded) != 2 || recorded[0] != opener || recorded[1] != address {
+				t.Fatalf("ran %v, error = %v, expected %s %s", recorded, err, opener, address)
+			}
+		})
+	}
+}
