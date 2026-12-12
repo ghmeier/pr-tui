@@ -2,57 +2,35 @@ package pullrequests
 
 import "github.com/ghmeier/pr-tui/internal/registry"
 
-// Provider is where pull requests come from. Every method that takes a pull request or a
-// repository is given the values the provider itself returned, and may block on the network.
 type Provider interface {
 	Repositories() []Repository
-	// ReviewTeam is "" when no team is configured.
 	ReviewTeam() string
 	PullRequests() (pullRequests []PullRequest, viewer string, err error)
-	// PullRequest returns the pull request's current version and whether it is still open.
 	PullRequest(pullRequest PullRequest) (PullRequest, bool, error)
-	// LineCounts and CIStates are separate from PullRequests because they are slow to compute
-	// and the board should not wait for them. Both are keyed by pull request URL.
 	LineCounts(repository Repository) (map[string]LineCount, error)
 	CIStates(repository Repository) (map[string]CIState, error)
-	// Timeline is what happened recently on the repository's open pull requests: the last few
-	// items of each, in no particular order across pull requests.
 	Timeline(repository Repository) ([]TimelineItem, error)
-	// Diff is the pull request's changes as unified diff text, and the head commit that text was
-	// taken from. A line comment posted with PostComment has to name that commit.
 	Diff(pullRequest PullRequest) (text string, headCommit string, err error)
-	// ChangedFiles lists the files the pull request touches that still exist on its branch.
 	ChangedFiles(pullRequest PullRequest) ([]string, error)
 	Description(pullRequest PullRequest) (Description, error)
 	SaveDescription(pullRequest PullRequest, description Description) error
 	Comments(pullRequest PullRequest) ([]ReviewComment, error)
-	// Conversation is the comments on the pull request as a whole and the text of its submitted
-	// reviews, oldest first. Reviews without text are left out.
 	Conversation(pullRequest PullRequest) ([]ConversationEntry, error)
 	PostComment(pullRequest PullRequest, target CommentTarget, body string) error
 	SetDraft(pullRequest PullRequest, draft bool) error
 	SetAutoMerge(pullRequest PullRequest, enabled bool) error
-	// Merge merges the pull request now with a squash commit. On a branch that requires a merge
-	// queue, the provider queues it instead.
 	Merge(pullRequest PullRequest) error
 	RequestReview(pullRequest PullRequest, reviewer Reviewer) error
-	// TeamMembers lists the review team's members, sorted, in the organization that owns the
-	// repository. It is nil when no team is configured.
 	TeamMembers(repository Repository) ([]string, error)
-	// SubmitReview submits the review once: its event, its body, and its line and whole-file comments together.
 	SubmitReview(pullRequest PullRequest, review Review) error
 }
 
-// SectionDecoder decodes one table of the configuration file into target, rejecting unknown
-// keys. A provider uses it to read its own settings without this package knowing them.
 type SectionDecoder func(name string, target any) error
 
 type ProviderFactory func(decodeSection SectionDecoder) (Provider, error)
 
 var providers = registry.New[ProviderFactory](pluginName, "pull request provider")
 
-// RegisterProvider makes a provider selectable by the name used in the configuration file.
-// Providers call it from init, so a program gets the providers it imports.
 func RegisterProvider(name string, factory ProviderFactory) {
 	providers.Register(name, factory)
 }

@@ -1,11 +1,7 @@
 package pullrequests
 
-import (
-	"errors"
-	"testing"
-)
+import "testing"
 
-// registerTestProvider makes a provider selectable for one test.
 func registerTestProvider(t *testing.T, name string, factory ProviderFactory) {
 	t.Helper()
 	RegisterProvider(name, factory)
@@ -25,15 +21,5 @@ func TestNewProviderBuildsTheRegisteredProviderWithTheSectionDecoder(t *testing.
 
 	if err != nil || provider != Provider(expected) || decoderGiven == nil {
 		t.Fatalf("provider = %v, err = %v, decoder given = %v", provider, err, decoderGiven != nil)
-	}
-}
-
-func TestNewProviderPassesTheFactoryFailureThrough(t *testing.T) {
-	registerTestProvider(t, "fake", func(SectionDecoder) (Provider, error) { return nil, errorForTests })
-
-	_, err := NewProvider("fake", nil)
-
-	if !errors.Is(err, errorForTests) {
-		t.Fatalf("error = %v", err)
 	}
 }

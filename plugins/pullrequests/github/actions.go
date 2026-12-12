@@ -16,8 +16,6 @@ import (
 	"github.com/ghmeier/pr-tui/plugins/pullrequests"
 )
 
-// Diff returns the diff with the head commit that the pull request has when it is read. The two
-// are read at once, so a push that lands in between can leave the commit newer than the diff.
 func (github *provider) Diff(pr pullrequests.PullRequest) (string, string, error) {
 	var group sync.WaitGroup
 	var diff, headCommit []byte
@@ -36,7 +34,6 @@ func (github *provider) Diff(pr pullrequests.PullRequest) (string, string, error
 	return string(diff), strings.TrimSpace(string(headCommit)), nil
 }
 
-// ChangedFiles lists the files the pull request touches that still exist on its branch.
 func (github *provider) ChangedFiles(pr pullrequests.PullRequest) ([]string, error) {
 	files, err := listEach[struct {
 		Filename string
@@ -66,13 +63,12 @@ func (github *provider) Description(pr pullrequests.PullRequest) (pullrequests.D
 	return pullrequests.Description{Title: response.Title, Body: strings.ReplaceAll(response.Body, "\r\n", "\n")}, nil
 }
 
-// sendJSON sends the payload as a JSON file so that gh passes it through untouched.
+// The payload goes as a JSON file so that gh passes it through untouched.
 func sendJSON(method, endpoint string, payload any) error {
 	_, err := requestJSON(method, endpoint, payload)
 	return err
 }
 
-// requestJSON is sendJSON for a caller that needs the response.
 func requestJSON(method, endpoint string, payload any) ([]byte, error) {
 	encoded, err := json.Marshal(payload)
 	if err != nil {
@@ -92,9 +88,7 @@ func requestJSON(method, endpoint string, payload any) ([]byte, error) {
 	return shell.Run("gh", "api", "--method", method, endpoint, "--input", file.Name())
 }
 
-// graphQLMutation sends a query with its variables as a JSON body, so that comment text needs no
-// escaping, and returns the response's data. GitHub reports some failures as an errors list in
-// an otherwise successful response, which this turns into an error.
+// GitHub reports some failures as an errors list in an otherwise successful response.
 func graphQLMutation(query string, variables map[string]any) (json.RawMessage, error) {
 	output, err := requestJSON("POST", "graphql", map[string]any{"query": query, "variables": variables})
 	if err != nil {
@@ -135,8 +129,7 @@ func sideText(side pullrequests.CommentSide) string {
 	return "RIGHT"
 }
 
-// listEach fetches every page of a list endpoint. It asks for --jq '.[]' because the pages of a
-// plain --paginate are several JSON arrays back to back, where this prints one value for each element.
+// A plain --paginate prints several JSON arrays back to back, so this asks for --jq '.[]'.
 func listEach[Element any](endpoint string) ([]Element, error) {
 	output, err := shell.Run("gh", "api", "--paginate", endpoint, "--jq", ".[]")
 	if err != nil {
@@ -260,14 +253,11 @@ func (github *provider) SubmitReview(pr pullrequests.PullRequest, review pullreq
 	return sendJSON("POST", apiEndpoint(pr)+"/reviews", payload)
 }
 
-// lineCommentFields is a line comment as both the review endpoint and a review thread take it.
 func lineCommentFields(comment pullrequests.DraftComment) map[string]any {
 	return map[string]any{"path": comment.Path, "line": comment.Line, "side": sideText(comment.Side), "body": comment.Body}
 }
 
-// submitReviewWithWholeFileComments builds the review as a pending one and submits it last,
-// because the endpoint that submits a review in one call takes only line comments. A review that
-// fails part way is deleted, so that no half-built review is left on the pull request.
+// The endpoint that submits a review in one call takes only line comments.
 func submitReviewWithWholeFileComments(pr pullrequests.PullRequest, review pullrequests.Review) error {
 	output, err := shell.Run("gh", "api", apiEndpoint(pr), "--jq", ".node_id")
 	if err != nil {
@@ -309,7 +299,6 @@ func submitReviewWithWholeFileComments(pr pullrequests.PullRequest, review pullr
 	return err
 }
 
-// addFileThreadsAndSubmit finishes a pending review that already holds its line threads.
 func addFileThreadsAndSubmit(reviewID string, wholeFileComments []pullrequests.DraftComment, review pullrequests.Review) error {
 	for _, comment := range wholeFileComments {
 		_, err := graphQLMutation(`mutation($reviewId: ID!, $path: String!, $body: String!) {
@@ -329,7 +318,6 @@ func addFileThreadsAndSubmit(reviewID string, wholeFileComments []pullrequests.D
 	return err
 }
 
-// RequestReview asks the team, whose slug is the reviewer's login, or the person.
 func (github *provider) RequestReview(pr pullrequests.PullRequest, reviewer pullrequests.Reviewer) error {
 	field := "reviewers[]="
 	if reviewer.Team {
@@ -339,8 +327,6 @@ func (github *provider) RequestReview(pr pullrequests.PullRequest, reviewer pull
 	return err
 }
 
-// TeamMembers lists the review team's members in the repository's organization, sorted, or
-// nothing when no team is configured.
 func (github *provider) TeamMembers(repository pullrequests.Repository) ([]string, error) {
 	if github.reviewTeam == "" {
 		return nil, nil

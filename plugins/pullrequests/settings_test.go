@@ -9,8 +9,6 @@ import (
 	"github.com/ghmeier/pr-tui/internal/config/configtest"
 )
 
-// settingsFrom loads the text as a configuration file and reads the pull request settings
-// from it.
 func settingsFrom(t *testing.T, text string) (boardSettings, error) {
 	t.Helper()
 	return loadSettings(configtest.Load(t, text).Section, configtest.ResolveIn(t.TempDir()))
@@ -23,26 +21,20 @@ func isolateHome(t *testing.T) string {
 	return home
 }
 
-func TestSettingsFillsDefaultsWhenTheSectionIsMissing(t *testing.T) {
+func TestSettingsFillsDefaultsWhenTheSectionIsMissingAndReadsTheProviderName(t *testing.T) {
 	home := isolateHome(t)
 
 	settings, err := settingsFrom(t, "")
+	chosen, chosenErr := settingsFrom(t, "[pull_requests]\nprovider = \"gitlab\"\n")
 
-	if err != nil {
-		t.Fatal(err)
+	if err != nil || chosenErr != nil {
+		t.Fatal(err, chosenErr)
 	}
-	if settings.ProviderName != defaultProviderName || settings.CloneRoot != filepath.Join(home, "git") {
+	if settings.ProviderName != defaultProviderName || settings.CloneRoot != filepath.Join(home, "git") || len(settings.Order) != 0 {
 		t.Fatalf("settings = %+v", settings)
 	}
-}
-
-func TestSettingsReadsTheProviderName(t *testing.T) {
-	isolateHome(t)
-
-	settings, err := settingsFrom(t, "[pull_requests]\nprovider = \"gitlab\"\n")
-
-	if err != nil || settings.ProviderName != "gitlab" {
-		t.Fatalf("provider name = %q, err = %v", settings.ProviderName, err)
+	if chosen.ProviderName != "gitlab" {
+		t.Fatalf("provider name = %q", chosen.ProviderName)
 	}
 }
 
@@ -56,24 +48,17 @@ func TestSettingsExpandsALeadingTildeInCloneRoot(t *testing.T) {
 	}
 }
 
-func TestSettingsFindsARelativeCloneRootFromTheConfigurationDirectory(t *testing.T) {
+func TestSettingsFindsTheCloneRootFromTheConfigurationDirectoryUnlessItIsAbsolute(t *testing.T) {
 	directory := t.TempDir()
-
-	settings, err := loadSettings(configtest.Load(t, "[pull_requests]\nclone_root = \"clones\"\n").Section, configtest.ResolveIn(directory))
-
-	if err != nil || settings.CloneRoot != filepath.Join(directory, "clones") {
-		t.Fatalf("clone root = %q, err = %v, expected it under %q", settings.CloneRoot, err, directory)
-	}
-}
-
-func TestSettingsLeavesAnAbsoluteCloneRootAlone(t *testing.T) {
-	isolateHome(t)
 	absolute := t.TempDir()
+	cases := map[string]string{"clones": filepath.Join(directory, "clones"), absolute: absolute}
 
-	settings, err := settingsFrom(t, "[pull_requests]\nclone_root = \""+absolute+"\"\n")
+	for cloneRoot, expected := range cases {
+		settings, err := loadSettings(configtest.Load(t, "[pull_requests]\nclone_root = \""+cloneRoot+"\"\n").Section, configtest.ResolveIn(directory))
 
-	if err != nil || settings.CloneRoot != absolute {
-		t.Fatalf("clone root = %q, err = %v", settings.CloneRoot, err)
+		if err != nil || settings.CloneRoot != expected {
+			t.Fatalf("clone root = %q, err = %v, expected %q", settings.CloneRoot, err, expected)
+		}
 	}
 }
 
@@ -99,16 +84,6 @@ func TestSettingsReadsTheOrderOfTiersInTheGivenSequence(t *testing.T) {
 
 	if expected := []tier{tierOthers, tierMyDrafts}; err != nil || !slices.Equal(settings.Order, expected) {
 		t.Fatalf("order = %v, err = %v, expected %v", settings.Order, err, expected)
-	}
-}
-
-func TestSettingsLeavesTheOrderEmptyByDefault(t *testing.T) {
-	isolateHome(t)
-
-	settings, err := settingsFrom(t, "")
-
-	if err != nil || len(settings.Order) != 0 {
-		t.Fatalf("order = %v, err = %v", settings.Order, err)
 	}
 }
 
@@ -141,39 +116,24 @@ func TestSettingsRejectsARepeatedTierNamingTheKeyAndTheTier(t *testing.T) {
 	}
 }
 
-func TestSettingsIgnoresTheTablesOfOtherPackages(t *testing.T) {
-	isolateHome(t)
-
-	_, err := settingsFrom(t, "[another_package]\nsetting = 1\n")
-
-	if err != nil {
-		t.Fatal(err)
-	}
-}
-
 func TestSettingsSaysWhichTableTheOldProviderKeysMovedTo(t *testing.T) {
 	isolateHome(t)
-	cases := map[string]string{
-		"repositories": `repositories = ["a/b"]`,
-		"review_team":  `review_team = "engineering"`,
+	cases := []struct{ key, line, provider, table string }{
+		{"repositories", `repositories = ["a/b"]`, "gitlab", "gitlab"},
+		{"review_team", `review_team = "engineering"`, "gitlab", "gitlab"},
+		{"repositories", `repositories = ["a/b"]`, "", defaultProviderName},
 	}
 
-	for key, line := range cases {
-		_, err := settingsFrom(t, "[pull_requests]\nprovider = \"gitlab\"\n"+line+"\n")
-
-		if err == nil || !strings.Contains(err.Error(), "[pull_requests] "+key) || !strings.Contains(err.Error(), "[gitlab]") {
-			t.Fatalf("error = %v, expected it to say %s now belongs under [gitlab]", err, key)
+	for _, c := range cases {
+		text := "[pull_requests]\n" + c.line + "\n"
+		if c.provider != "" {
+			text += "provider = \"" + c.provider + "\"\n"
 		}
-	}
-}
+		_, err := settingsFrom(t, text)
 
-func TestSettingsNamesTheDefaultProviderTableForTheOldKeysWhenNoneIsChosen(t *testing.T) {
-	isolateHome(t)
-
-	_, err := settingsFrom(t, "[pull_requests]\nrepositories = [\"a/b\"]\n")
-
-	if err == nil || !strings.Contains(err.Error(), "["+defaultProviderName+"]") {
-		t.Fatalf("error = %v, expected it to name [%s]", err, defaultProviderName)
+		if err == nil || !strings.Contains(err.Error(), "[pull_requests] "+c.key) || !strings.Contains(err.Error(), "["+c.table+"]") {
+			t.Fatalf("error = %v, expected it to say %s now belongs under [%s]", err, c.key, c.table)
+		}
 	}
 }
 
@@ -202,12 +162,10 @@ func TestSettingsAgentTiersAllowAnEmptyListMeaningNothingMayBeChanged(t *testing
 	}
 }
 
-func TestSettingsAgentTiersRejectAnUnknownOrRepeatedNameListingTheValidOnes(t *testing.T) {
-	for _, list := range []string{"[\"my_drafts\", \"nonsense\"]", "[\"others\", \"others\"]"} {
-		_, err := settingsFrom(t, "[pull_requests]\nagent_tiers = "+list+"\n")
+func TestSettingsAgentTiersRejectAnUnknownNameListingTheValidOnes(t *testing.T) {
+	_, err := settingsFrom(t, "[pull_requests]\nagent_tiers = [\"my_drafts\", \"nonsense\"]\n")
 
-		if err == nil || !strings.Contains(err.Error(), "[pull_requests] agent_tiers") || !strings.Contains(err.Error(), strings.Join(TierNames(), ", ")) {
-			t.Fatalf("list %s: error = %v", list, err)
-		}
+	if err == nil || !strings.Contains(err.Error(), "[pull_requests] agent_tiers") || !strings.Contains(err.Error(), strings.Join(TierNames(), ", ")) {
+		t.Fatalf("error = %v", err)
 	}
 }

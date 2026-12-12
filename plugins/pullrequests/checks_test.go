@@ -11,8 +11,6 @@ import (
 	"github.com/ghmeier/pr-tui/internal/shell"
 )
 
-// setupReportOf writes the report of prs --setup for a configuration that enables only this plugin,
-// with the fake provider and the given clone root.
 func setupReportOf(t *testing.T, provider *fakeProvider, cloneRoot string) string {
 	t.Helper()
 	name := "fake-checks-" + t.Name()
@@ -27,7 +25,6 @@ func setupReportOf(t *testing.T, provider *fakeProvider, cloneRoot string) strin
 	return report.String()
 }
 
-// withWorktrunk replaces the lookup of programs so that wt is found or not.
 func withWorktrunk(t *testing.T, installed bool) {
 	t.Helper()
 	original := shell.LookPath

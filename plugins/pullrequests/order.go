@@ -7,7 +7,6 @@ import (
 	"github.com/ghmeier/pr-tui/internal/plugin"
 )
 
-// tier is a named group of pull requests that the order setting places on the board.
 type tier string
 
 const (
@@ -19,10 +18,8 @@ const (
 	tierOthersDrafts     tier = "others_drafts"
 )
 
-// allTiers are the valid names, in the order the documentation lists them.
 var allTiers = []tier{tierMyDrafts, tierMyAwaitingReview, tierMyReviewed, tierReviewRequested, tierOthers, tierOthersDrafts}
 
-// TierNames are the names of the tiers, for settings of other plugins that list them.
 func TierNames() []string {
 	names := make([]string, len(allTiers))
 	for index, name := range allTiers {
@@ -31,14 +28,10 @@ func TierNames() []string {
 	return names
 }
 
-// InTier says whether the pull request is in the tier with the name, which is false for a name
-// that is not a tier.
 func (row Row) InTier(name string) bool {
 	return tier(name).matches(row)
 }
 
-// matchingTiers are the names of every tier the row is in. Unlike the order, which gives each
-// pull request one place, the tiers may overlap.
 func matchingTiers(row Row) []string {
 	names := []string{}
 	for _, candidate := range allTiers {
@@ -49,12 +42,10 @@ func matchingTiers(row Row) []string {
 	return names
 }
 
-// agentsMayChange says whether the row is in any of the tiers agents may change.
 func (settings boardSettings) agentsMayChange(row Row) bool {
 	return slices.ContainsFunc(settings.AgentTiers, func(candidate tier) bool { return candidate.matches(row) })
 }
 
-// matches says whether the row belongs in the tier.
 func (candidate tier) matches(row Row) bool {
 	pr := row.PullRequest
 	mine := strings.EqualFold(pr.Author, row.Viewer)
@@ -75,8 +66,6 @@ func (candidate tier) matches(row Row) bool {
 	return false
 }
 
-// tierName is the name of the first listed tier that matches the row, or empty when no order is
-// set or none of its tiers fits.
 func (settings boardSettings) tierName(row Row) string {
 	for _, candidate := range settings.Order {
 		if candidate.matches(row) {
@@ -86,8 +75,6 @@ func (settings boardSettings) tierName(row Row) string {
 	return ""
 }
 
-// section is the index of the first listed tier that matches the row, and one past the last when
-// none does, so that pull requests in no listed tier come last.
 func (settings boardSettings) section(row plugin.Row) int {
 	pullRequestRow := row.(Row)
 	position := slices.IndexFunc(settings.Order, func(candidate tier) bool { return candidate.matches(pullRequestRow) })
@@ -97,12 +84,6 @@ func (settings boardSettings) section(row plugin.Row) int {
 	return position
 }
 
-// inStackOrder puts each pull request whose base branch is the head branch of another open pull
-// request in the same repository right after that pull request, so a stack reads parent first.
-// A pull request from another repository's branch is never a parent, because its branch name may
-// be the same as one here.
-// Pull requests keep their given order otherwise, and a loop of bases leaves its members where
-// they were.
 func inStackOrder(rows []plugin.Row) []plugin.Row {
 	type branch struct{ repository, name string }
 	parentOf := make([]int, len(rows))
@@ -143,7 +124,6 @@ func inStackOrder(rows []plugin.Row) []plugin.Row {
 			place(index)
 		}
 	}
-	// Whatever is left is in a loop of bases, which has no parent to follow.
 	for index := range rows {
 		if !placed[index] {
 			place(index)

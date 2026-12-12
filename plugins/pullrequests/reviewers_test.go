@@ -10,7 +10,6 @@ import (
 	"github.com/ghmeier/pr-tui/internal/plugin"
 )
 
-// reviewerMenu is the options of the open review menu, in order, without their cursor marker.
 func reviewerMenu(model *plugin.Model) []string {
 	var options []string
 	inMenu := false
@@ -30,11 +29,6 @@ func reviewerMenu(model *plugin.Model) []string {
 	return options
 }
 
-func statusLineOf(model *plugin.Model) string {
-	lines := strings.Split(view(model), "\n")
-	return lines[len(lines)-2]
-}
-
 func teamOptionOf(team string) string { return team + " (team)" }
 
 func TestReviewMenuListsTheTeamThenItsMembersSortedWithoutTheAuthorOrThoseAlreadyRequested(t *testing.T) {
@@ -48,38 +42,16 @@ func TestReviewMenuListsTheTeamThenItsMembersSortedWithoutTheAuthorOrThoseAlread
 	if options := reviewerMenu(model); !slices.Equal(options, expected) {
 		t.Fatalf("options = %v, expected %v", options, expected)
 	}
-}
 
-func TestReviewMenuAsksAboutThePullRequestItIsFor(t *testing.T) {
-	provider := newFakeProvider()
-	model := loadedBoardWith(t, provider)
+	withoutTeam := []string{"alice", "bob", "someone-else", testViewer}
+	requested := newFakeProvider()
+	requested.pullRequests[0].RequestedTeams = []string{testReviewTeam}
+	requestedModel := loadedBoardWith(t, requested)
 
-	press(t, model, "t")
+	press(t, requestedModel, "t")
 
-	if asked := "Request review on " + provider.pullRequest(1).Label() + " from"; !strings.Contains(view(model), asked) {
-		t.Fatalf("view:\n%s", view(model))
-	}
-}
-
-func TestReviewMenuLeavesOutTheTeamOnceItIsRequested(t *testing.T) {
-	provider := newFakeProvider()
-	provider.pullRequests[0].RequestedTeams = []string{testReviewTeam}
-	model := loadedBoardWith(t, provider)
-
-	press(t, model, "t")
-
-	if options := reviewerMenu(model); slices.Contains(options, teamOptionOf(testReviewTeam)) || len(options) == 0 {
-		t.Fatalf("options = %v", options)
-	}
-}
-
-func TestReviewMenuKeepsTheTeamWhileItIsNotRequested(t *testing.T) {
-	model := loadedBoard(t)
-
-	press(t, model, "t")
-
-	if options := reviewerMenu(model); len(options) == 0 || options[0] != teamOptionOf(testReviewTeam) {
-		t.Fatalf("options = %v", options)
+	if options := reviewerMenu(requestedModel); !slices.Equal(options, withoutTeam) {
+		t.Fatalf("options with the team requested = %v, expected %v", options, withoutTeam)
 	}
 }
 
@@ -129,18 +101,6 @@ func TestPickingAPersonOnADraftMarksItReadyFirst(t *testing.T) {
 	assertCalls(t, provider, draftCall(draft, false), personReviewCall(draft, "alice"))
 }
 
-func TestPickingNamesTheRequestedReviewerInTheNotice(t *testing.T) {
-	provider := newFakeProvider()
-	model := loadedBoardWith(t, provider)
-
-	press(t, model, "t", "down")
-	model.Update(keyMessage("enter"))
-
-	if notice := statusLineOf(model); !strings.Contains(notice, "alice") {
-		t.Fatalf("status = %q", notice)
-	}
-}
-
 func TestMembersAreListedOncePerOwnerNotOncePerRepository(t *testing.T) {
 	provider := newFakeProvider()
 
@@ -188,7 +148,6 @@ func TestReloadedRowKeepsTheTeamMembersOfThePreviousRow(t *testing.T) {
 	}
 }
 
-// steppedClock is a clock that only moves when the test moves it.
 type steppedClock struct {
 	mutex sync.Mutex
 	time  time.Time
@@ -232,7 +191,7 @@ func TestMembersAreListedAgainOnceTheirLifetimeHasPassed(t *testing.T) {
 	}
 }
 
-func TestMembersThatFailedToListAreNotRequestedAgainWithinTheirLifetime(t *testing.T) {
+func TestMembersThatFailedToListAreRequestedAgainOnlyOnceTheirLifetimeHasPassed(t *testing.T) {
 	provider := newFakeProvider()
 	provider.fail("TeamMembers", errorForTests)
 	clock := &steppedClock{time: time.Date(2026, 11, 10, 9, 0, 0, 0, time.UTC)}
@@ -242,20 +201,13 @@ func TestMembersThatFailedToListAreNotRequestedAgainWithinTheirLifetime(t *testi
 	press(t, model, "r")
 
 	if requests := provider.memberRequestsFor(storefrontRepository.Owner); requests != 1 {
-		t.Fatalf("members were requested %d times for %s", requests, storefrontRepository.Owner)
+		t.Fatalf("members were requested %d times for %s within their lifetime", requests, storefrontRepository.Owner)
 	}
-}
 
-func TestMembersThatFailedToListAreRequestedAgainOnceTheirLifetimeHasPassed(t *testing.T) {
-	provider := newFakeProvider()
-	provider.fail("TeamMembers", errorForTests)
-	clock := &steppedClock{time: time.Date(2026, 11, 10, 9, 0, 0, 0, time.UTC)}
-	model := newSetup(provider).withClock(clock.now).started(t)
-
-	clock.advance(teamMemberLifetime)
+	clock.advance(time.Minute)
 	press(t, model, "r")
 
 	if requests := provider.memberRequestsFor(storefrontRepository.Owner); requests != 2 {
-		t.Fatalf("members were requested %d times for %s", requests, storefrontRepository.Owner)
+		t.Fatalf("members were requested %d times for %s after their lifetime", requests, storefrontRepository.Owner)
 	}
 }

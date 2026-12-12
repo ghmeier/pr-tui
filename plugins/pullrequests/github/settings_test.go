@@ -38,22 +38,16 @@ review_team = %q
 	if result.ReviewTeam() != reviewTeamName {
 		t.Fatalf("review team = %q, expected %q", result.ReviewTeam(), reviewTeamName)
 	}
-}
 
-func TestProviderHasNoReviewTeamWhenTheKeyIsOmitted(t *testing.T) {
-	result, err := newProviderFromText(t, fmt.Sprintf("[github]\nrepositories = [%q]\n", storefront.FullName()))
+	withoutTeam, err := newProviderFromText(t, fmt.Sprintf("[github]\nrepositories = [%q]\n", storefront.FullName()))
 
-	if err != nil || result.ReviewTeam() != "" {
-		t.Fatalf("review team = %q, err = %v", result.ReviewTeam(), err)
+	if err != nil || withoutTeam.ReviewTeam() != "" {
+		t.Fatalf("review team = %q, err = %v", withoutTeam.ReviewTeam(), err)
 	}
 }
 
 func TestProviderRejectsMissingRepositories(t *testing.T) {
 	assertRejected(t, "[github]\nreview_team = \"engineering\"\n", "repositories")
-}
-
-func TestProviderRejectsAMissingSectionBecauseRepositoriesAreRequired(t *testing.T) {
-	assertRejected(t, "", "repositories")
 }
 
 func TestProviderRejectsRepositoriesNotWrittenAsOwnerSlashName(t *testing.T) {

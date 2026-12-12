@@ -22,7 +22,6 @@ import (
 	"github.com/ghmeier/pr-tui/internal/shell"
 )
 
-// testReviewTeam is the team slug that the fixture's third pull request requests a review from.
 const testReviewTeam = "engineering"
 
 const testViewer = "viewer"
@@ -54,7 +53,6 @@ var (
 	platformRepository   = Repository{Owner: "acme", Name: "platform"}
 )
 
-// recordedCall is one change the board asked the fake provider to make.
 type recordedCall struct {
 	method   string
 	url      string
@@ -99,19 +97,14 @@ func postCommentCall(pr PullRequest, target CommentTarget, body string) recorded
 	return recordedCall{method: "PostComment", url: pr.URL, target: target, body: body, commit: pr.HeadCommit}
 }
 
-// fakeProvider serves fixture data and records the changes it is asked to make. The board
-// calls it from several goroutines at once, so every method takes the mutex.
 type fakeProvider struct {
-	mutex        sync.Mutex
-	repositories []Repository
-	reviewTeam   string
-	// teamMembers are listed in no particular order, as the provider is only asked to sort them
-	// for the board.
-	teamMembers  []string
-	pullRequests []PullRequest
-	lineCounts   map[string]LineCount
-	ciStates     map[string]CIState
-	// lineCountRequests and ciStateRequests count the calls made for each repository.
+	mutex             sync.Mutex
+	repositories      []Repository
+	reviewTeam        string
+	teamMembers       []string
+	pullRequests      []PullRequest
+	lineCounts        map[string]LineCount
+	ciStates          map[string]CIState
 	lineCountRequests map[string]int
 	ciStateRequests   map[string]int
 	memberRequests    map[string]int
@@ -120,31 +113,18 @@ type fakeProvider struct {
 	changedFiles      []string
 	description       string
 	diff              string
-	// failures maps a method name to the error it returns.
-	failures    map[string]error
-	calls       []recordedCall
-	diffFetches int
-	// diffCommit is the head commit that Diff reports. It is the pull request's own head commit
-	// when empty.
-	diffCommit string
-	// timeline is what the provider lists as having happened, and timelineRequests counts the calls
-	// made for each repository.
-	timeline         []TimelineItem
-	timelineRequests map[string]int
-	// whileSubmitting, when set, runs inside SubmitReview before the review is recorded, so that a
-	// test can act while a submission is in flight.
-	whileSubmitting func()
-	// listings counts the loads of every pull request, and reloaded holds the URL of each
-	// pull request that was loaded on its own.
-	listings int
-	reloaded []string
-	// departed holds, for each pull request that is no longer open, what a lookup of it returns.
-	departed map[string]PullRequest
+	failures          map[string]error
+	calls             []recordedCall
+	diffFetches       int
+	diffCommit        string
+	timeline          []TimelineItem
+	timelineRequests  map[string]int
+	whileSubmitting   func()
+	listings          int
+	reloaded          []string
+	departed          map[string]PullRequest
 }
 
-// newFakeProvider has three pull requests, newest first: a draft from a person and a bot's
-// pull request in the first repository, and a ready pull request with reviewers and
-// auto-merge in the second.
 func newFakeProvider() *fakeProvider {
 	updated := func(hour int) time.Time { return time.Date(2026, 11, 10, hour, 0, 0, 0, time.UTC) }
 	pullRequests := []PullRequest{
@@ -213,7 +193,6 @@ func (fake *fakeProvider) fetchesOfTheDiff() int {
 	return fake.diffFetches
 }
 
-// change records a call, and returns the failure set for the method, if any.
 func (fake *fakeProvider) change(method string, call recordedCall) error {
 	fake.mutex.Lock()
 	defer fake.mutex.Unlock()
@@ -226,8 +205,6 @@ func (fake *fakeProvider) Repositories() []Repository { return fake.repositories
 
 func (fake *fakeProvider) ReviewTeam() string { return fake.reviewTeam }
 
-// TeamMembers lists the fixture's members for every repository, and counts the calls for each
-// owner.
 func (fake *fakeProvider) TeamMembers(repository Repository) ([]string, error) {
 	fake.mutex.Lock()
 	defer fake.mutex.Unlock()
@@ -254,7 +231,6 @@ func (fake *fakeProvider) PullRequests() ([]PullRequest, string, error) {
 	return slices.Clone(fake.pullRequests), testViewer, nil
 }
 
-// PullRequest reports a pull request that the fixture no longer has as not open.
 func (fake *fakeProvider) PullRequest(pr PullRequest) (PullRequest, bool, error) {
 	fake.mutex.Lock()
 	defer fake.mutex.Unlock()
@@ -273,7 +249,6 @@ func (fake *fakeProvider) PullRequest(pr PullRequest) (PullRequest, bool, error)
 	return pr, false, nil
 }
 
-// close takes the pull request off the open list, so that a lookup of it says whether it was merged.
 func (fake *fakeProvider) close(pr PullRequest, merged bool) {
 	fake.mutex.Lock()
 	defer fake.mutex.Unlock()
@@ -311,7 +286,6 @@ func (fake *fakeProvider) CIStates(source Repository) (map[string]CIState, error
 	return fake.ciStates, nil
 }
 
-// Timeline lists the items of the repository's pull requests.
 func (fake *fakeProvider) Timeline(source Repository) ([]TimelineItem, error) {
 	fake.mutex.Lock()
 	defer fake.mutex.Unlock()
@@ -328,7 +302,6 @@ func (fake *fakeProvider) Timeline(source Repository) ([]TimelineItem, error) {
 	return items, nil
 }
 
-// addToTimeline lists the item from now on, as something that happened on the pull request.
 func (fake *fakeProvider) addToTimeline(pr PullRequest, item TimelineItem) {
 	fake.mutex.Lock()
 	defer fake.mutex.Unlock()
@@ -366,7 +339,6 @@ func (fake *fakeProvider) ChangedFiles(PullRequest) ([]string, error) {
 	return fake.changedFiles, nil
 }
 
-// Description answers with the stored title of the pull request, and the fixture's body.
 func (fake *fakeProvider) Description(pr PullRequest) (Description, error) {
 	fake.mutex.Lock()
 	defer fake.mutex.Unlock()
@@ -378,8 +350,6 @@ func (fake *fakeProvider) Description(pr PullRequest) (Description, error) {
 	return Description{Title: pr.Title, Body: fake.description}, fake.failures["Description"]
 }
 
-// SaveDescription records the call and, when it succeeds, keeps the new title and body so that
-// a reload of the pull request shows them.
 func (fake *fakeProvider) SaveDescription(pr PullRequest, description Description) error {
 	err := fake.change("SaveDescription", recordedCall{url: pr.URL, title: description.Title, body: description.Body})
 	if err != nil {
@@ -418,8 +388,6 @@ func (fake *fakeProvider) PostComment(pr PullRequest, target CommentTarget, body
 	return fake.change("PostComment", recordedCall{url: pr.URL, target: target, body: body, commit: pr.HeadCommit})
 }
 
-// SetDraft also changes the stored pull request when it succeeds, so that the next refresh
-// shows what the change did.
 func (fake *fakeProvider) SetDraft(pr PullRequest, draft bool) error {
 	err := fake.change("SetDraft", recordedCall{url: pr.URL, flag: draft})
 	fake.mutex.Lock()
@@ -438,8 +406,6 @@ func (fake *fakeProvider) SetAutoMerge(pr PullRequest, enabled bool) error {
 	return fake.change("SetAutoMerge", recordedCall{url: pr.URL, flag: enabled})
 }
 
-// Merge also removes the pull request from the fixture when it succeeds, because a merged pull
-// request is no longer open.
 func (fake *fakeProvider) Merge(pr PullRequest) error {
 	err := fake.change("Merge", recordedCall{url: pr.URL})
 	fake.mutex.Lock()
@@ -468,21 +434,15 @@ const (
 
 var testEditorCommand = []string{"test-editor", "--reuse-window"}
 
-// setup describes how a test builds the board: with which provider, editor, and command-line
-// arguments, and next to which other plugins.
 type setup struct {
 	provider      *fakeProvider
 	editorCommand []string
 	arguments     []string
 	others        []plugin.Plugin
-	// order is the text of the order setting's list, or empty to leave the setting out.
-	order string
-	// agentTiers is the text of the agent_tiers list, or empty to leave the setting out.
-	agentTiers string
-	// toolAddress is where the tools are served, or empty to leave them unserved.
-	toolAddress string
-	// now is the board's clock, or nil for the system clock.
-	now func() time.Time
+	order         string
+	agentTiers    string
+	toolAddress   string
+	now           func() time.Time
 }
 
 func newSetup(provider *fakeProvider) setup {
@@ -504,7 +464,6 @@ func (s setup) withOrder(tiers ...string) setup {
 	return s
 }
 
-// withAgentTiers sets the list, which is written as an empty list when no tier is given.
 func (s setup) withAgentTiers(tiers ...string) setup {
 	s.agentTiers = quotedList(tiers)
 	if s.agentTiers == "" {
@@ -565,13 +524,10 @@ clone_root = %q
 %s%s`, strings.Join(enabled, ", "), testEditorName, strings.Join(command, ", "), s.providerName(), testCloneRoot, order, tools)
 }
 
-// providerName is unique to the fake provider, so that one test can build two boards.
 func (s setup) providerName() string {
 	return fmt.Sprintf("fake-%p", s.provider)
 }
 
-// host sets up the pull request plugin, with the command-line arguments parsed the way main
-// parses them, and the other plugins after it.
 func (s setup) host(t *testing.T) (*plugin.Host, error) {
 	t.Helper()
 	registerTestProvider(t, s.providerName(), func(SectionDecoder) (Provider, error) { return s.provider, nil })
@@ -585,13 +541,11 @@ func (s setup) host(t *testing.T) (*plugin.Host, error) {
 	return plugin.NewHost("config.toml", file, append([]plugin.Plugin{pullRequests}, s.others...))
 }
 
-// newHostFromText sets up the plugins with a configuration file of the given text.
 func newHostFromText(t *testing.T, text string, plugins ...plugin.Plugin) (*plugin.Host, error) {
 	t.Helper()
 	return plugin.NewHost("config.toml", configtest.Load(t, text), plugins)
 }
 
-// started builds the board and loads it, including the slow columns.
 func (s setup) started(t *testing.T) *plugin.Model {
 	t.Helper()
 	host, err := s.host(t)
@@ -622,18 +576,15 @@ func press(t *testing.T, model *plugin.Model, keys ...string) {
 	plugintest.Press(t, model, keys...)
 }
 
-// view is what the model shows, without styling.
 func view(model *plugin.Model) string {
 	return ansi.Strip(model.View())
 }
 
-// helpLine is the last line of the view, which is where the board lists its keys.
 func helpLine(model *plugin.Model) string {
 	lines := strings.Split(view(model), "\n")
 	return lines[len(lines)-1]
 }
 
-// lineWith is the line of the view that contains the text.
 func lineWith(t *testing.T, model *plugin.Model, text string) string {
 	t.Helper()
 	for _, line := range strings.Split(view(model), "\n") {
@@ -645,7 +596,6 @@ func lineWith(t *testing.T, model *plugin.Model, text string) string {
 	return ""
 }
 
-// assertShown checks which of the provider's pull requests the board lists, by their titles.
 func assertShown(t *testing.T, model *plugin.Model, provider *fakeProvider, shown ...PullRequest) {
 	t.Helper()
 	for _, pr := range provider.pullRequests {
@@ -656,9 +606,6 @@ func assertShown(t *testing.T, model *plugin.Model, provider *fakeProvider, show
 	}
 }
 
-// recordShell replaces shell.Run and shell.RunUntilExit so that no test opens the browser or an
-// editor, and returns the commands it was asked to run. It fixes the operating system so that the opener
-// is the same everywhere.
 func recordShell(t *testing.T) *[][]string {
 	t.Helper()
 	recorded := &[][]string{}
@@ -695,14 +642,10 @@ func assertCommands(t *testing.T, recorded *[][]string, expected ...[]string) {
 	}
 }
 
-// editorSession records what the replaced editor was opened with.
 type editorSession struct {
 	opened []string
 }
 
-// editorWrites replaces the editor with one that saves the given texts in turn: the first opening
-// saves the first text, the second the second, and any later one the last. An empty text leaves
-// the file as it was.
 func editorWrites(t *testing.T, texts ...string) *editorSession {
 	t.Helper()
 	session := &editorSession{}
@@ -730,7 +673,6 @@ func providerWithRepositories(repositories ...Repository) *fakeProvider {
 
 var errorForTests = errors.New("cannot do that")
 
-// failShell replaces shell.Run and shell.RunUntilExit with ones that always fail.
 func failShell(t *testing.T, err error) {
 	t.Helper()
 	originalRun, originalRunUntilExit := shell.Run, shell.RunUntilExit

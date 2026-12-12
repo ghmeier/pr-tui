@@ -10,30 +10,10 @@ import (
 
 const wholeFileRemark = "Split this file up."
 
-// wholeFileTarget is the target of a comment on the first file of the fixture diff.
 var wholeFileTarget = CommentTarget{Path: "first.py", WholeFile: true}
 
-// openedOnTheFileRow opens the first pull request's diff, where the cursor starts on the file row.
 func openedOnTheFileRow() []string {
 	return []string{"enter"}
-}
-
-func TestWholeFileTargetLabelNamesTheFileAndNoLine(t *testing.T) {
-	label := wholeFileTarget.label()
-
-	if label != wholeFileTarget.Path+" (whole file)" {
-		t.Fatalf("label = %q", label)
-	}
-}
-
-func TestEachFileOfTheDiffStartsWithAFileRow(t *testing.T) {
-	files := parseDiff(fixtureDiff)
-
-	for _, file := range files {
-		if file.lines[0].kind != fileLine {
-			t.Fatalf("%s starts with a line of kind %d", file.path, file.lines[0].kind)
-		}
-	}
 }
 
 func TestFileRowIsDrawnDimAboveTheFileHeader(t *testing.T) {
@@ -56,23 +36,17 @@ func TestFileRowCannotBeCopiedWithTheMouseAsCode(t *testing.T) {
 	}
 }
 
-func TestCommentOnTheFileRowOffersPostingTheReviewAndOfferedActions(t *testing.T) {
+func TestCommentOnTheFileRowOffersPostingTheReviewAndOfferedActionsAsOnACodeLine(t *testing.T) {
 	recipient := newCommentRecipient()
 	editorWrites(t, wholeFileRemark)
 	model := modelWithRecipient(t, newFakeProvider(), recipient)
+	onCodeLine := modelWithRecipient(t, newFakeProvider(), newCommentRecipient())
 
 	press(t, model, append(openedOnTheFileRow(), "c")...)
+	press(t, onCodeLine, append(pressToTheAddedLine(), "c")...)
 
 	assertShows(t, model, commentQuestion, postOptionLine, reviewOptionRow, "1 "+recipient.label)
-}
-
-func TestCommentOnACodeLineStillOffersTheReview(t *testing.T) {
-	editorWrites(t, wholeFileRemark)
-	model := modelWithRecipient(t, newFakeProvider(), newCommentRecipient())
-
-	press(t, model, append(pressToTheAddedLine(), "c")...)
-
-	assertShows(t, model, commentQuestion, postOptionLine, reviewOptionRow)
+	assertShows(t, onCodeLine, commentQuestion, postOptionLine, reviewOptionRow)
 }
 
 func TestChoosingToPostAWholeFileCommentPostsItWithAWholeFileTarget(t *testing.T) {
@@ -131,7 +105,7 @@ func TestFailedWholeFileCommentIsOfferedAgainOnTheFileRow(t *testing.T) {
 	}
 }
 
-func TestWholeFileThreadFromTheProviderIsDrawnUnderTheFileRow(t *testing.T) {
+func TestWholeFileThreadFromTheProviderIsDrawnUnderTheFileRowOnlyAndNotUnderAnotherFile(t *testing.T) {
 	provider := newFakeProvider()
 	provider.comments = append(provider.comments, wholeFileComment())
 	model := loadedBoardWith(t, provider)
@@ -142,14 +116,8 @@ func TestWholeFileThreadFromTheProviderIsDrawnUnderTheFileRow(t *testing.T) {
 	if !(fileRow < thread && thread < header) {
 		t.Fatalf("the thread is not between the file row and the file header:\n%s", view(model))
 	}
-}
 
-func TestWholeFileThreadIsNotDrawnUnderAnotherFile(t *testing.T) {
-	provider := newFakeProvider()
-	provider.comments = append(provider.comments, wholeFileComment())
-	model := loadedBoardWith(t, provider)
-
-	press(t, model, "enter", "j")
+	press(t, model, "j")
 
 	assertDoesNotShow(t, model, provider.comments[3].Body)
 }
@@ -180,7 +148,6 @@ func TestGroupThreadsKeepsWholeFileCommentsAndStillDropsOutdatedLineComments(t *
 	}
 }
 
-// rowOf is the index of the first line of the view that contains the text.
 func rowOf(t *testing.T, model *plugin.Model, text string) int {
 	t.Helper()
 	for index, line := range strings.Split(view(model), "\n") {

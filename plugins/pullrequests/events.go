@@ -8,9 +8,6 @@ import (
 	"github.com/ghmeier/pr-tui/internal/plugin"
 )
 
-// The kinds of event the board reports, for plugins that subscribe to them. A pull request that
-// leaves the board was merged or closed, and the board reports a "left" event without knowing
-// which. It reports one of EventMerged or EventClosed after that, once the provider says.
 const (
 	EventOpened            = "opened"
 	EventLeft              = "left"
@@ -32,11 +29,6 @@ const (
 	EventPushed            = "pushed"
 )
 
-// pullRequestChanges reports what differs between a pull request's rows before and after a load. A nil
-// previous is a pull request that is new to the board, and a nil current one that left it. CI
-// results are not on the row, because they load after it, so the State column reports those. What
-// people did, such as commenting or requesting a review, is not a state to compare, so the
-// timeline feed reports it.
 func pullRequestChanges(previous, current plugin.Row) []plugin.Event {
 	switch {
 	case previous == nil && current == nil:
@@ -82,9 +74,6 @@ func eventAbout(row Row, kind, text string) plugin.Event {
 	}
 }
 
-// reportHowPullRequestsLeft looks up each pull request that left the board and publishes whether it
-// was merged or closed. The lookup is slow, so it runs in the returned command; a pull request
-// that cannot be looked up, or that is open again, is not reported.
 func reportHowPullRequestsLeft(host *plugin.Host, provider Provider) func(events []plugin.Event) tea.Cmd {
 	return func(events []plugin.Event) tea.Cmd {
 		var commands []tea.Cmd
@@ -111,8 +100,6 @@ func reportHowPullRequestsLeft(host *plugin.Host, provider Provider) func(events
 	}
 }
 
-// ciStateChanges reports a pull request whose checks started failing or started passing. The
-// state loads after the row, so it is compared as column data rather than with the rows.
 func ciStateChanges(row plugin.Row, previous, current any) []plugin.Event {
 	before, _ := previous.(CIState)
 	after, isState := current.(CIState)

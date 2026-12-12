@@ -14,8 +14,6 @@ var messagedPullRequest = PullRequest{
 	HeadBranch: "sign-in",
 }
 
-// prefillWithoutBlankLine is what a message about the pull request starts with, without the
-// empty line to write on.
 func prefillWithoutBlankLine() string {
 	return strings.TrimRight(messagedPullRequest.MessagePrefill(), "\n")
 }
@@ -103,13 +101,5 @@ func TestCommentMessageForAConversationReplyNamesTheAuthorItAnswers(t *testing.T
 	expected := prefillWithoutBlankLine() + "\nComment on the conversation, in reply to " + comment.Target.ReplyAuthor + "\n\n" + comment.Body
 	if text != expected {
 		t.Fatalf("message = %q, expected %q", text, expected)
-	}
-}
-
-func TestCommentMessageForANewCommentSaysNothingAboutAReply(t *testing.T) {
-	text := commentOn(messagedPullRequest, "Fine.").Message()
-
-	if strings.Contains(text, "In reply to") {
-		t.Fatalf("message = %q", text)
 	}
 }

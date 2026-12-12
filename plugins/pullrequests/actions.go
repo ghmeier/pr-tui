@@ -14,8 +14,6 @@ import (
 	"github.com/ghmeier/pr-tui/internal/shell"
 )
 
-// actions are listed in the order the help line shows them. Requesting a review is offered only
-// when a review team is configured.
 func (board *pullRequestBoard) actions() []plugin.Action {
 	actions := []plugin.Action{
 		{Key: "enter", Label: "diff", Run: board.showDiff},
@@ -33,8 +31,6 @@ func (board *pullRequestBoard) actions() []plugin.Action {
 	)
 }
 
-// draftLabel names the change the key makes: a draft is marked ready, anything else goes back to
-// draft.
 func draftLabel(row plugin.Row) string {
 	if row.(Row).PullRequest.IsDraft {
 		return "ready"
@@ -42,7 +38,6 @@ func draftLabel(row plugin.Row) string {
 	return "draft"
 }
 
-// requestReviewLabel is empty once nobody is left to ask, because asking again does nothing.
 func (board *pullRequestBoard) requestReviewLabel(row plugin.Row) string {
 	if len(board.reviewerOptions(row.(Row))) == 0 {
 		return ""
@@ -50,14 +45,10 @@ func (board *pullRequestBoard) requestReviewLabel(row plugin.Row) string {
 	return "request"
 }
 
-// teamOption is how the review team is listed among the people. A login cannot contain a space,
-// so it never equals a person's.
 func (board *pullRequestBoard) teamOption() string {
 	return board.reviewTeam + " (team)"
 }
 
-// reviewerOptions are the review team, unless it is already requested, followed by its members
-// in order, leaving out the author and anyone already requested.
 func (board *pullRequestBoard) reviewerOptions(row Row) []string {
 	pr := row.PullRequest
 	var options []string
@@ -73,7 +64,6 @@ func (board *pullRequestBoard) reviewerOptions(row Row) []string {
 	return options
 }
 
-// reviewLabel counts the comments waiting to be submitted, so that they are not forgotten.
 func (board *pullRequestBoard) reviewLabel(row plugin.Row) string {
 	pending := board.reviews.count(row.(Row).PullRequest.URL)
 	if pending == 0 {
@@ -84,8 +74,6 @@ func (board *pullRequestBoard) reviewLabel(row plugin.Row) string {
 
 var screenActionKeys = []string{"d", "t", "m", "a"}
 
-// screenActions are the board's actions that the diff and description screens offer as well,
-// so that a pull request can be changed without going back to the board.
 func (board *pullRequestBoard) screenActions() []plugin.Action {
 	var offered []plugin.Action
 	for _, action := range board.actions() {
@@ -96,8 +84,6 @@ func (board *pullRequestBoard) screenActions() []plugin.Action {
 	return offered
 }
 
-// screenActionHelp lists the keys and labels of the screen actions that apply to the selection as
-// the board has it now, for a screen's help line.
 func (board *pullRequestBoard) screenActionHelp(selection plugin.Selection) []string {
 	selection = selection.Latest()
 	var keysAndLabels []string
@@ -109,9 +95,6 @@ func (board *pullRequestBoard) screenActionHelp(selection plugin.Selection) []st
 	return keysAndLabels
 }
 
-// runScreenAction hands the key to the board when it is one of the screen actions. The board
-// runs it on the pull request as the board has it now, which a screen's own copy may not be, and
-// does nothing when the action does not apply to it.
 func (board *pullRequestBoard) runScreenAction(selection plugin.Selection, key string) (tea.Cmd, bool) {
 	for _, action := range board.screenActions() {
 		if action.Key == key {
@@ -147,7 +130,6 @@ func (board *pullRequestBoard) openInEditor(selection plugin.Selection) plugin.E
 	}
 }
 
-// runEditor still opens the worktree when the changed files cannot be listed.
 func (board *pullRequestBoard) runEditor(pr PullRequest) error {
 	files, _ := board.provider.ChangedFiles(pr)
 	_, err := shell.RunUntilExit(pr.openInEditorCommand(board.editor.Command, board.settings.CloneRoot, files)...)
@@ -175,8 +157,6 @@ const (
 	disableAutoMergeOption = "disable auto-merge"
 )
 
-// chooseMerge offers merging now or changing auto-merge, which is a different choice for a
-// pull request that has auto-merge on.
 func (board *pullRequestBoard) chooseMerge(selection plugin.Selection) plugin.Effect {
 	pr := pullRequestOf(selection)
 	autoMergeOption := enableAutoMergeOption
@@ -198,8 +178,6 @@ func (board *pullRequestBoard) chooseMerge(selection plugin.Selection) plugin.Ef
 	}}
 }
 
-// afterMarkingReady returns a command that first marks a draft ready, when needed is true, and
-// then runs command. If marking it ready fails, command does not run.
 func (board *pullRequestBoard) afterMarkingReady(pr PullRequest, needed bool, command func() error) func() error {
 	return func() error {
 		if needed && pr.IsDraft {
@@ -211,8 +189,7 @@ func (board *pullRequestBoard) afterMarkingReady(pr PullRequest, needed bool, co
 	}
 }
 
-// mergeNow marks a draft ready first, because a draft cannot be merged. If marking it ready
-// fails, nothing is merged.
+// A draft cannot be merged, so it is marked ready first.
 func (board *pullRequestBoard) mergeNow(selection plugin.Selection) plugin.Effect {
 	pr := pullRequestOf(selection)
 	return plugin.Effect{
@@ -223,8 +200,7 @@ func (board *pullRequestBoard) mergeNow(selection plugin.Selection) plugin.Effec
 	}
 }
 
-// setAutoMerge marks a draft ready before enabling auto-merge, because GitHub will not merge a
-// draft. Disabling auto-merge leaves the draft state alone.
+// A draft cannot be set to merge automatically, so it is marked ready first.
 func (board *pullRequestBoard) setAutoMerge(selection plugin.Selection, enabled bool) plugin.Effect {
 	pr := pullRequestOf(selection)
 	return plugin.Effect{
@@ -235,7 +211,6 @@ func (board *pullRequestBoard) setAutoMerge(selection plugin.Selection, enabled 
 	}
 }
 
-// chooseReviewer lists the review team and the people who can still be asked.
 func (board *pullRequestBoard) chooseReviewer(selection plugin.Selection) plugin.Effect {
 	pr := pullRequestOf(selection)
 	return plugin.Effect{Choice: &plugin.Choice{
@@ -251,8 +226,6 @@ func (board *pullRequestBoard) chooseReviewer(selection plugin.Selection) plugin
 	}}
 }
 
-// requestReview marks a draft ready first, because a review request on a draft does not ask
-// anyone to look yet. If marking it ready fails, no review is requested.
 func (board *pullRequestBoard) requestReview(selection plugin.Selection, reviewer Reviewer) plugin.Effect {
 	pr := pullRequestOf(selection)
 	return plugin.Effect{
@@ -263,13 +236,11 @@ func (board *pullRequestBoard) requestReview(selection plugin.Selection, reviewe
 	}
 }
 
-// openInEditorCommand has worktrunk find or create the pull request's worktree in the local
-// clone at <cloneRoot>/<repository>, then open that worktree and the given files in the editor.
-// Worktrunk passes everything after "--" straight to the program given to -x, so the editor's
-// own arguments go there too, ahead of the worktree path.
 func (pr PullRequest) openInEditorCommand(editorCommand []string, cloneRoot string, files []string) []string {
 	command := []string{
 		"wt", "-C", filepath.Join(cloneRoot, pr.Repository.Name), "switch", fmt.Sprintf("pr:%d", pr.Number),
+		// Worktrunk passes everything after "--" to the program given to -x, so the editor's own
+		// arguments go there.
 		"--no-cd", "-x", editorCommand[0], "--",
 	}
 	command = append(command, editorCommand[1:]...)
@@ -315,8 +286,6 @@ func (pr PullRequest) requestReviewNotice(reviewer string) string {
 	return "Requesting review from " + reviewer + " on " + pr.Label() + "…"
 }
 
-// commandToOpenInEditor is for the screens. A failure shows on the selection's board as
-// "Failed: ", which is there to read once the screens are closed.
 func (board *pullRequestBoard) commandToOpenInEditor(selection plugin.Selection) tea.Cmd {
 	pr := pullRequestOf(selection)
 	return selection.Run(plugin.Effect{Command: func() error { return board.runEditor(pr) }})

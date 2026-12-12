@@ -12,28 +12,21 @@ import (
 	"github.com/ghmeier/pr-tui/internal/ui"
 )
 
-// rowFor is a pull request as the board's row, seen by the fixture's viewer.
 func rowFor(pr PullRequest) Row {
 	return Row{PullRequest: pr, Viewer: testViewer}
 }
 
-func TestReviewColumnNamesViewerAndTeamBeforeOtherReviewers(t *testing.T) {
+func TestReviewColumnNamesViewerAndTeamBeforeOtherReviewersUnlessNoTeamIsConfigured(t *testing.T) {
 	row := rowFor(newFakeProvider().pullRequest(3))
 
 	review := ui.PlainText(row.reviewSegments(testReviewTeam))
+	withoutTeam := ui.PlainText(row.reviewSegments(""))
 
 	if review != "you, engineering, someone-else" {
 		t.Fatalf("review column = %q", review)
 	}
-}
-
-func TestReviewColumnDoesNotSingleOutATeamWhenNoReviewTeamIsConfigured(t *testing.T) {
-	row := rowFor(newFakeProvider().pullRequest(3))
-
-	review := ui.PlainText(row.reviewSegments(""))
-
-	if review != "you, someone-else, "+testReviewTeam {
-		t.Fatalf("review column = %q", review)
+	if withoutTeam != "you, someone-else, "+testReviewTeam {
+		t.Fatalf("review column without a review team = %q", withoutTeam)
 	}
 }
 
@@ -60,50 +53,23 @@ func TestStateMarksCoverEachState(t *testing.T) {
 	}
 }
 
-func TestStateMarksShowAnEllipsisUntilTheCIStateIsLoaded(t *testing.T) {
-	row := rowFor(PullRequest{})
-
-	notLoaded := row.stateMarks(testReviewTeam, nil)
-	withoutChecks := row.stateMarks(testReviewTeam, CIStateNone)
-
-	if notLoaded != "…" || withoutChecks != "" {
-		t.Fatalf("state marks before loading = %q, without checks = %q", notLoaded, withoutChecks)
+func TestWaitingMarkShowsOnlyForAnotherAuthorsPullRequestRequestingTheViewerOrTheConfiguredTeam(t *testing.T) {
+	cases := map[string]struct {
+		pr       PullRequest
+		team     string
+		expected bool
+	}{
+		"another author requesting the review team": {PullRequest{Author: "person", RequestedTeams: []string{testReviewTeam}}, testReviewTeam, true},
+		"the viewer's own pull request":             {PullRequest{Author: testViewer, RequestedTeams: []string{testReviewTeam}}, testReviewTeam, false},
+		"only another team requested":               {PullRequest{Author: "person", RequestedTeams: []string{"platform-data"}}, testReviewTeam, false},
+		"team requested with no review team":        {PullRequest{Author: "person", RequestedTeams: []string{testReviewTeam}}, "", false},
+		"viewer requested with no review team":      {PullRequest{Author: "person", RequestedUsers: []string{testViewer}}, "", true},
 	}
-}
 
-func TestWaitingMarkShowsForAnotherAuthorsPullRequestRequestingTheReviewTeam(t *testing.T) {
-	pr := PullRequest{Author: "person", RequestedTeams: []string{testReviewTeam}}
-
-	if !pr.awaitsReviewFrom(testViewer, testReviewTeam) {
-		t.Fatalf("a review requested from %s on another author's pull request should wait on the viewer", testReviewTeam)
-	}
-}
-
-func TestWaitingMarkIsHiddenOnTheViewersOwnPullRequest(t *testing.T) {
-	pr := PullRequest{Author: testViewer, RequestedTeams: []string{testReviewTeam}}
-
-	if pr.awaitsReviewFrom(testViewer, testReviewTeam) {
-		t.Fatalf("the viewer's own pull request should not wait on the viewer")
-	}
-}
-
-func TestWaitingMarkIsHiddenWhenOnlyAnotherTeamIsRequested(t *testing.T) {
-	pr := PullRequest{Author: "person", RequestedTeams: []string{"platform-data"}}
-
-	if pr.awaitsReviewFrom(testViewer, testReviewTeam) {
-		t.Fatalf("a review requested from another team should not wait on the viewer")
-	}
-}
-
-func TestWaitingMarkIgnoresTheTeamWhenNoReviewTeamIsConfigured(t *testing.T) {
-	teamRequested := PullRequest{Author: "person", RequestedTeams: []string{testReviewTeam}}
-	viewerRequested := PullRequest{Author: "person", RequestedUsers: []string{testViewer}}
-
-	if teamRequested.awaitsReviewFrom(testViewer, "") {
-		t.Fatalf("a team request should not wait on the viewer when no review team is configured")
-	}
-	if !viewerRequested.awaitsReviewFrom(testViewer, "") {
-		t.Fatalf("a request to the viewer should still wait on the viewer")
+	for name, given := range cases {
+		if awaits := given.pr.awaitsReviewFrom(testViewer, given.team); awaits != given.expected {
+			t.Errorf("%s: awaits review = %v, expected %v", name, awaits, given.expected)
+		}
 	}
 }
 
@@ -143,7 +109,7 @@ func TestBoardShowsTheRepositoryNumberAndAuthorOfEachPullRequest(t *testing.T) {
 
 	line := lineWith(t, model, pr.Title)
 
-	for _, expected := range []string{pr.Repository.Name, fmt.Sprint(pr.Number), pr.Author, "you, engineering, someone-else"} {
+	for _, expected := range []string{pr.Repository.Name, fmt.Sprint(pr.Number), pr.Author, "you, engineering, someone-else", pr.HeadBranch, pr.BaseBranch} {
 		if !strings.Contains(line, expected) {
 			t.Fatalf("line %q should contain %q", line, expected)
 		}
@@ -162,28 +128,6 @@ func TestAuthorColumnCutsALongAuthorNameWithAnEllipsis(t *testing.T) {
 	}
 }
 
-func TestBoardShowsTheHeadBranchOfEachPullRequest(t *testing.T) {
-	provider := newFakeProvider()
-	pr := provider.pullRequest(3)
-
-	line := lineWith(t, loadedBoardWith(t, provider), pr.Title)
-
-	if !strings.Contains(line, pr.HeadBranch) {
-		t.Fatalf("line %q should contain the branch %q", line, pr.HeadBranch)
-	}
-}
-
-func TestBoardShowsTheBaseBranchOfEachPullRequest(t *testing.T) {
-	provider := newFakeProvider()
-	pr := provider.pullRequest(3)
-
-	line := lineWith(t, loadedBoardWith(t, provider), pr.Title)
-
-	if !strings.Contains(line, pr.BaseBranch) {
-		t.Fatalf("line %q should contain the base branch %q", line, pr.BaseBranch)
-	}
-}
-
 func TestBoardTruncatesTheTitleNotTheOtherColumnsWhenTheTerminalIsNarrow(t *testing.T) {
 	provider := newFakeProvider()
 	provider.pullRequests[0].Title = strings.Repeat("long title ", 30)
@@ -197,8 +141,6 @@ func TestBoardTruncatesTheTitleNotTheOtherColumnsWhenTheTerminalIsNarrow(t *test
 	}
 }
 
-// loadedWithoutColumnData loads the board's rows only, and returns the command that would fetch
-// the slow columns, so that a test can look at the board before that data arrives.
 func loadedWithoutColumnData(t *testing.T, provider *fakeProvider) (*plugin.Model, tea.Cmd) {
 	t.Helper()
 	host, err := newSetup(provider).host(t)
@@ -227,41 +169,25 @@ func TestLinesAndStateColumnsAreUnknownBeforeTheirDataArrives(t *testing.T) {
 	}
 }
 
-// expectedLines is how the board writes the line count that the fake provider has for its
-// first pull request.
 func expectedLines(provider *fakeProvider) string {
 	count := provider.lineCounts[provider.pullRequest(1).URL]
 	return fmt.Sprintf("+%d −%d", count.Additions, count.Deletions)
 }
 
-func TestLinesColumnShowsAdditionsAndDeletions(t *testing.T) {
-	provider := newFakeProvider()
-
-	line := lineWith(t, loadedBoardWith(t, provider), provider.pullRequest(1).Title)
-
-	if !strings.Contains(line, expectedLines(provider)) {
-		t.Fatalf("line = %q, expected it to contain %q", line, expectedLines(provider))
-	}
-}
-
 func TestLinesColumnStaysUnknownWhenTheProviderCannotCountLines(t *testing.T) {
 	provider := newFakeProvider()
 	provider.fail("LineCounts", errorForTests)
+	model := loadedBoardWith(t, provider)
 
-	line := lineWith(t, loadedBoardWith(t, provider), provider.pullRequest(1).Title)
+	failed := lineWith(t, model, provider.pullRequest(1).Title)
+	other := newFakeProvider()
+	uncounted := lineWith(t, loadedBoardWith(t, other), other.pullRequest(3).Title)
 
-	if !strings.Contains(line, "…") || strings.Contains(line, expectedLines(provider)) {
-		t.Fatalf("line = %q", line)
+	if !strings.Contains(failed, "…") || strings.Contains(failed, expectedLines(provider)) {
+		t.Fatalf("line = %q", failed)
 	}
-}
-
-func TestLinesColumnStaysUnknownForAPullRequestTheProviderHasNoCountFor(t *testing.T) {
-	provider := newFakeProvider()
-
-	line := lineWith(t, loadedBoardWith(t, provider), provider.pullRequest(3).Title)
-
-	if !strings.Contains(line, "…") {
-		t.Fatalf("line = %q", line)
+	if !strings.Contains(uncounted, "…") {
+		t.Fatalf("line = %q", uncounted)
 	}
 }
 

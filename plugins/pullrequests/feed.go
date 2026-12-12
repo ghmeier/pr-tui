@@ -8,8 +8,6 @@ import (
 	"github.com/ghmeier/pr-tui/internal/plugin"
 )
 
-// timelineEvent is the event for something that happened on a pull request, or false for an item
-// that the board does not report.
 func timelineEvent(item TimelineItem) (plugin.Event, bool) {
 	var kind, verb string
 	switch item.Kind {
@@ -49,14 +47,8 @@ func timelineEvent(item TimelineItem) (plugin.Event, bool) {
 	}, true
 }
 
-// pollTimeline lists what happened on the open pull requests of every repository the board loads.
-// It runs on a background goroutine, so it reads nothing from the board. Bots comment on every
-// push, so what they do on the timeline is left out. The repositories are listed at the same
-// time, and the events keep the order of the repositories. A repository that cannot be listed does not hold back the
-// others: its failure, named by the repository, comes back beside their events.
 func (board *pullRequestBoard) pollTimeline() ([]plugin.Event, error) {
 	repositories := board.provider.Repositories()
-	// Each goroutine writes only its own element, so no lock is needed before the wait.
 	listed := make([][]TimelineItem, len(repositories))
 	failures := make([]error, len(repositories))
 	var group sync.WaitGroup

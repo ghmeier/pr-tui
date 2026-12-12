@@ -10,17 +10,12 @@ import (
 	"github.com/ghmeier/pr-tui/internal/ui"
 )
 
-// dragSelection is the rows of the diff that the pointer was dragged over. The terminal's own
-// selection spans the whole screen while prs has the mouse, so the diff screen selects lines
-// itself.
+// The terminal's own selection spans the whole screen while prs has the mouse.
 type dragSelection struct {
 	ui.LineSelection
-	// onOldSide is the side of a side-by-side row that the selection takes its code from.
 	onOldSide bool
 }
 
-// handleMouse presses and drags select, a double click copies a line, and the wheel moves the
-// line cursor.
 func (screen *diffScreen) handleMouse(event tea.MouseMsg) (plugin.Screen, tea.Cmd) {
 	switch step := ui.WheelStep(event); {
 	case step < 0:
@@ -37,15 +32,11 @@ func (screen *diffScreen) handleMouse(event tea.MouseMsg) (plugin.Screen, tea.Cm
 	return screen, nil
 }
 
-// bodyRow is the row of the screen's body that a line of the terminal shows, or false for the
-// header and everything below the body.
 func (screen *diffScreen) bodyRow(y int) (int, bool) {
 	row := y - ui.HeaderLines
 	return row, row >= 0 && row < screen.diffRows()
 }
 
-// pressAt moves the cursor to the diff line that was pressed and starts a selection there, or
-// shows the file that was pressed. The second press on a line in quick succession copies its code.
 func (screen *diffScreen) pressAt(x, y int) tea.Cmd {
 	bodyRow, onBody := screen.bodyRow(y)
 	if !onBody || screen.loading || len(screen.files) == 0 {
@@ -81,7 +72,6 @@ func (screen *diffScreen) pressAt(x, y int) tea.Cmd {
 	return screen.copyCode(text)
 }
 
-// copyCode copies the code, unless there is none.
 func (screen *diffScreen) copyCode(text string) tea.Cmd {
 	if text == "" {
 		return nil
@@ -89,8 +79,6 @@ func (screen *diffScreen) copyCode(text string) tea.Cmd {
 	return screen.selection.Run(plugin.Effect{Copy: text})
 }
 
-// dragTo extends the selection to the row at the height of the pointer, which stays within the
-// rows on screen because the screen does not scroll while dragging.
 func (screen *diffScreen) dragTo(y int) {
 	if screen.drag == nil {
 		return
@@ -99,8 +87,6 @@ func (screen *diffScreen) dragTo(y int) {
 	screen.drag.DragTo(body.NearestLine(y))
 }
 
-// release ends the drag and copies the selected code, unless the pointer never left the row
-// it was pressed on, which is a click.
 func (screen *diffScreen) release() tea.Cmd {
 	if screen.drag == nil {
 		return nil
@@ -112,9 +98,6 @@ func (screen *diffScreen) release() tea.Cmd {
 	return screen.copyCode(screen.selectedCode())
 }
 
-// selectedCode is the code of the lines under the selected rows, without their markers and line
-// numbers. A line that wraps onto several rows counts once. In the side-by-side layout only the
-// chosen side's lines count.
 func (screen *diffScreen) selectedCode() string {
 	file := screen.files[screen.fileCursor]
 	var code []string
@@ -135,8 +118,6 @@ func (screen *diffScreen) selectedCode() string {
 	return strings.Join(code, "\n")
 }
 
-// codeOfSource drops the marker that starts a line of a diff. A blank context line may have lost
-// its marker, so the source can be empty.
 func codeOfSource(source string) string {
 	if source == "" {
 		return ""
@@ -144,8 +125,6 @@ func codeOfSource(source string) string {
 	return source[1:]
 }
 
-// highlightSelected shows the row selected: its chosen side in the side-by-side layout, and
-// otherwise the whole width.
 func (screen *diffScreen) highlightSelected(index int, rendered string, width int) string {
 	if screen.drag == nil || !screen.drag.Covers(index) {
 		return rendered

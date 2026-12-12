@@ -58,20 +58,22 @@ func TestFiltersKeepSameNamedRepositoriesFromDifferentOwnersApart(t *testing.T) 
 
 func TestRepoFlagStartsWithOnlyTheRepositoriesNamedOnTheCommandLine(t *testing.T) {
 	provider := newFakeProvider()
+	tests := []struct {
+		name      string
+		arguments []string
+		expected  []PullRequest
+	}{
+		{"one short name", []string{"--repo", provider.repositories[1].Name}, []PullRequest{provider.pullRequest(3)}},
+		{"repeated, short and full names", []string{"--repo", provider.repositories[0].FullName(), "--repo", provider.repositories[1].Name},
+			[]PullRequest{provider.pullRequest(1), provider.pullRequest(3)}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			model := newSetup(provider).withArguments(test.arguments...).started(t)
 
-	model := newSetup(provider).withArguments("--repo", provider.repositories[1].Name).started(t)
-
-	assertShown(t, model, provider, provider.pullRequest(3))
-}
-
-func TestRepoFlagMayBeRepeatedAndTakesFullNames(t *testing.T) {
-	provider := newFakeProvider()
-
-	model := newSetup(provider).
-		withArguments("--repo", provider.repositories[0].FullName(), "--repo", provider.repositories[1].Name).
-		started(t)
-
-	assertShown(t, model, provider, provider.pullRequest(1), provider.pullRequest(3))
+			assertShown(t, model, provider, test.expected...)
+		})
+	}
 }
 
 func TestBotsFlagStartsOnBotAuthoredPullRequests(t *testing.T) {
@@ -121,22 +123,16 @@ func TestResolveRepositoriesRejectsAnUnknownRepositoryAndListsTheConfiguredOnes(
 	}
 }
 
-func TestResolveRepositoriesRejectsAShortNameSharedByTwoOwners(t *testing.T) {
+func TestResolveRepositoriesNeedsTheFullNameOfAShortNameSharedByTwoOwners(t *testing.T) {
 	available := []Repository{{Owner: "FirstOwner", Name: "shared"}, {Owner: "SecondOwner", Name: "shared"}}
 
-	_, err := resolveRepositories(available, []string{"shared"})
+	_, shortErr := resolveRepositories(available, []string{"shared"})
+	names, fullErr := resolveRepositories(available, []string{available[1].FullName()})
 
-	if err == nil || !strings.Contains(err.Error(), "owner/name") {
-		t.Fatalf("error = %v, expected a request to write owner/name", err)
+	if shortErr == nil || !strings.Contains(shortErr.Error(), "owner/name") {
+		t.Fatalf("error = %v, expected a request to write owner/name", shortErr)
 	}
-}
-
-func TestResolveRepositoriesAcceptsTheFullNameOfAShortNameSharedByTwoOwners(t *testing.T) {
-	available := []Repository{{Owner: "FirstOwner", Name: "shared"}, {Owner: "SecondOwner", Name: "shared"}}
-
-	names, err := resolveRepositories(available, []string{available[1].FullName()})
-
-	if err != nil || !reflect.DeepEqual(names, []string{available[1].FullName()}) {
-		t.Fatalf("names = %v, err = %v", names, err)
+	if fullErr != nil || !reflect.DeepEqual(names, []string{available[1].FullName()}) {
+		t.Fatalf("names = %v, err = %v", names, fullErr)
 	}
 }

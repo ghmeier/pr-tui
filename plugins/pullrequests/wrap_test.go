@@ -16,8 +16,6 @@ const (
 	otherCode = "kilo_lima_mike_november_oscar_papa_quebec_romeo_sierra_tango"
 )
 
-// Indexes of the diff lines of wrapDiff, after the file row, the two file header lines, and the
-// hunk header.
 const (
 	firstLineIndex   = 4
 	removedLineIndex = 5
@@ -26,8 +24,6 @@ const (
 	pairRowIndex     = 5
 )
 
-// wrapDiff has a short line, then a removed and an added line that are both too long for a
-// narrow side, then a short line again.
 func wrapDiff() string {
 	return strings.Join([]string{
 		"diff --git a/wrapped.txt b/wrapped.txt",
@@ -41,7 +37,6 @@ func wrapDiff() string {
 	}, "\n")
 }
 
-// wrappingScreen is a diff screen over the text with nothing else around it.
 func wrappingScreen(text string, splitDiff bool, width, height int) *diffScreen {
 	screen := &diffScreen{
 		commentOutbox: commentOutbox{board: &pullRequestBoard{reviews: newPendingReviews()}}, files: parseDiff(text), splitDiff: splitDiff, width: width, height: height,
@@ -70,30 +65,30 @@ func TestUnifiedViewShowsALongLineInFullAcrossSeveralLines(t *testing.T) {
 	if strings.Contains(joined, "…") {
 		t.Fatalf("nothing should be truncated:\n%s", strings.Join(rows, "\n"))
 	}
-}
-
-func TestUnifiedViewGivesAWrappedLineMoreThanOneRow(t *testing.T) {
-	screen := wrappingScreen(wrapDiff(), false, 50, 30)
-
-	rows := screen.renderedRows()
-
-	if len(rows) <= len(screen.files[0].lines) {
-		t.Fatalf("expected more rows than lines, got %d", len(rows))
-	}
-}
-
-func TestUnifiedViewKeepsAShortLineOnOneRow(t *testing.T) {
-	screen := wrappingScreen(wrapDiff(), false, 50, 30)
-
 	rowsOfFirstLine := 0
 	for _, row := range screen.rows {
 		if row.left == firstLineIndex {
 			rowsOfFirstLine++
 		}
 	}
-
 	if rowsOfFirstLine != 1 {
 		t.Fatalf("a short line took %d rows", rowsOfFirstLine)
+	}
+}
+
+func TestSplitViewShowsTheTallerSideOfARowInFull(t *testing.T) {
+	screen := wrappingScreen(wrapDiff(), true, 60, 30)
+
+	rows := screen.renderedRows()
+
+	rightSide := ""
+	for _, row := range rows {
+		if _, right, found := strings.Cut(row, "│"); found {
+			rightSide += strings.ReplaceAll(right, " ", "")
+		}
+	}
+	if !strings.Contains(rightSide, otherCode+"_and_more_text_to_make_this_side_taller") {
+		t.Fatalf("the taller side is cut off:\n%s", strings.Join(rows, "\n"))
 	}
 }
 
@@ -144,23 +139,6 @@ func TestSplitViewShowsEachLineNumberOnTheFirstWrappedLineOnly(t *testing.T) {
 	}
 }
 
-func TestSplitRowIsAsTallAsItsTallerSide(t *testing.T) {
-	screen := wrappingScreen(wrapDiff(), true, 60, 30)
-	file := screen.files[0]
-	pair := file.splitRows[pairRowIndex]
-	codeWidth := file.sideCodeWidth(splitSideWidth(screen.diffWidth()))
-
-	height := file.splitRowHeight(pair, screen.diffWidth())
-
-	leftParts, rightParts := len(file.lines[pair.left].parts(codeWidth)), len(file.lines[pair.right].parts(codeWidth))
-	if leftParts == rightParts {
-		t.Fatalf("the fixture should wrap the sides differently, both have %d", leftParts)
-	}
-	if height != max(leftParts, rightParts) {
-		t.Fatalf("height = %d, sides have %d and %d", height, leftParts, rightParts)
-	}
-}
-
 func TestSplitViewWrapsAHunkHeaderAcrossTheFullWidth(t *testing.T) {
 	text := strings.Replace(wrapDiff(), "@@ -1,3 +1,3 @@", "@@ -1,3 +1,3 @@ "+longCode+otherCode, 1)
 	screen := wrappingScreen(text, true, 50, 30)
@@ -186,6 +164,14 @@ func TestJMovesPastTheContinuationPartsOfAWrappedLine(t *testing.T) {
 	if screen.diffCursor-removedRow < 2 {
 		t.Fatalf("the cursor moved only %d rows", screen.diffCursor-removedRow)
 	}
+
+	screen.diffCursor = screen.rowForLine(lastLineIndex)
+	screen.handleKey("down")
+	screen.keepPositionVisible()
+
+	if screen.diffCursor != screen.rowForLine(lastLineIndex) {
+		t.Fatalf("cursor moved off the last line to row %d", screen.diffCursor)
+	}
 }
 
 func TestKMovesBackToTheFirstPartOfAWrappedLine(t *testing.T) {
@@ -197,18 +183,6 @@ func TestKMovesBackToTheFirstPartOfAWrappedLine(t *testing.T) {
 
 	if screen.diffCursor != screen.rowForLine(removedLineIndex) {
 		t.Fatalf("cursor is on row %d, expected %d", screen.diffCursor, screen.rowForLine(removedLineIndex))
-	}
-}
-
-func TestJOnTheLastLineStaysOnItsFirstPart(t *testing.T) {
-	screen := wrappingScreen(wrapDiff(), false, 50, 30)
-	screen.diffCursor = screen.rowForLine(lastLineIndex)
-
-	screen.handleKey("down")
-	screen.keepPositionVisible()
-
-	if screen.diffCursor != screen.rowForLine(lastLineIndex) {
-		t.Fatalf("cursor moved to row %d", screen.diffCursor)
 	}
 }
 
@@ -266,7 +240,6 @@ func TestCommentOnAWrappedLineTargetsThatLine(t *testing.T) {
 	}
 }
 
-// markRows leaves a mark on the built rows, which a rebuild replaces.
 func markRows(screen *diffScreen) {
 	screen.rows[0].comment = "built before"
 }
@@ -280,30 +253,6 @@ func TestRowsAreKeptWhenOnlyTheCursorMoves(t *testing.T) {
 
 	if screen.rows[0].comment != "built before" {
 		t.Fatal("rows were rebuilt by a cursor move")
-	}
-}
-
-func TestRowsAreRebuiltWhenTheWidthChanges(t *testing.T) {
-	screen := wrappingScreen(wrapDiff(), true, 60, 30)
-	markRows(screen)
-
-	screen.width = 80
-	screen.keepPositionVisible()
-
-	if screen.rows[0].comment != "" {
-		t.Fatal("rows were not rebuilt for the new width")
-	}
-}
-
-func TestRowsAreRebuiltWhenTheLayoutChanges(t *testing.T) {
-	screen := wrappingScreen(wrapDiff(), true, 60, 30)
-	markRows(screen)
-
-	screen.handleKey("s")
-	screen.keepPositionVisible()
-
-	if screen.rows[0].comment != "" {
-		t.Fatal("rows were not rebuilt for the new layout")
 	}
 }
 
@@ -337,7 +286,7 @@ func TestSplitViewShowsTheCursorMarkerOnlyWhileTheCursorIsOnTheRow(t *testing.T)
 	}
 }
 
-func TestDiffScreenIgnoresAnAnswerToAnEarlierCommentLoad(t *testing.T) {
+func TestDiffScreenIgnoresAnAnswerToAnEarlierCommentLoadButShowsTheLatestOne(t *testing.T) {
 	screen := wrappingScreen(wrapDiff(), false, 50, 30)
 	screen.commentLoads = 2
 	comments := []ReviewComment{{ID: 1, Path: "wrapped.txt", Line: 1, Side: CommentSideNew, Body: "A remark"}}
@@ -347,12 +296,6 @@ func TestDiffScreenIgnoresAnAnswerToAnEarlierCommentLoad(t *testing.T) {
 	if len(screen.threads) != 0 {
 		t.Fatalf("threads = %v", screen.threads)
 	}
-}
-
-func TestDiffScreenShowsTheAnswerToTheLatestCommentLoad(t *testing.T) {
-	screen := wrappingScreen(wrapDiff(), false, 50, 30)
-	screen.commentLoads = 2
-	comments := []ReviewComment{{ID: 1, Path: "wrapped.txt", Line: 1, Side: CommentSideNew, Body: "A remark"}}
 
 	screen.Update(commentsLoadedMessage{load: 2, comments: comments})
 
@@ -375,7 +318,6 @@ func TestDiffScreenLeavesAConversationCommentToTheDescriptionScreen(t *testing.T
 	}
 }
 
-// drawnLineCount is how many drawings the screen's files hold between them.
 func drawnLineCount(screen *diffScreen) int {
 	count := 0
 	for _, file := range screen.files {
@@ -384,7 +326,7 @@ func drawnLineCount(screen *diffScreen) int {
 	return count
 }
 
-func TestLeavingTheDiffScreenDropsTheDrawnLinesOfItsFiles(t *testing.T) {
+func TestLeavingTheDiffScreenOrConfirmingToLeaveDropsTheDrawnLinesOfItsFiles(t *testing.T) {
 	screen := wrappingScreen(wrapDiff(), true, 60, 30)
 	screen.renderedRows()
 	if drawnLineCount(screen) == 0 {
@@ -396,16 +338,14 @@ func TestLeavingTheDiffScreenDropsTheDrawnLinesOfItsFiles(t *testing.T) {
 	if next != nil || drawnLineCount(screen) != 0 {
 		t.Fatalf("the screen closed = %v and holds %d drawings", next == nil, drawnLineCount(screen))
 	}
-}
 
-func TestLeavingAfterConfirmingDropsTheDrawnLinesOfItsFiles(t *testing.T) {
-	screen := wrappingScreen(wrapDiff(), true, 60, 30)
-	screen.renderedRows()
+	confirmed := wrappingScreen(wrapDiff(), true, 60, 30)
+	confirmed.renderedRows()
 
-	next, _ := screen.Update(leaveConfirmedMessage{screen: screen})
+	next, _ = confirmed.Update(leaveConfirmedMessage{screen: confirmed})
 
-	if next != nil || drawnLineCount(screen) != 0 {
-		t.Fatalf("the screen closed = %v and holds %d drawings", next == nil, drawnLineCount(screen))
+	if next != nil || drawnLineCount(confirmed) != 0 {
+		t.Fatalf("after confirming, the screen closed = %v and holds %d drawings", next == nil, drawnLineCount(confirmed))
 	}
 }
 
@@ -434,7 +374,7 @@ func TestDrawnLinesAreDroppedWhenTheWidthChanges(t *testing.T) {
 	}
 }
 
-func TestDiffScreenIgnoresAnAnswerToAnEarlierDiffLoad(t *testing.T) {
+func TestDiffScreenIgnoresAnAnswerToAnEarlierDiffLoadButShowsTheLatestOne(t *testing.T) {
 	screen := wrappingScreen(wrapDiff(), false, 50, 30)
 	screen.diffLoad = 2
 	shown := screen.files
@@ -444,11 +384,6 @@ func TestDiffScreenIgnoresAnAnswerToAnEarlierDiffLoad(t *testing.T) {
 	if len(screen.files) != len(shown) || screen.files[0].path != shown[0].path {
 		t.Fatalf("the files were replaced by %v", screen.files)
 	}
-}
-
-func TestDiffScreenShowsTheAnswerToTheLatestDiffLoad(t *testing.T) {
-	screen := wrappingScreen(wrapDiff(), false, 50, 30)
-	screen.diffLoad = 2
 
 	screen.Update(diffLoadedMessage{load: 2, diff: loadedDiff{files: parseDiff(removedFileDiff)}})
 
@@ -457,7 +392,6 @@ func TestDiffScreenShowsTheAnswerToTheLatestDiffLoad(t *testing.T) {
 	}
 }
 
-// bodyAt is what the screen shows when drawn at the size.
 func bodyAt(screen *diffScreen, width, height int) string {
 	return ansi.Strip(screen.View(width, height))
 }

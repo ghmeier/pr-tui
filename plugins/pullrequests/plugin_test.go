@@ -40,21 +40,27 @@ func TestSetupRegistersTheBoardUnderTheNameOtherPluginsUse(t *testing.T) {
 	}
 }
 
-func TestSetupRejectsAnUnknownKeyOfItsTableNamingTheFileOnce(t *testing.T) {
+func TestSetupRejectsConfigurationItCannotUseAndNamesTheProblem(t *testing.T) {
 	registerTestProvider(t, "fake", func(SectionDecoder) (Provider, error) { return newFakeProvider(), nil })
-	pullRequests := &pullRequestsPlugin{}
-
-	_, err := newHostFromText(t, "[pull_requests]\nprovider = \"fake\"\nclone_rot = \"~/code\"\n", pullRequests)
-
-	if err == nil || !strings.Contains(err.Error(), "clone_rot") || strings.Count(err.Error(), "config.toml") != 1 {
-		t.Fatalf("error = %v", err)
+	cases := []struct {
+		name          string
+		text          string
+		mentions      string
+		fileMentioned int
+	}{
+		{"unknown key", "[pull_requests]\nprovider = \"fake\"\nclone_rot = \"~/code\"\n", "clone_rot", 1},
+		{"unregistered provider", "[pull_requests]\nprovider = \"gitlab\"\n", `"gitlab"`, -1},
 	}
-}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			_, err := newHostFromText(t, testCase.text, &pullRequestsPlugin{})
 
-func TestSetupFailsWhenTheProviderIsNotRegistered(t *testing.T) {
-	_, err := newHostFromText(t, "[pull_requests]\nprovider = \"gitlab\"\n", &pullRequestsPlugin{})
-
-	if err == nil || !strings.Contains(err.Error(), `"gitlab"`) {
-		t.Fatalf("error = %v", err)
+			if err == nil || !strings.Contains(err.Error(), testCase.mentions) {
+				t.Fatalf("error = %v", err)
+			}
+			if testCase.fileMentioned >= 0 && strings.Count(err.Error(), "config.toml") != testCase.fileMentioned {
+				t.Fatalf("error = %v, expected the file named %d time(s)", err, testCase.fileMentioned)
+			}
+		})
 	}
 }

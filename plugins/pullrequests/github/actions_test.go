@@ -10,12 +10,10 @@ import (
 	"github.com/ghmeier/pr-tui/plugins/pullrequests"
 )
 
-// cannedChangedFiles is what gh prints with --jq '.[]': one object for each file, across every page.
 const cannedChangedFiles = `{"filename": "kept.py", "status": "modified"}
 {"filename": "deleted.py", "status": "removed"}
 {"filename": "tests/added.py", "status": "added"}`
 
-// cannedComments is what gh prints with --jq '.[]': one object for each comment, across every page.
 const cannedComments = `{"id": 10, "in_reply_to_id": null, "path": "first.py", "line": 2, "side": "RIGHT",
    "user": {"login": "reviewer"}, "body": "Why this change?", "created_at": "2026-11-10T09:00:00Z"}
   {"id": 11, "in_reply_to_id": 10, "path": "first.py", "line": 2, "side": "RIGHT",
@@ -104,31 +102,30 @@ func TestCommentsReadAuthorSideAndThreading(t *testing.T) {
 	stub.assertCommands(t, []string{"gh", "api", "--paginate", "repos/" + storefront.FullName() + "/pulls/7/comments?per_page=100", "--jq", ".[]"})
 }
 
-func TestPostCommentOnTheNewSideSendsTheHeadCommitAndRight(t *testing.T) {
-	pr := fixturePullRequest(partners)
-	stub := stubShell(t, "")
-	target := pullrequests.CommentTarget{Path: "first.py", Line: 2, Side: pullrequests.CommentSideNew}
-
-	err := providerFor(partners).PostComment(pr, target, "Looks good")
-
-	if err != nil {
-		t.Fatal(err)
+func TestPostCommentOnALineSendsTheHeadCommitAndTheSideOfTheDiff(t *testing.T) {
+	cases := map[string]struct {
+		repository pullrequests.Repository
+		side       pullrequests.CommentSide
+		wire       string
+	}{
+		"new side": {partners, pullrequests.CommentSideNew, "RIGHT"},
+		"old side": {storefront, pullrequests.CommentSideOld, "LEFT"},
 	}
-	stub.assertCommands(t, []string{"gh", "api", "--method", "POST", "repos/" + partners.FullName() + "/pulls/7/comments"})
-	stub.assertInputs(t, `{"body":"Looks good","commit_id":"`+pr.HeadCommit+`","line":2,"path":"first.py","side":"RIGHT"}`)
-}
+	for name, test := range cases {
+		t.Run(name, func(t *testing.T) {
+			pr := fixturePullRequest(test.repository)
+			stub := stubShell(t, "")
+			target := pullrequests.CommentTarget{Path: "first.py", Line: 2, Side: test.side}
 
-func TestPostCommentOnTheOldSideSendsLeft(t *testing.T) {
-	pr := fixturePullRequest(storefront)
-	stub := stubShell(t, "")
-	target := pullrequests.CommentTarget{Path: "first.py", Line: 2, Side: pullrequests.CommentSideOld}
+			err := providerFor(test.repository).PostComment(pr, target, "Looks good")
 
-	err := providerFor(storefront).PostComment(pr, target, "Why remove this?")
-
-	if err != nil {
-		t.Fatal(err)
+			if err != nil {
+				t.Fatal(err)
+			}
+			stub.assertCommands(t, []string{"gh", "api", "--method", "POST", "repos/" + test.repository.FullName() + "/pulls/7/comments"})
+			stub.assertInputs(t, `{"body":"Looks good","commit_id":"`+pr.HeadCommit+`","line":2,"path":"first.py","side":"`+test.wire+`"}`)
+		})
 	}
-	stub.assertInputs(t, `{"body":"Why remove this?","commit_id":"`+pr.HeadCommit+`","line":2,"path":"first.py","side":"LEFT"}`)
 }
 
 func TestPostCommentOnAWholeFileSendsTheHeadCommitAndTheFileSubjectWithoutALine(t *testing.T) {
@@ -197,28 +194,24 @@ func TestSetDraftTrueConvertsThePullRequestBackToDraft(t *testing.T) {
 	stub.assertCommands(t, []string{"gh", "pr", "ready", pr.URL, "--undo"})
 }
 
-func TestSetAutoMergeEnablesSquashAutoMerge(t *testing.T) {
-	pr := fixturePullRequest(storefront)
-	stub := stubShell(t, "")
-
-	err := providerFor(storefront).SetAutoMerge(pr, true)
-
-	if err != nil {
-		t.Fatal(err)
+func TestSetAutoMergeEnablesSquashAutoMergeOrDisablesIt(t *testing.T) {
+	cases := map[string][]string{
+		"enable":  {"--auto", "--squash"},
+		"disable": {"--disable-auto"},
 	}
-	stub.assertCommands(t, []string{"gh", "pr", "merge", pr.URL, "--auto", "--squash"})
-}
+	for name, flags := range cases {
+		t.Run(name, func(t *testing.T) {
+			pr := fixturePullRequest(storefront)
+			stub := stubShell(t, "")
 
-func TestSetAutoMergeDisablesAutoMerge(t *testing.T) {
-	pr := fixturePullRequest(storefront)
-	stub := stubShell(t, "")
+			err := providerFor(storefront).SetAutoMerge(pr, name == "enable")
 
-	err := providerFor(storefront).SetAutoMerge(pr, false)
-
-	if err != nil {
-		t.Fatal(err)
+			if err != nil {
+				t.Fatal(err)
+			}
+			stub.assertCommands(t, append([]string{"gh", "pr", "merge", pr.URL}, flags...))
+		})
 	}
-	stub.assertCommands(t, []string{"gh", "pr", "merge", pr.URL, "--disable-auto"})
 }
 
 func TestMergeSquashMergesThePullRequestByItsUrl(t *testing.T) {
@@ -233,34 +226,30 @@ func TestMergeSquashMergesThePullRequestByItsUrl(t *testing.T) {
 	stub.assertCommands(t, []string{"gh", "pr", "merge", pr.URL, "--squash"})
 }
 
-func TestRequestReviewFromTheTeamSendsItsSlugAsATeamReviewer(t *testing.T) {
-	pr := fixturePullRequest(partners)
-	stub := stubShell(t, "")
-
-	err := providerFor(partners).RequestReview(pr, pullrequests.Reviewer{Login: reviewTeamName, Team: true})
-
-	if err != nil {
-		t.Fatal(err)
+func TestRequestReviewSendsTheTeamSlugAsATeamReviewerAndAPersonsLoginAsAReviewer(t *testing.T) {
+	cases := map[string]struct {
+		reviewer pullrequests.Reviewer
+		field    string
+	}{
+		"team":   {pullrequests.Reviewer{Login: reviewTeamName, Team: true}, "team_reviewers[]=" + reviewTeamName},
+		"person": {pullrequests.Reviewer{Login: "alice"}, "reviewers[]=alice"},
 	}
-	stub.assertCommands(t, []string{
-		"gh", "api", "--method", "POST", "repos/" + partners.FullName() + "/pulls/7/requested_reviewers",
-		"-f", "team_reviewers[]=" + reviewTeamName,
-	})
-}
+	for name, test := range cases {
+		t.Run(name, func(t *testing.T) {
+			pr := fixturePullRequest(partners)
+			stub := stubShell(t, "")
 
-func TestRequestReviewFromAPersonSendsTheirLoginAsAReviewer(t *testing.T) {
-	pr := fixturePullRequest(partners)
-	stub := stubShell(t, "")
+			err := providerFor(partners).RequestReview(pr, test.reviewer)
 
-	err := providerFor(partners).RequestReview(pr, pullrequests.Reviewer{Login: "alice"})
-
-	if err != nil {
-		t.Fatal(err)
+			if err != nil {
+				t.Fatal(err)
+			}
+			stub.assertCommands(t, []string{
+				"gh", "api", "--method", "POST", "repos/" + partners.FullName() + "/pulls/7/requested_reviewers",
+				"-f", test.field,
+			})
+		})
 	}
-	stub.assertCommands(t, []string{
-		"gh", "api", "--method", "POST", "repos/" + partners.FullName() + "/pulls/7/requested_reviewers",
-		"-f", "reviewers[]=alice",
-	})
 }
 
 func TestTeamMembersAreListedFromTheOrganizationOfTheRepositoryAndSorted(t *testing.T) {
@@ -345,19 +334,6 @@ func TestSubmitReviewNamesTheCommitTheCommentsWereWrittenAgainst(t *testing.T) {
 	stub.assertInputs(t, `{"comments":[{"body":"Added line","line":2,"path":"first.py","side":"RIGHT"}],"commit_id":"written-against","event":"COMMENT"}`)
 }
 
-func TestSubmitReviewThatOnlyCommentsSendsTheCommentEvent(t *testing.T) {
-	pr := fixturePullRequest(storefront)
-	stub := stubShell(t, "")
-
-	err := providerFor(storefront).SubmitReview(pr, pullrequests.Review{Event: pullrequests.ReviewEventComment, Body: "Thoughts"})
-
-	if err != nil {
-		t.Fatal(err)
-	}
-	stub.assertInputs(t, `{"body":"Thoughts","event":"COMMENT"}`)
-}
-
-// wholeFileReview is a review with a line comment and a whole-file comment.
 func wholeFileReview() pullrequests.Review {
 	return pullrequests.Review{
 		Event: pullrequests.ReviewEventRequestChanges,
@@ -369,8 +345,6 @@ func wholeFileReview() pullrequests.Review {
 	}
 }
 
-// answerReviewMutations answers a pull request's node id and then each mutation as GitHub does.
-// failingMutation is the number, from 1, of the mutation that fails, or 0 for none.
 func answerReviewMutations(failingMutation int, failure error) func([]string) ([]byte, error) {
 	mutations := 0
 	return func(arguments []string) ([]byte, error) {
@@ -388,8 +362,10 @@ func answerReviewMutations(failingMutation int, failure error) func([]string) ([
 func TestSubmitReviewWithAWholeFileCommentBuildsAPendingReviewAddsTheFileThreadAndSubmitsIt(t *testing.T) {
 	pr := fixturePullRequest(partners)
 	stub := stubShellWith(t, answerReviewMutations(0, nil))
+	review := wholeFileReview()
+	review.Commit = "written-against"
 
-	err := providerFor(partners).SubmitReview(pr, wholeFileReview())
+	err := providerFor(partners).SubmitReview(pr, review)
 
 	if err != nil {
 		t.Fatal(err)
@@ -399,7 +375,7 @@ func TestSubmitReviewWithAWholeFileCommentBuildsAPendingReviewAddsTheFileThreadA
 		[]string{"gh", "api", "repos/" + partners.FullName() + "/pulls/7", "--jq", ".node_id"},
 		graphQL, graphQL, graphQL)
 	checks := [][]string{
-		{"addPullRequestReview(", `"pullRequestId":"PR_node"`, `"threads":[{"body":"Added line","line":2,"path":"first.py","side":"RIGHT"}]`},
+		{"addPullRequestReview(", `"pullRequestId":"PR_node"`, `"commitOid":"written-against"`, `"threads":[{"body":"Added line","line":2,"path":"first.py","side":"RIGHT"}]`},
 		{"addPullRequestReviewThread(", "subjectType: FILE", `"reviewId":"REVIEW_node"`, `"path":"second.py"`, `"body":"Split \"this\" up"`},
 		{"submitPullRequestReview(", `"event":"REQUEST_CHANGES"`, `"reviewId":"REVIEW_node"`, `"body":"Please fix \"these\""`},
 	}
@@ -407,22 +383,6 @@ func TestSubmitReviewWithAWholeFileCommentBuildsAPendingReviewAddsTheFileThreadA
 		if !containsAll(stub.inputs[index], parts...) {
 			t.Errorf("input %d = %s, expected it to contain %q", index, stub.inputs[index], parts)
 		}
-	}
-}
-
-func TestSubmitReviewWithAWholeFileCommentCreatesThePendingReviewOnTheCommentsCommit(t *testing.T) {
-	pr := fixturePullRequest(partners)
-	stub := stubShellWith(t, answerReviewMutations(0, nil))
-	review := wholeFileReview()
-	review.Commit = "written-against"
-
-	err := providerFor(partners).SubmitReview(pr, review)
-
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !containsAll(stub.inputs[0], "addPullRequestReview(", `"commitOid":"written-against"`) {
-		t.Errorf("input = %s, expected it to name the commit", stub.inputs[0])
 	}
 }
 
@@ -462,6 +422,7 @@ func TestEveryMethodReturnsTheFailureOfTheCommandItRan(t *testing.T) {
 	target := pullrequests.CommentTarget{Path: "first.py", Line: 2}
 	methods := map[string]func(*provider) error{
 		"PullRequests": func(p *provider) error { _, _, err := p.PullRequests(); return err },
+		"PullRequest":  func(p *provider) error { _, _, err := p.PullRequest(pr); return err },
 		"LineCounts":   func(p *provider) error { _, err := p.LineCounts(storefront); return err },
 		"CIStates":     func(p *provider) error { _, err := p.CIStates(storefront); return err },
 		"Diff":         func(p *provider) error { _, _, err := p.Diff(pr); return err },

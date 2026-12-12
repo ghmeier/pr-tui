@@ -20,11 +20,9 @@ type (
 	}
 	conversationLoadedMessage struct {
 		pullRequest PullRequest
-		// load numbers the request that this answers, so that a slower answer to an earlier one
-		// does not replace a later one.
-		load    int
-		entries []ConversationEntry
-		err     error
+		load        int
+		entries     []ConversationEntry
+		err         error
 	}
 	descriptionSavedMessage struct {
 		pullRequest PullRequest
@@ -47,9 +45,6 @@ func (board *pullRequestBoard) loadConversation(pr PullRequest, load int) tea.Cm
 	}
 }
 
-// updateDescription saves the title and the body. A failure is also put on the board as a notice,
-// because the screen that would have told the person about it may have been closed by the time it
-// arrives.
 func (board *pullRequestBoard) updateDescription(selection plugin.Selection, description Description) tea.Cmd {
 	pr := pullRequestOf(selection)
 	return func() tea.Msg {
@@ -62,39 +57,25 @@ func (board *pullRequestBoard) updateDescription(selection plugin.Selection, des
 	}
 }
 
-// descriptionScreen shows a pull request's description as rendered markdown, and lets the title
-// and the description be edited together in the user's editor.
 type descriptionScreen struct {
 	commentOutbox
-	width  int
-	height int
-	// title is the title as loaded or last saved. It is empty until the description has loaded.
-	title string
-	body  string
-	// failedEdit is the text of an edit that could not be saved, which the next edit starts from
-	// so that it is not lost. It is empty when there is none.
-	failedEdit string
-	// descriptionLines is nil until the description has loaded. The conversation is laid out after
-	// it in lines, so that the comments can arrive without moving what is being read above them.
-	descriptionLines []string
-	lines            []string
-	// conversation is empty until it has loaded, and is kept while it loads again.
+	width               int
+	height              int
+	title               string
+	body                string
+	failedEdit          string
+	descriptionLines    []string
+	lines               []string
 	conversation        []ConversationEntry
 	conversationLoaded  bool
 	conversationFailure string
-	// conversationLoads counts the fetches of the conversation, and only the answer to the latest
-	// one is shown.
-	conversationLoads int
-	// renderedWidth is the width the lines were wrapped for.
-	renderedWidth int
-	loading       bool
-	viewport      ui.Viewport
-	mouse         ui.LineMouse
-	// selected is the index of the conversation entry that a comment would reply to, or -1 for
-	// none. headerLines holds the index in lines of each entry's header, so that selecting an entry
-	// can mark it and scroll to it without laying the whole conversation out again.
-	selected    int
-	headerLines []int
+	conversationLoads   int
+	renderedWidth       int
+	loading             bool
+	viewport            ui.Viewport
+	mouse               ui.LineMouse
+	selected            int
+	headerLines         []int
 }
 
 func (board *pullRequestBoard) newDescriptionScreen(selection plugin.Selection) *descriptionScreen {
@@ -103,7 +84,6 @@ func (board *pullRequestBoard) newDescriptionScreen(selection plugin.Selection) 
 	}
 }
 
-// loadConversation fetches the conversation, and makes any fetch started before this one stale.
 func (screen *descriptionScreen) loadConversation() tea.Cmd {
 	screen.conversationLoads++
 	return screen.board.loadConversation(screen.pullRequest, screen.conversationLoads)
@@ -148,9 +128,6 @@ func (screen *descriptionScreen) layOut() {
 	}
 }
 
-// renderConversation lists the comments under a heading that also says when there are none, when
-// they are still loading, or when they could not be loaded. It also returns where each entry's
-// header is among the lines.
 func (screen *descriptionScreen) renderConversation() (lines []string, headers []int) {
 	heading := ui.BoldStyle.Render("Comments")
 	switch {
@@ -171,8 +148,6 @@ func (screen *descriptionScreen) renderConversation() (lines []string, headers [
 	return lines, headers
 }
 
-// entryHeader is the entry's header, marked when the entry is selected. Every header leaves room
-// for the marker so that selecting does not move the text.
 func (screen *descriptionScreen) entryHeader(index int) string {
 	marker := "  "
 	if index == screen.selected {
@@ -181,7 +156,6 @@ func (screen *descriptionScreen) entryHeader(index int) string {
 	return marker + screen.conversation[index].header()
 }
 
-// selectEntry moves the selection by one entry, from none to the first and back, and scrolls to it.
 func (screen *descriptionScreen) selectEntry(step int) {
 	if len(screen.headerLines) == 0 {
 		return
@@ -198,8 +172,6 @@ func (screen *descriptionScreen) selectEntry(step int) {
 	}
 }
 
-// scrollToEntry shows the whole header of the entry and as much of the rest of it as fits,
-// moving the view as little as possible.
 func (screen *descriptionScreen) scrollToEntry(index int) {
 	header, last := screen.headerLines[index], len(screen.lines)-1
 	if index+1 < len(screen.headerLines) {
@@ -220,7 +192,6 @@ func (entry ConversationEntry) header() string {
 	return authorHeading(entry.Author, entry.Created)
 }
 
-// label is how a review's state reads next to its author, or "" for a plain comment.
 func (state ReviewState) label() string {
 	switch state {
 	case ReviewStateApproved:
@@ -233,20 +204,15 @@ func (state ReviewState) label() string {
 	return ""
 }
 
-// edit opens the title and the description in the editor laid out like a commit message, or
-// the last edit that could not be saved.
 func (screen *descriptionScreen) edit() tea.Cmd {
 	text := cmp.Or(screen.failedEdit, formatEditableDescription(Description{Title: screen.title, Body: screen.body}))
 	return screen.selection.Run(plugin.Effect{Edit: &plugin.Edit{Text: text, Done: screen.finishEditing}})
 }
 
-// formatEditableDescription lays the title and the body out as the editor shows them. It is
-// the inverse of parseEditedDescription.
 func formatEditableDescription(description Description) string {
 	return description.Title + "\n\n" + description.Body
 }
 
-// parseEditedDescription reads the first line as the title and the rest as the body.
 func parseEditedDescription(text string) Description {
 	title, body, _ := strings.Cut(text, "\n")
 	return Description{Title: strings.TrimSpace(title), Body: strings.TrimSpace(body)}
@@ -266,8 +232,6 @@ func (screen *descriptionScreen) finishEditing(edited string) tea.Cmd {
 
 const conversationCommentQuoteLines = 5
 
-// conversationTarget is where a comment goes and what the editor opens with: a reply to the
-// selected entry that quotes the start of it, or an empty comment when none is selected.
 func (screen *descriptionScreen) conversationTarget() (target CommentTarget, prefill string) {
 	target = CommentTarget{Conversation: true}
 	if screen.selected < 0 {
@@ -290,8 +254,6 @@ func (screen *descriptionScreen) conversationTarget() (target CommentTarget, pre
 	return target, "@" + entry.Author + "\n\n" + strings.Join(quoted, "\n") + "\n\n"
 }
 
-// comment writes a comment on the conversation in the editor, starting from a quote of the
-// selected entry or from the text kept from the last try.
 func (screen *descriptionScreen) comment() tea.Cmd {
 	target, prefill := screen.conversationTarget()
 	return screen.editComment(cmp.Or(screen.keptComments[target].body, prefill), func(text string) tea.Cmd {
@@ -303,8 +265,6 @@ func (screen *descriptionScreen) comment() tea.Cmd {
 	})
 }
 
-// Update ignores messages about other pull requests, because screens are given every message
-// that the host does not handle.
 func (screen *descriptionScreen) Update(message tea.Msg) (plugin.Screen, tea.Cmd) {
 	next, command := screen.update(message)
 	screen.viewport.Clamp(len(screen.lines), screen.rows())
@@ -361,7 +321,6 @@ func (screen *descriptionScreen) update(message tea.Msg) (plugin.Screen, tea.Cmd
 	return screen, nil
 }
 
-// handleMouse scrolls with the wheel, and selects and copies lines with the left button.
 func (screen *descriptionScreen) handleMouse(event tea.MouseMsg) tea.Cmd {
 	lines := screen.lines
 	if screen.loading {
@@ -403,7 +362,6 @@ func (screen *descriptionScreen) handleKey(key string) (plugin.Screen, tea.Cmd) 
 	return screen, nil
 }
 
-// View adopts the size it is drawn at, and wraps the markdown again when the width changed.
 func (screen *descriptionScreen) View(width, height int) string {
 	screen.width, screen.height = width, height
 	if !screen.loading && screen.renderedWidth != width {

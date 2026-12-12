@@ -23,21 +23,14 @@ var (
 
 var errorFromGh = errors.New("gh failed")
 
-// stubbedGh is what the stubbed shell saw and what the test wants it to answer.
 type stubbedGh struct {
-	// mutex guards the recorded calls, because Conversation runs two commands at once.
-	mutex sync.Mutex
-	// commands are the arguments of every call, without the temporary file given to --input.
-	commands [][]string
-	// inputs are the contents of each temporary file given to --input, in call order.
-	inputs []string
-	// inputPaths are those temporary files, to check they are cleaned up.
+	mutex      sync.Mutex
+	commands   [][]string
+	inputs     []string
 	inputPaths []string
 	respond    func(arguments []string) ([]byte, error)
 }
 
-// stubShell replaces shell.Run so that no test reaches GitHub. The response is the same for
-// every call.
 func stubShell(t *testing.T, response string) *stubbedGh {
 	t.Helper()
 	return stubShellWith(t, func([]string) ([]byte, error) { return []byte(response), nil })
@@ -72,7 +65,6 @@ func (stub *stubbedGh) assertCommands(t *testing.T, expected ...[]string) {
 	}
 }
 
-// assertCommandsInAnyOrder is for calls that run at the same time.
 func (stub *stubbedGh) assertCommandsInAnyOrder(t *testing.T, expected ...[]string) {
 	t.Helper()
 	remaining := slices.Clone(stub.commands)
@@ -100,7 +92,6 @@ func (stub *stubbedGh) assertInputs(t *testing.T, expected ...string) {
 	}
 }
 
-// providerFor is a provider over the given repositories with the review team configured.
 func providerFor(repositories ...pullrequests.Repository) *provider {
 	return &provider{repositories: repositories, reviewTeam: reviewTeamName}
 }

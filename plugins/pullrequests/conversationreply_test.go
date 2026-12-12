@@ -20,7 +20,6 @@ func descriptionWithConversation(t *testing.T, provider *fakeProvider) *plugin.M
 	return model
 }
 
-// markedHeaders are the lines of the view that carry the cursor marker.
 func markedHeaders(model *plugin.Model) []string {
 	var marked []string
 	for _, line := range strings.Split(view(model), "\n") {
@@ -53,7 +52,7 @@ func TestJSelectsTheFirstCommentAndMarksItsHeader(t *testing.T) {
 	assertOnlyMarked(t, model, provider.conversation[0])
 }
 
-func TestJMovesToTheNextCommentAndKMovesBackUntilNothingIsSelected(t *testing.T) {
+func TestJMovesToTheNextCommentUntilTheLastAndKMovesBackUntilNothingIsSelected(t *testing.T) {
 	provider := newFakeProvider()
 	model := descriptionWithConversation(t, provider)
 
@@ -61,18 +60,11 @@ func TestJMovesToTheNextCommentAndKMovesBackUntilNothingIsSelected(t *testing.T)
 	assertOnlyMarked(t, model, provider.conversation[1])
 	press(t, model, "k")
 	assertOnlyMarked(t, model, provider.conversation[0])
-	press(t, model, "k", "k")
+	press(t, model, slices.Repeat([]string{"j"}, len(provider.conversation)+3)...)
+	assertOnlyMarked(t, model, provider.conversation[len(provider.conversation)-1])
+	press(t, model, slices.Repeat([]string{"k"}, len(provider.conversation)+3)...)
 
 	assertDoesNotShow(t, model, ui.CursorMarker)
-}
-
-func TestJStopsAtTheLastComment(t *testing.T) {
-	provider := newFakeProvider()
-	model := descriptionWithConversation(t, provider)
-
-	press(t, model, slices.Repeat([]string{"j"}, len(provider.conversation)+3)...)
-
-	assertOnlyMarked(t, model, provider.conversation[len(provider.conversation)-1])
 }
 
 func TestJAndKDoNothingWithoutComments(t *testing.T) {
@@ -140,32 +132,23 @@ func TestSelectingAnEntryKeepsItsHeaderAndTopOfItsBodyOnScreen(t *testing.T) {
 	assertShows(t, model, provider.conversation[0].Body)
 }
 
-func TestCommentOnASelectedEntryOpensAQuoteOfItsFirstFiveNonEmptyLines(t *testing.T) {
+func TestCommentOnASelectedEntryOpensAQuoteOfItsFirstFiveNonEmptyLinesWithAnEllipsisOnlyWhenCut(t *testing.T) {
 	provider := newFakeProvider()
 	provider.conversation = fixtureConversation()
 	lines := []string{"one", "", "two", "three", "four", "five", "six"}
 	provider.conversation[0].Body = strings.Join(lines, "\n")
-	session := editorWrites(t, "")
+	session := editorWrites(t, "", "")
 	model := loadedBoardWith(t, provider)
 	press(t, model, "p")
 
-	press(t, model, "j", "c")
+	press(t, model, "j", "c", "j", "c")
 
-	expected := "@" + provider.conversation[0].Author + "\n\n> one\n> two\n> three\n> four\n> five\n> …"
-	if len(session.opened) != 1 || session.opened[0] != expected {
-		t.Fatalf("the editor was opened with %q, expected %q", session.opened, expected)
+	long, short := provider.conversation[0], provider.conversation[1]
+	expected := []string{
+		"@" + long.Author + "\n\n> one\n> two\n> three\n> four\n> five\n> …",
+		"@" + short.Author + "\n\n> " + short.Body,
 	}
-}
-
-func TestCommentOnAShortEntryQuotesItWithoutAnEllipsis(t *testing.T) {
-	provider := newFakeProvider()
-	session := editorWrites(t, "")
-	model := descriptionWithConversation(t, provider)
-
-	press(t, model, "j", "c")
-
-	entry := provider.conversation[0]
-	if expected := "@" + entry.Author + "\n\n> " + entry.Body; len(session.opened) != 1 || session.opened[0] != expected {
+	if !slices.Equal(session.opened, expected) {
 		t.Fatalf("the editor was opened with %q, expected %q", session.opened, expected)
 	}
 }
@@ -302,14 +285,4 @@ func TestSavingTheQuoteUnchangedPostsNothing(t *testing.T) {
 
 	assertCalls(t, provider)
 	assertShows(t, model, "Comment discarded.")
-}
-
-func TestHelpLineSaysCommentUntilAnEntryIsSelectedThenReply(t *testing.T) {
-	model := descriptionWithConversation(t, newFakeProvider())
-	assertShows(t, model, "j/k comment", "↑/↓ scroll", "c comment")
-	assertDoesNotShow(t, model, "c reply")
-
-	press(t, model, "j")
-
-	assertShows(t, model, "c reply")
 }

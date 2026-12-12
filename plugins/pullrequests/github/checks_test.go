@@ -21,8 +21,6 @@ var (
 	recentlyPushed            = []string{"acme/one", "acme/two"}
 )
 
-// answers makes a stubbed gh that replies to the commands it has a text for, and fails every
-// other one, including those given nil.
 func answers(t *testing.T, replies map[string]any) *stubbedGh {
 	t.Helper()
 	return stubShellWith(t, func(arguments []string) ([]byte, error) {

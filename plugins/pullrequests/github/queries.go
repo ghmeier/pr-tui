@@ -11,23 +11,17 @@ import (
 	"github.com/ghmeier/pr-tui/plugins/pullrequests"
 )
 
-// recentOpenPullRequests selects the open pull requests that every query of a repository lists. The
-// most recently updated come first, so that a repository with more than the limit still lists the
-// ones people are working on.
+// GitHub returns at most 100 pull requests per query, so the order decides which ones a large repository lists.
 const recentOpenPullRequests = `pullRequests(states: OPEN, first: 100, orderBy: {field: UPDATED_AT, direction: DESC})`
 
-// openPullRequestCountMargin leaves room for pull requests opened since the last board load, and
-// the bounds keep a page from being pointless to ask for or larger than GitHub allows.
 const (
 	openPullRequestCountMargin = 5
 	smallestTimelinePage       = 10
-	largestTimelinePage        = 100
+	// 100 is GitHub's maximum page size.
+	largestTimelinePage = 100
 )
 
-// timelinePageSize is how many pull requests of a repository the timeline asks for. GitHub charges
-// for the items a page could hold, so a page sized to the repository's open pull requests costs far
-// less than the largest page. Before the board has loaded, the count is unknown and the largest
-// page is used.
+// GitHub charges for the items a page could hold, so a smaller page costs less.
 func (github *provider) timelinePageSize(source pullrequests.Repository) int {
 	github.mutex.Lock()
 	defer github.mutex.Unlock()
@@ -140,7 +134,7 @@ type authorNode struct {
 	Typename string `json:"__typename"`
 }
 
-// login is the author's login, or the one GitHub shows for an account that no longer exists.
+// GitHub shows "ghost" for a deleted account, which arrives as a null author.
 func (author *authorNode) login() string {
 	if author == nil {
 		return "ghost"
@@ -208,8 +202,6 @@ func (node pullRequestNode) pullRequest(source pullrequests.Repository) pullrequ
 	return result
 }
 
-// PullRequests asks for every repository in one query. The owner is written into each
-// alias, because the repositories may belong to different owners.
 func (github *provider) PullRequests() (pullRequests []pullrequests.PullRequest, viewer string, err error) {
 	var selections strings.Builder
 	for index, source := range github.repositories {
@@ -249,8 +241,6 @@ func (github *provider) PullRequests() (pullRequests []pullrequests.PullRequest,
 	return pullRequests, viewerNode.Login, nil
 }
 
-// PullRequest asks for one pull request again, to refresh a row without loading every
-// repository. A pull request that was merged or closed is no longer open.
 func (github *provider) PullRequest(pr pullrequests.PullRequest) (pullrequests.PullRequest, bool, error) {
 	output, err := shell.Run(
 		"gh", "api", "graphql", "-f", "query="+pullRequestQuery,
@@ -278,8 +268,7 @@ func (github *provider) PullRequest(pr pullrequests.PullRequest) (pullrequests.P
 	return current, found.State == "OPEN", nil
 }
 
-// LineCounts and CIStates are separate from PullRequests because GitHub computes both
-// slowly, and the board should not wait for them.
+// GitHub computes line counts and CI states slowly, so they are fetched apart from the board.
 func (github *provider) LineCounts(source pullrequests.Repository) (map[string]pullrequests.LineCount, error) {
 	output, err := shell.Run(
 		"gh", "api", "graphql", "-f", "query="+lineCountsQuery, "-f", "owner="+source.Owner, "-f", "name="+source.Name,
@@ -310,7 +299,6 @@ func (github *provider) LineCounts(source pullrequests.Repository) (map[string]p
 	return counts, nil
 }
 
-// CIStates maps each open pull request's URL to its CI state, with none for no checks.
 func (github *provider) CIStates(source pullrequests.Repository) (map[string]pullrequests.CIState, error) {
 	output, err := shell.Run(
 		"gh", "api", "graphql", "-f", "query="+ciStatesQuery, "-f", "owner="+source.Owner, "-f", "name="+source.Name,

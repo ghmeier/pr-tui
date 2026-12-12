@@ -1,5 +1,3 @@
-// Package github is the pull request provider for GitHub. It is the only place that runs gh
-// or knows the shape of GitHub's GraphQL and REST responses.
 package github
 
 import (
@@ -17,16 +15,12 @@ func init() {
 	pullrequests.RegisterProvider("github", newProvider)
 }
 
-// repositoryPartPattern is deliberately narrow: the owner and name are written into a
-// GraphQL query, so anything beyond what GitHub allows in them is rejected here.
 var repositoryPartPattern = regexp.MustCompile(`^[A-Za-z0-9_.-]+$`)
 
 type provider struct {
 	repositories []pullrequests.Repository
 	reviewTeam   string
 
-	// mutex guards openPullRequestCounts, which the board load writes and the timeline feed reads
-	// from another goroutine.
 	mutex                 sync.Mutex
 	openPullRequestCounts map[pullrequests.Repository]int
 }
@@ -39,7 +33,6 @@ func parseRepository(text string) (pullrequests.Repository, bool) {
 	return pullrequests.Repository{Owner: owner, Name: name}, true
 }
 
-// newProvider reads the [github] table and checks it. Every error names the key.
 func newProvider(decodeSection pullrequests.SectionDecoder) (pullrequests.Provider, error) {
 	var section struct {
 		Repositories []string `toml:"repositories"`

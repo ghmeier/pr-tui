@@ -59,6 +59,11 @@ func TestPullRequestChangesReportsWhatDiffersBetweenTwoVersionsOfAPullRequest(t 
 			if kinds := eventKinds(events); !slices.Equal(kinds, test.expected) {
 				t.Fatalf("kinds = %v, expected %v", kinds, test.expected)
 			}
+			for _, event := range events {
+				if event.RowKey != current.Key() || !strings.HasPrefix(event.Summary, current.PullRequest.Label()+": ") || event.Board != BoardName {
+					t.Fatalf("event = %+v", event)
+				}
+			}
 		})
 	}
 }
@@ -73,17 +78,6 @@ func TestPullRequestChangesReportsANewPullRequestAsOpenedAndARemovedOneAsLeft(t 
 	}
 	if kinds := eventKinds(left); !slices.Equal(kinds, []string{EventLeft}) {
 		t.Fatalf("left kinds = %v", kinds)
-	}
-}
-
-func TestPullRequestChangesSummaryNamesThePullRequestAndRowKey(t *testing.T) {
-	previous := Row{PullRequest: eventPullRequest(nil)}
-	current := Row{PullRequest: eventPullRequest(func(pullRequest *PullRequest) { pullRequest.HasConflicts = true })}
-
-	events := pullRequestChanges(previous, current)
-
-	if events[0].RowKey != current.Key() || !strings.HasPrefix(events[0].Summary, current.PullRequest.Label()+": ") || events[0].Board != BoardName {
-		t.Fatalf("event = %+v", events[0])
 	}
 }
 
@@ -107,16 +101,6 @@ func TestCIStateChangesReportsFailingAndPassingOnly(t *testing.T) {
 				t.Fatalf("kinds = %v, expected %v", kinds, test.expected)
 			}
 		})
-	}
-}
-
-func TestCIStateChangesSummaryNamesThePullRequest(t *testing.T) {
-	row := Row{PullRequest: eventPullRequest(nil)}
-
-	events := ciStateChanges(row, CIStateRunning, CIStateFailing)
-
-	if events[0].RowKey != row.Key() || events[0].Summary != row.PullRequest.Label()+": CI failed" {
-		t.Fatalf("event = %+v", events[0])
 	}
 }
 

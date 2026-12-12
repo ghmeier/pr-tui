@@ -1,5 +1,3 @@
-// Package pullrequests is the board of open pull requests. It is a plugin for the host in
-// internal/plugin, and it has no forge-specific code: pull requests come from a Provider.
 package pullrequests
 
 import (
@@ -18,8 +16,6 @@ import (
 
 const pluginName = "pull_requests"
 
-// BoardName is the name other plugins pass to AddColumn and AddAction to add to this board.
-// The rows of the board are of the type Row.
 const BoardName = pluginName
 
 func init() {
@@ -27,11 +23,9 @@ func init() {
 }
 
 type pullRequestsPlugin struct {
-	// repositories and showBots are the command-line choices of how the board starts.
 	repositories []string
 	showBots     bool
-	// now is the clock the board uses, which tests replace; nil means the system clock.
-	now func() time.Time
+	now          func() time.Time
 }
 
 func (*pullRequestsPlugin) Name() string { return pluginName }
@@ -48,8 +42,6 @@ func (pullRequests *pullRequestsPlugin) Flags(flags *flag.FlagSet) {
 	flags.BoolVar(&pullRequests.showBots, "bots", false, "start on bot-authored pull requests")
 }
 
-// pullRequestBoard is what the board's columns, actions, and screens share. Everything in it
-// is fixed once the board is set up, because they run on different goroutines.
 type pullRequestBoard struct {
 	provider   Provider
 	settings   boardSettings
@@ -107,13 +99,10 @@ func (pullRequests *pullRequestsPlugin) Setup(host *plugin.Host) error {
 	return nil
 }
 
-// pollTimelineSoon is for an action whose result shows in the timeline, so that its event appears
-// without waiting for the next poll.
 func (board *pullRequestBoard) pollTimelineSoon() tea.Cmd {
 	return board.host.PollFeed(BoardName)
 }
 
-// reload returns nil when the pull request is no longer open, which takes it off the board.
 func (board *pullRequestBoard) reload(row plugin.Row) (plugin.Row, error) {
 	previous := row.(Row)
 	pr, open, err := board.provider.PullRequest(previous.PullRequest)
@@ -127,7 +116,6 @@ func (board *pullRequestBoard) reload(row plugin.Row) (plugin.Row, error) {
 	return board.newRow(pr, previous.Viewer, previous.TeamMembers), nil
 }
 
-// newRow is the one place that decides what a row knows about the board's settings.
 func (board *pullRequestBoard) newRow(pr PullRequest, viewer string, teamMembers []string) Row {
 	row := Row{
 		PullRequest: pr,
@@ -139,9 +127,6 @@ func (board *pullRequestBoard) newRow(pr PullRequest, viewer string, teamMembers
 	return row
 }
 
-// restoreRows decodes saved rows and builds each again from the current settings, because the
-// checkout and whether agents may change the pull request come from the configuration, which may
-// have changed since the rows were saved.
 func (board *pullRequestBoard) restoreRows(saved []byte) ([]plugin.Row, error) {
 	restored, err := plugin.RestoreRows[Row](saved)
 	if err != nil {
@@ -171,7 +156,6 @@ func (board *pullRequestBoard) load() ([]plugin.Row, error) {
 	return inStackOrder(rows), nil
 }
 
-// section is nil when no order is configured, which leaves the board as load returns it.
 func (board *pullRequestBoard) section() func(plugin.Row) int {
 	if len(board.settings.Order) == 0 {
 		return nil
@@ -179,11 +163,6 @@ func (board *pullRequestBoard) section() func(plugin.Row) int {
 	return board.settings.section
 }
 
-// loadTeamMembers starts listing the review team's members once per distinct owner of the
-// configured repositories, while the pull requests load. An owner whose members were listed, or
-// failed to list, within the last hour is not listed again. The function it returns waits for the
-// listing and gives the members by lowercase owner. Members are a convenience, so an owner whose
-// members cannot be listed simply has none, and is not tried again for an hour either.
 func (board *pullRequestBoard) loadTeamMembers() func() map[string][]string {
 	var owners []string
 	var repositories []Repository
@@ -196,7 +175,6 @@ func (board *pullRequestBoard) loadTeamMembers() func() map[string][]string {
 			}
 		}
 	}
-	// Each goroutine writes only its own element, so no lock is needed before the wait.
 	listed := make([][]string, len(owners))
 	var group sync.WaitGroup
 	for index, repository := range repositories {
@@ -205,9 +183,6 @@ func (board *pullRequestBoard) loadTeamMembers() func() map[string][]string {
 			if logins, remembered := board.members.lookup(owner); remembered {
 				listed[index] = logins
 			} else {
-				// A failure is remembered as no members, because it would fail again until
-				// something changes outside this program, such as an owner that is a user and
-				// has no teams, and the request is charged against the rate limit.
 				logins, err := board.provider.TeamMembers(repository)
 				if err == nil {
 					listed[index] = logins

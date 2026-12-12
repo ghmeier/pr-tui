@@ -9,8 +9,6 @@ import (
 	"github.com/ghmeier/pr-tui/internal/plugin"
 )
 
-// Checks tests what the diff views and the checkout key need from the machine: the clones of the
-// repositories, and wt to check out a branch.
 func (board *pullRequestBoard) Checks() []plugin.Check {
 	return []plugin.Check{
 		{Title: "[pull_requests] clone_root", Run: board.checkClones},
@@ -18,8 +16,6 @@ func (board *pullRequestBoard) Checks() []plugin.Check {
 	}
 }
 
-// checkClones says whether clone_root exists and, when it does, which repositories have no clone
-// under it. Without a clone, the v key and the whole-file views have nothing to read.
 func (board *pullRequestBoard) checkClones() []plugin.Finding {
 	cloneRoot := board.settings.CloneRoot
 	if info, err := os.Stat(cloneRoot); err != nil || !info.IsDir() {

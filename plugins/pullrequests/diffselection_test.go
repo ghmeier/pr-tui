@@ -13,11 +13,8 @@ import (
 	"github.com/ghmeier/pr-tui/internal/ui"
 )
 
-// reverseVideo is what the terminal receives to draw selected rows.
 const reverseVideo = "\x1b[7m"
 
-// showColors makes styled text carry its escape sequences, which tests drawn without a terminal
-// leave out, until the test ends.
 func showColors(t *testing.T) {
 	t.Helper()
 	original := lipgloss.ColorProfile()
@@ -25,8 +22,6 @@ func showColors(t *testing.T) {
 	t.Cleanup(func() { lipgloss.SetColorProfile(original) })
 }
 
-// positionOf is the terminal cell where the first occurrence of the text is drawn, which is
-// where the pointer goes to be on it.
 func positionOf(t *testing.T, model *plugin.Model, text string) (x, y int) {
 	t.Helper()
 	for y, line := range strings.Split(view(model), "\n") {
@@ -49,7 +44,6 @@ func clickAt(t *testing.T, model *plugin.Model, x, y int) {
 	sendMouse(t, model, tea.MouseButtonLeft, tea.MouseActionRelease, x, y)
 }
 
-// startDrag presses at the first position and moves with the button held to the second.
 func startDrag(t *testing.T, model *plugin.Model, fromX, fromY, toX, toY int) {
 	t.Helper()
 	sendMouse(t, model, tea.MouseButtonLeft, tea.MouseActionPress, fromX, fromY)
@@ -62,8 +56,6 @@ func dragBetween(t *testing.T, model *plugin.Model, fromX, fromY, toX, toY int) 
 	sendMouse(t, model, tea.MouseButtonLeft, tea.MouseActionRelease, toX, toY)
 }
 
-// codeOfKind is the code of the first fixture file's lines of the kind, in order, as it is
-// shown after the marker.
 func codeOfKind(kind lineKind) []string {
 	var code []string
 	for _, line := range parseDiff(fixtureDiff)[0].lines {
@@ -74,15 +66,20 @@ func codeOfKind(kind lineKind) []string {
 	return code
 }
 
-func TestClickingADiffLineMovesTheCursorToIt(t *testing.T) {
+func TestClickingADiffLineMovesTheCursorToItWithoutCopyingAndTheHeaderLeavesItThere(t *testing.T) {
+	copied := plugintest.ReplaceClipboard(t, nil)
 	model := loadedBoard(t)
 	press(t, model, "enter")
 	x, y := positionOf(t, model, "2 +"+codeOfKind(addedLine)[0])
 
 	clickAt(t, model, x, y)
+	clickAt(t, model, 0, 0)
 
 	if !cursorIsOnTheAddedLine(t, model) {
 		t.Fatalf("the cursor is not on the clicked line:\n%s", view(model))
+	}
+	if len(*copied) != 0 {
+		t.Fatalf("copied = %q", *copied)
 	}
 }
 
@@ -95,17 +92,6 @@ func TestClickingAFileInTheListShowsThatFile(t *testing.T) {
 
 	if !strings.Contains(view(model), "file 2 of 2") {
 		t.Fatalf("the clicked file is not shown:\n%s", view(model))
-	}
-}
-
-func TestClickingTheHeaderDoesNotMoveTheCursor(t *testing.T) {
-	model := loadedBoard(t)
-	press(t, model, pressToTheAddedLine()...)
-
-	clickAt(t, model, 0, 0)
-
-	if !cursorIsOnTheAddedLine(t, model) {
-		t.Fatalf("the cursor moved:\n%s", view(model))
 	}
 }
 
@@ -193,19 +179,6 @@ func TestDoubleClickingAnAddedLineCopiesItsCodeWithoutTheMarker(t *testing.T) {
 	}
 }
 
-func TestClickingWithoutDraggingCopiesNothing(t *testing.T) {
-	copied := plugintest.ReplaceClipboard(t, nil)
-	model := loadedBoard(t)
-	press(t, model, "enter")
-	x, y := positionOf(t, model, "+"+codeOfKind(addedLine)[0])
-
-	clickAt(t, model, x, y)
-
-	if len(*copied) != 0 {
-		t.Fatalf("copied = %q", *copied)
-	}
-}
-
 func TestPressingOnTheOldSideChoosesThatSideForComments(t *testing.T) {
 	model := loadedBoard(t)
 	press(t, model, "enter")
@@ -213,7 +186,6 @@ func TestPressingOnTheOldSideChoosesThatSideForComments(t *testing.T) {
 	newX, _ := positionOf(t, model, "+"+codeOfKind(addedLine)[0])
 
 	removedCode := "-" + codeOfKind(removedLine)[0]
-	// The cursor marker sits left of the old side's code, or between the two sides.
 	markerIsBeforeTheOldSide := func() bool {
 		line := lineWith(t, model, removedCode)
 		return strings.Contains(line, ui.CursorMarker) && strings.Index(line, ui.CursorMarker) < strings.Index(line, removedCode)
@@ -252,7 +224,7 @@ func TestSelectedRowsAreHighlightedOnTheChosenSideOnly(t *testing.T) {
 	}
 }
 
-func TestTheHighlightStaysAfterReleaseAndClearsOnTheNextKey(t *testing.T) {
+func TestTheHighlightStaysAfterReleaseAndClearsOnTheNextClickOrKey(t *testing.T) {
 	showColors(t)
 	plugintest.ReplaceClipboard(t, nil)
 	model := loadedBoard(t)
@@ -265,28 +237,13 @@ func TestTheHighlightStaysAfterReleaseAndClearsOnTheNextKey(t *testing.T) {
 
 	dragBetween(t, model, fromX, fromY, toX, toY)
 	highlightsAfterRelease := strings.Count(model.View(), reverseVideo)
+	clickAt(t, model, fromX, fromY)
+	highlightsAfterClick := strings.Count(model.View(), reverseVideo)
+	dragBetween(t, model, fromX, fromY, toX, toY)
 	press(t, model, "down")
 
-	if highlightsAfterRelease <= highlightsBefore || strings.Count(model.View(), reverseVideo) != highlightsBefore {
-		t.Fatalf("highlights: %d before, %d after the release, %d after a key", highlightsBefore, highlightsAfterRelease, strings.Count(model.View(), reverseVideo))
-	}
-}
-
-func TestPressingElsewhereClearsTheHighlight(t *testing.T) {
-	showColors(t)
-	plugintest.ReplaceClipboard(t, nil)
-	model := loadedBoard(t)
-	press(t, model, "enter")
-	added := codeOfKind(addedLine)
-	fromX, fromY := positionOf(t, model, "+"+added[0])
-	toX, toY := positionOf(t, model, "+"+added[1])
-	highlightsBefore := strings.Count(model.View(), reverseVideo)
-	dragBetween(t, model, fromX, fromY, toX, toY)
-
-	clickAt(t, model, fromX, fromY)
-
-	if highlights := strings.Count(model.View(), reverseVideo); highlights != highlightsBefore {
-		t.Fatalf("%d highlights after a click, expected the %d before the drag", highlights, highlightsBefore)
+	if highlightsAfterRelease <= highlightsBefore || highlightsAfterClick != highlightsBefore || strings.Count(model.View(), reverseVideo) != highlightsBefore {
+		t.Fatalf("highlights: %d before, %d after the release, %d after a click, %d after a key", highlightsBefore, highlightsAfterRelease, highlightsAfterClick, strings.Count(model.View(), reverseVideo))
 	}
 }
 

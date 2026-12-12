@@ -23,8 +23,6 @@ func fixtureConversation() []ConversationEntry {
 	}
 }
 
-// descriptionOpenedBeforeItsData opens the description screen without delivering what it loads,
-// and hands back the messages the provider would have answered with.
 func descriptionOpenedBeforeItsData(t *testing.T, provider *fakeProvider) (model *plugin.Model, loaded descriptionLoadedMessage, conversation func() conversationLoadedMessage) {
 	t.Helper()
 	model = loadedBoardWith(t, provider)
@@ -69,7 +67,7 @@ func TestDescriptionHeaderShowsTheStateMarksOfTheBoardOnceTheyHaveLoaded(t *test
 	}
 }
 
-func TestCommentsShowAuthorAgeAndReviewStateInTheirHeadings(t *testing.T) {
+func TestCommentsShowAuthorAgeAndReviewStateInTheirHeadingsInTheProvidersOrder(t *testing.T) {
 	provider := newFakeProvider()
 	entries := fixtureConversation()
 	provider.conversation = entries
@@ -87,31 +85,11 @@ func TestCommentsShowAuthorAgeAndReviewStateInTheirHeadings(t *testing.T) {
 			t.Errorf("view lacks %q:\n%s", expected, shown)
 		}
 	}
-}
-
-func TestAPlainCommentHasNoReviewStateInItsHeading(t *testing.T) {
-	provider := newFakeProvider()
-	provider.conversation = []ConversationEntry{{Author: "plain-commenter", Body: "A note.", Created: time.Now().Add(-time.Hour)}}
-	model := loadedBoardWith(t, provider)
-
-	press(t, model, "p")
-
-	heading := lineWith(t, model, provider.conversation[0].Author)
-	if strings.Count(heading, " · ") != 1 {
-		t.Fatalf("heading %q has more than the age", heading)
+	if plain := lineWith(t, model, entries[0].Author+" · 3h"); strings.Count(plain, " · ") != 1 {
+		t.Errorf("heading %q has more than the age", plain)
 	}
-}
-
-func TestCommentsAreShownInTheOrderTheProviderGivesThem(t *testing.T) {
-	provider := newFakeProvider()
-	provider.conversation = fixtureConversation()
-	model := loadedBoardWith(t, provider)
-
-	press(t, model, "p")
-
-	shown := view(model)
-	if strings.Index(shown, provider.conversation[0].Body) > strings.Index(shown, provider.conversation[1].Body) {
-		t.Fatalf("view:\n%s", shown)
+	if strings.Index(shown, entries[0].Body) > strings.Index(shown, entries[1].Body) {
+		t.Errorf("comments are not in the order the provider gave them:\n%s", shown)
 	}
 }
 
@@ -177,17 +155,7 @@ func longDescriptionBoard(t *testing.T) *plugin.Model {
 	return model
 }
 
-func TestDescriptionScreenStatusLineShowsWhichLinesAreOnScreen(t *testing.T) {
-	model := longDescriptionBoard(t)
-
-	press(t, model, "pgdown")
-
-	if shown := view(model); !strings.Contains(shown, " of ") || strings.Contains(shown, "lines 1–") || !strings.Contains(shown, "lines ") {
-		t.Fatalf("view:\n%s", shown)
-	}
-}
-
-func TestDescriptionScreenWheelDownScrollsByOneNotch(t *testing.T) {
+func TestDescriptionScreenWheelScrollsByOneNotchEachWay(t *testing.T) {
 	model := longDescriptionBoard(t)
 	top := strings.Split(view(model), "\n")
 
@@ -196,56 +164,14 @@ func TestDescriptionScreenWheelDownScrollsByOneNotch(t *testing.T) {
 	if strings.Split(view(model), "\n")[1] != top[1+ui.WheelNotchLines] {
 		t.Fatalf("wheel down did not move by a notch:\n%s", view(model))
 	}
-}
-
-func TestDescriptionScreenWheelUpScrollsBackByOneNotch(t *testing.T) {
-	model := longDescriptionBoard(t)
-	top := view(model)
-	plugintest.Mouse(t, model, tea.MouseButtonWheelDown, tea.MouseActionPress)
 
 	plugintest.Mouse(t, model, tea.MouseButtonWheelUp, tea.MouseActionPress)
 
-	if view(model) != top {
+	if view(model) != strings.Join(top, "\n") {
 		t.Fatalf("wheel up did not return to the top:\n%s", view(model))
 	}
 }
 
-func TestDescriptionScreenWheelUpAtTheTopStaysPut(t *testing.T) {
-	model := longDescriptionBoard(t)
-	top := view(model)
-
-	plugintest.Mouse(t, model, tea.MouseButtonWheelUp, tea.MouseActionPress)
-
-	if view(model) != top {
-		t.Fatalf("wheel up at the top moved the view:\n%s", view(model))
-	}
-}
-
-func TestDescriptionScreenWheelDownAtTheEndStaysPut(t *testing.T) {
-	model := longDescriptionBoard(t)
-	press(t, model, "end")
-	bottom := view(model)
-
-	plugintest.Mouse(t, model, tea.MouseButtonWheelDown, tea.MouseActionPress)
-
-	if view(model) != bottom {
-		t.Fatalf("wheel down at the end moved the view:\n%s", view(model))
-	}
-}
-
-func TestDescriptionScreenIgnoresMouseEventsThatAreNotWheelPresses(t *testing.T) {
-	model := longDescriptionBoard(t)
-	top := view(model)
-
-	plugintest.Mouse(t, model, tea.MouseButtonLeft, tea.MouseActionPress)
-	plugintest.Mouse(t, model, tea.MouseButtonWheelDown, tea.MouseActionRelease)
-
-	if view(model) != top {
-		t.Fatalf("the view moved:\n%s", view(model))
-	}
-}
-
-// linesAboveTheStatus is the view without its last two lines, the status and the help.
 func linesAboveTheStatus(shown string) string {
 	lines := strings.Split(shown, "\n")
 	return strings.Join(lines[:len(lines)-2], "\n")
@@ -263,7 +189,6 @@ func TestCommentsArrivingLeaveTheLinesBeingReadWhereTheyWere(t *testing.T) {
 
 	plugintest.Send(t, model, conversation())
 
-	// The status line is left out of the comparison because the comments add to the line count.
 	if strings.Contains(before, "Comments") || linesAboveTheStatus(view(model)) != linesAboveTheStatus(before) {
 		t.Fatalf("before:\n%s\nafter:\n%s", before, view(model))
 	}

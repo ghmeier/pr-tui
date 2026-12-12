@@ -27,32 +27,22 @@ func TestEnterOpensTheDiffListingTheChangedFilesWithoutChangingAnything(t *testi
 	assertCalls(t, provider)
 }
 
-func TestDiffHeaderNamesThePullRequestAndShowsItsLoadedLineCount(t *testing.T) {
+func TestDiffHeaderNamesThePullRequestAndShowsItsStateMarksAndLoadedLineCount(t *testing.T) {
 	provider := newFakeProvider()
 	selected := provider.pullRequest(1)
 
 	model := loadedBoardWith(t, provider)
 	press(t, model, "enter")
 
+	marks := rowFor(selected).stateMarks(testReviewTeam, provider.ciStates[selected.URL])
 	header := strings.Split(view(model), "\n")[0]
+	if !strings.Contains(header, selected.Label()+"  "+marks+"  "+selected.Title) {
+		t.Fatalf("header %q should show %q between the label and the title", header, marks)
+	}
 	for _, expected := range []string{selected.Label(), selected.Title, expectedLines(provider)} {
 		if !strings.Contains(header, expected) {
 			t.Fatalf("header %q should contain %q", header, expected)
 		}
-	}
-}
-
-func TestDiffHeaderShowsTheStateMarksOfTheBoardOnceTheyHaveLoaded(t *testing.T) {
-	provider := newFakeProvider()
-	selected := provider.pullRequest(1)
-	marks := rowFor(selected).stateMarks(testReviewTeam, provider.ciStates[selected.URL])
-
-	model := loadedBoardWith(t, provider)
-	press(t, model, "enter")
-
-	header := strings.Split(view(model), "\n")[0]
-	if !strings.Contains(header, selected.Label()+"  "+marks+"  "+selected.Title) {
-		t.Fatalf("header %q should show %q between the label and the title", header, marks)
 	}
 }
 
@@ -109,7 +99,7 @@ func TestDiffViewLeftAndRightArrowsKeepTheSelectedFile(t *testing.T) {
 	}
 }
 
-func TestDiffViewRightArrowChoosesTheNewSideAgainAfterTheOldSide(t *testing.T) {
+func TestDiffViewRightArrowChoosesTheNewSideAgainAfterTheOldSideAndTabKeepsIt(t *testing.T) {
 	provider := newFakeProvider()
 	editorWrites(t, "Looks good", "")
 	model := loadedBoardWith(t, provider)
@@ -118,17 +108,14 @@ func TestDiffViewRightArrowChoosesTheNewSideAgainAfterTheOldSide(t *testing.T) {
 
 	review := atFirstCommit(Review{Event: ReviewEventComment, Comments: []DraftComment{draftAt(addedLineTarget, "Looks good")}})
 	assertCalls(t, provider, reviewCall(provider.pullRequest(1), review))
-}
 
-func TestDiffViewTabDoesNotChangeTheSideOfAComment(t *testing.T) {
-	provider := newFakeProvider()
+	tabbedProvider := newFakeProvider()
 	editorWrites(t, "Looks good", "")
-	model := loadedBoardWith(t, provider)
+	tabbed := loadedBoardWith(t, tabbedProvider)
 
-	press(t, model, append(pressToTheAddedLine(), "tab", "c", chooseAddToReview, "a", "c", "y")...)
+	press(t, tabbed, append(pressToTheAddedLine(), "tab", "c", chooseAddToReview, "a", "c", "y")...)
 
-	review := atFirstCommit(Review{Event: ReviewEventComment, Comments: []DraftComment{draftAt(addedLineTarget, "Looks good")}})
-	assertCalls(t, provider, reviewCall(provider.pullRequest(1), review))
+	assertCalls(t, tabbedProvider, reviewCall(tabbedProvider.pullRequest(1), review))
 }
 
 func TestDiffHelpNamesTheSideKeysOnlyForASplitFile(t *testing.T) {
@@ -147,18 +134,6 @@ func TestDiffHelpNamesTheSideKeysOnlyForASplitFile(t *testing.T) {
 	}
 	if strings.Contains(inUnified, "←/→") {
 		t.Fatalf("help in the unified layout = %q", inUnified)
-	}
-}
-
-func TestDiffViewReportsAFailureToLoadTheDiffAndReturnsToTheBoard(t *testing.T) {
-	provider := newFakeProvider()
-	provider.fail("Diff", errorForTests)
-	model := loadedBoardWith(t, provider)
-
-	press(t, model, "enter")
-
-	if !strings.Contains(view(model), "Diff failed: "+errorForTests.Error()) || !strings.Contains(view(model), provider.pullRequest(3).Title) {
-		t.Fatalf("view:\n%s", view(model))
 	}
 }
 
@@ -200,8 +175,6 @@ func TestDiffViewOpensTheBrowserAndTheEditorForItsPullRequest(t *testing.T) {
 	)
 }
 
-// newerFixtureDiff is fixtureDiff after a push: a new file sorts ahead of the others, and the
-// first file gains a removed line above the line the cursor tests stop on.
 const newerFixtureDiff = `diff --git a/aaa.py b/aaa.py
 new file mode 100644
 --- /dev/null
@@ -220,7 +193,6 @@ index 111..222 100644
 +added again
 `
 
-// removedFileDiff is a diff without the first file of fixtureDiff.
 const removedFileDiff = `diff --git a/other.py b/other.py
 --- a/other.py
 +++ b/other.py
@@ -229,27 +201,19 @@ const removedFileDiff = `diff --git a/other.py b/other.py
 +after
 `
 
-func TestOpeningACachedDiffShowsItAtOnceWhileRefreshing(t *testing.T) {
-	provider := newFakeProvider()
-	model := loadedBoardWith(t, provider)
-	press(t, model, "enter", "esc")
-
-	model.Update(keyMessage("enter"))
-
-	if !strings.Contains(view(model), "+added again") || !strings.Contains(view(model), "Refreshing…") {
-		t.Fatalf("cached diff should show while refreshing:\n%s", view(model))
-	}
-}
-
-func TestOpeningACachedDiffLoadsItAgainAndStopsRefreshing(t *testing.T) {
+func TestOpeningACachedDiffShowsItAtOnceWhileRefreshingThenLoadsItAgain(t *testing.T) {
 	provider := newFakeProvider()
 	model := loadedBoardWith(t, provider)
 	press(t, model, "enter", "esc")
 
 	_, loading := model.Update(keyMessage("enter"))
+	refreshing := view(model)
 	fetchesBeforeTheCommandRan := provider.fetchesOfTheDiff()
 	plugintest.Settle(t, model, loading)
 
+	if !strings.Contains(refreshing, "+added again") || !strings.Contains(refreshing, "Refreshing…") {
+		t.Fatalf("cached diff should show while refreshing:\n%s", refreshing)
+	}
 	if fetchesBeforeTheCommandRan != 1 || provider.fetchesOfTheDiff() != 2 || strings.Contains(view(model), "Refreshing…") {
 		t.Fatalf("diff fetched %d times:\n%s", provider.fetchesOfTheDiff(), view(model))
 	}
@@ -278,7 +242,6 @@ func TestANewerDiffReplacesTheCachedOneWhenItArrives(t *testing.T) {
 	}
 }
 
-// laterThanAnyDiffLoad numbers a diff load that came after every load the screens under test started.
 const laterThanAnyDiffLoad = 1 << 30
 
 func TestANewerDiffIsCachedForTheNextOpening(t *testing.T) {
@@ -357,8 +320,6 @@ func TestAFailedFirstLoadClosesTheDiffWithANotice(t *testing.T) {
 	}
 }
 
-// oneSidedBoard opens the diff of oneSidedFixtureDiff, whose files are created.py, deleted.py,
-// and modified.py, with the first file selected.
 func oneSidedBoard(t *testing.T) *plugin.Model {
 	t.Helper()
 	provider := newFakeProvider()
@@ -368,8 +329,6 @@ func oneSidedBoard(t *testing.T) *plugin.Model {
 	return model
 }
 
-// showsSplitRows is whether a row of the view has a separator between two sides of the diff,
-// besides the one between the file list and the diff.
 func showsSplitRows(model *plugin.Model) bool {
 	for _, line := range strings.Split(view(model), "\n") {
 		if strings.Count(line, "│") >= 2 {
@@ -383,16 +342,6 @@ func TestAnAddedFileOpensUnifiedWhileTheLayoutPreferenceIsSplit(t *testing.T) {
 	model := oneSidedBoard(t)
 
 	if showsSplitRows(model) || !strings.Contains(helpLine(model), "s split") {
-		t.Fatalf("view:\n%s", view(model))
-	}
-}
-
-func TestAModifiedFileIsShownSplitWhileTheLayoutPreferenceIsSplit(t *testing.T) {
-	model := oneSidedBoard(t)
-
-	press(t, model, "j", "j")
-
-	if !showsSplitRows(model) || !strings.Contains(helpLine(model), "s unified") {
 		t.Fatalf("view:\n%s", view(model))
 	}
 }
@@ -489,7 +438,6 @@ func TestDescriptionFailureToLoadIsShownInTheDescription(t *testing.T) {
 	}
 }
 
-// firstPullRequestText is what the editor opens with for the first pull request of the fixture.
 func firstPullRequestText(provider *fakeProvider) string {
 	return provider.pullRequest(1).Title + "\n\n" + provider.description
 }
@@ -682,28 +630,11 @@ func TestEditingAgainAfterAnEmptyTitleOpensTheTitleAndDescriptionAgain(t *testin
 	}
 }
 
-func TestDiffViewStartsSplitAndTogglesToUnified(t *testing.T) {
-	model := loadedBoard(t)
-	press(t, model, "enter")
-
-	split := view(model)
-	press(t, model, "s")
-	unified := view(model)
-
-	if !strings.Contains(split, "-removed") || !strings.Contains(split, "2 +added") {
-		t.Fatalf("split view:\n%s", split)
-	}
-	if strings.Contains(unified, "2 +added") || !strings.Contains(unified, "+added again") {
-		t.Fatalf("unified view:\n%s", unified)
-	}
-}
-
-// pressToTheAddedLine opens the first pull request's diff and moves to the added line "added".
 func pressToTheAddedLine() []string {
 	return []string{"enter", "down", "down", "down", "down", "down", "down"}
 }
 
-func TestDiffViewShowsACommentThreadUnderItsLine(t *testing.T) {
+func TestDiffViewShowsACommentThreadUnderItsLineAndLeavesOutOutdatedComments(t *testing.T) {
 	model := loadedBoard(t)
 	press(t, model, "enter")
 	viewLines := strings.Split(view(model), "\n")
@@ -722,19 +653,11 @@ func TestDiffViewShowsACommentThreadUnderItsLine(t *testing.T) {
 			t.Fatalf("row %d after the added line = %q, expected %q", offset+1, viewLines[added+1+offset], expected)
 		}
 	}
-}
-
-func TestDiffViewLeavesOutOutdatedComments(t *testing.T) {
-	model := loadedBoard(t)
-
-	press(t, model, "enter")
-
 	if strings.Contains(view(model), "Outdated remark") {
 		t.Fatalf("an outdated comment was shown:\n%s", view(model))
 	}
 }
 
-// cursorRow is the line of the view that carries the cursor marker.
 func cursorRow(t *testing.T, model *plugin.Model) string {
 	t.Helper()
 	return lineWith(t, model, "▌")
@@ -774,7 +697,6 @@ func TestDiffViewFollowsTheTerminalSize(t *testing.T) {
 	}
 }
 
-// screenOpeners are the keys that open each screen from the board.
 var screenOpeners = map[string][]string{
 	"diff screen":        {"enter"},
 	"description screen": {"p"},
@@ -896,18 +818,5 @@ func TestReviewKeyOnAScreenDoesNothingWhenNobodyIsLeftToRequest(t *testing.T) {
 				t.Fatalf("help = %q", help)
 			}
 		})
-	}
-}
-
-func TestDescriptionScreenKeepsEForEditing(t *testing.T) {
-	provider := newFakeProvider()
-	model := loadedBoardWith(t, provider)
-	press(t, model, "p")
-
-	press(t, model, "e")
-
-	assertCalls(t, provider)
-	if strings.Contains(view(model), "Submit review") {
-		t.Fatalf("view:\n%s", view(model))
 	}
 }

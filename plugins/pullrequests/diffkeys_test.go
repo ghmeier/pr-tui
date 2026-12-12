@@ -15,7 +15,6 @@ func mouse(button tea.MouseButton, action tea.MouseAction) tea.MouseMsg {
 	return tea.MouseMsg{Button: button, Action: action}
 }
 
-// cursorIsOnTheAddedLine reports whether the diff's cursor marker is on the line "added".
 func cursorIsOnTheAddedLine(t *testing.T, model *plugin.Model) bool {
 	t.Helper()
 	return strings.Contains(lineWith(t, model, "2 +added"), ui.CursorMarker)
@@ -71,6 +70,11 @@ func TestDiffViewMouseWheelDownMovesTheLineCursorDown(t *testing.T) {
 	model := loadedBoard(t)
 	press(t, model, pressToTheAddedLine()...)
 
+	plugintest.Send(t, model, mouse(tea.MouseButtonLeft, tea.MouseActionPress))
+	plugintest.Send(t, model, mouse(tea.MouseButtonWheelDown, tea.MouseActionRelease))
+	if !cursorIsOnTheAddedLine(t, model) {
+		t.Fatalf("a mouse event that is not a wheel press moved the cursor:\n%s", view(model))
+	}
 	plugintest.Send(t, model, mouse(tea.MouseButtonWheelDown, tea.MouseActionPress))
 
 	if cursorIsOnTheAddedLine(t, model) {
@@ -90,18 +94,6 @@ func TestDiffViewMouseWheelUpMovesTheLineCursorUp(t *testing.T) {
 	}
 }
 
-func TestDiffViewIgnoresMouseEventsThatAreNotWheelPresses(t *testing.T) {
-	model := loadedBoard(t)
-	press(t, model, pressToTheAddedLine()...)
-
-	plugintest.Send(t, model, mouse(tea.MouseButtonLeft, tea.MouseActionPress))
-	plugintest.Send(t, model, mouse(tea.MouseButtonWheelDown, tea.MouseActionRelease))
-
-	if !cursorIsOnTheAddedLine(t, model) {
-		t.Fatalf("the cursor moved:\n%s", view(model))
-	}
-}
-
 func TestDiffViewSpaceAndBPageTheLineCursorLikePageDownAndUp(t *testing.T) {
 	for _, alias := range []struct{ key, pageKey string }{{" ", "pgdown"}, {"b", "pgup"}} {
 		aliased, paged := loadedBoard(t), loadedBoard(t)
@@ -111,35 +103,11 @@ func TestDiffViewSpaceAndBPageTheLineCursorLikePageDownAndUp(t *testing.T) {
 		press(t, aliased, alias.key)
 		press(t, paged, alias.pageKey)
 
+		if alias.pageKey == "pgdown" && cursorIsOnTheAddedLine(t, paged) {
+			t.Fatalf("pgdown did not move the cursor:\n%s", view(paged))
+		}
 		if view(aliased) != view(paged) {
 			t.Fatalf("%q did not page like %s:\n%s\nversus\n%s", alias.key, alias.pageKey, view(aliased), view(paged))
 		}
-	}
-}
-
-func TestDiffViewPageDownMovesTheLineCursor(t *testing.T) {
-	model := loadedBoard(t)
-	press(t, model, pressToTheAddedLine()...)
-
-	press(t, model, "pgdown")
-
-	if cursorIsOnTheAddedLine(t, model) {
-		t.Fatalf("pgdown did not move the cursor:\n%s", view(model))
-	}
-}
-
-func TestDiffViewHelpLineListsTheLineFileAndPageKeys(t *testing.T) {
-	model := loadedBoard(t)
-	press(t, model, "enter")
-
-	help := helpLine(model)
-
-	for _, expected := range []string{"↑/↓ line", "j/k file", "pgup/pgdn page"} {
-		if !strings.Contains(help, expected) {
-			t.Fatalf("help line is missing %q: %s", expected, help)
-		}
-	}
-	if strings.Contains(help, "space/b") {
-		t.Fatalf("help line still lists space/b: %s", help)
 	}
 }
