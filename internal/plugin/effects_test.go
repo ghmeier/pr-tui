@@ -425,3 +425,30 @@ func TestConfirmedEffectWithoutACommandLeavesNoWorkingNotice(t *testing.T) {
 	}
 	plugintest.Settle(t, model, command)
 }
+
+func TestLoadKeepsTheBoardsNoticeWhileItsCommandRuns(t *testing.T) {
+	notice := "Doing the thing…"
+	model := modelForBoard(t, boardWithEffect(func(fakeRow) Effect {
+		return Effect{Notice: notice, Command: func() error { return nil }}
+	}))
+	_, command := model.Update(plugintest.KeyMessage("x"))
+
+	plugintest.Send(t, model, refreshBoardMessage{board: 0})
+	whileRunning := statusLine(model)
+	plugintest.Settle(t, model, command)
+
+	if !strings.Contains(whileRunning, notice) {
+		t.Fatalf("status = %q after a load while the command ran", whileRunning)
+	}
+}
+
+func TestLoadKeepsTheEditorNoticeWhileTheEditorIsOpen(t *testing.T) {
+	model := modelForBoard(t, boardWithEffect(func(fakeRow) Effect { return Effect{} }))
+	model.boards[0].notice = writingNotice
+
+	plugintest.Send(t, model, refreshBoardMessage{board: 0})
+
+	if !strings.Contains(statusLine(model), writingNotice) {
+		t.Fatalf("status = %q after a load while the editor was open", statusLine(model))
+	}
+}

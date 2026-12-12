@@ -167,6 +167,14 @@ func (board *boardState) reportFailure(notice string) {
 	board.failure = notice
 }
 
+// clearNotice removes the notice, unless it says that something is still going on: a command that
+// is running, or the editor that is open. Its owner is the one to replace it when that ends.
+func (board *boardState) clearNotice() {
+	if board.running == 0 && board.notice != writingNotice {
+		board.notice = ""
+	}
+}
+
 // reportFinished replaces the notice once no command is running, unless it still shows a
 // failure that has not been read.
 func (board *boardState) reportFinished(notice string) {

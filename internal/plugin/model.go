@@ -430,7 +430,7 @@ func (m *Model) fetchCommands(index int, rows []Row, generation int) []tea.Cmd {
 // finishLoad shows freshly loaded rows and returns the commands that fetch their column data.
 func (m *Model) finishLoad(index int, rows []Row, generation int) []tea.Cmd {
 	board := m.boards[index]
-	board.notice = ""
+	board.clearNotice()
 	events := board.changesOfLoad(board.loaded, rows, m.now())
 	board.baselined = true
 	board.loaded = rows
@@ -623,9 +623,7 @@ func (m *Model) dismissNotice() {
 	if top := len(m.screens) - 1; top >= 0 {
 		index = m.screenBoards[top]
 	}
-	if board := m.boards[index]; board.running == 0 && board.notice != writingNotice {
-		board.notice = ""
-	}
+	m.boards[index].clearNotice()
 }
 
 // finishCommand shows the outcome of a command that an effect started, and starts the reload
