@@ -40,6 +40,7 @@ func parseResponse(output []byte) (response, error) {
 }
 
 func splitHead(output []byte) (head, body []byte, found bool) {
+	// A program between gh and this one may rewrite gh's CRLF line endings.
 	for _, separator := range []string{"\r\n\r\n", "\n\n"} {
 		if head, body, found = bytes.Cut(output, []byte(separator)); found {
 			return head, body, true
@@ -55,7 +56,6 @@ func isNotModified(err error) bool {
 		(strings.HasSuffix(message, "HTTP 304") || strings.HasSuffix(message, "HTTP 304)"))
 }
 
-// gh reports a 304 as a failure with an empty body.
 func (github *provider) listingBody(endpoint string) ([]byte, error) {
 	github.mutex.Lock()
 	kept, hasKept := github.keptListings[endpoint]

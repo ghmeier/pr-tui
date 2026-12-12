@@ -261,3 +261,14 @@ func TestRunScreenScrollsToKeepTheCursorVisible(t *testing.T) {
 		t.Fatalf("view = %q", view)
 	}
 }
+
+func TestMouseWheelStopsAtTheLastJob(t *testing.T) {
+	provider := newFakeProvider()
+	jobs := provider.jobs[provider.runs[storefrontRepository][1].ID]
+	model := openedScreen(t, provider)
+	plugintest.Press(t, model, "down")
+
+	plugintest.Mouse(t, model, tea.MouseButtonWheelDown, tea.MouseActionPress)
+
+	assertShows(t, model, jobs[1].Steps[0].Name)
+}

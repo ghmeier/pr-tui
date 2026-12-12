@@ -223,20 +223,32 @@ func TestSubmittingWithAnEmptyRequiredFieldMarksItAndDoesNotAsk(t *testing.T) {
 	deploy := deployWorkflow(provider)
 
 	model := openedForm(t, provider)
-	for range deploy.DefaultBranch {
-		plugintest.Send(t, model, tea.KeyMsg{Type: tea.KeyBackspace})
-	}
 	plugintest.Press(t, model, "enter")
 
 	if line := lineWith(model, deploy.Inputs[2].Name); !strings.Contains(line, "required") {
 		t.Fatalf("the command is drawn as %q", line)
 	}
-	if line := lineWith(model, branchLabel); !strings.Contains(line, "required") {
+	if line := lineWith(model, branchLabel); strings.Contains(line, "required") {
 		t.Fatalf("the branch is drawn as %q", line)
 	}
 	assertHides(t, model, "Start "+deploy.Name+" in "+deploy.Repository.Name+" on")
 	plugintest.Press(t, model, "y")
 	assertNothingStarted(t, provider)
+}
+
+func TestSubmittingWithAnEmptyBranchMarksTheBranch(t *testing.T) {
+	provider := newFakeProvider()
+	deploy := deployWorkflow(provider)
+
+	model := openedForm(t, provider)
+	for range deploy.DefaultBranch {
+		plugintest.Send(t, model, tea.KeyMsg{Type: tea.KeyBackspace})
+	}
+	plugintest.Press(t, model, "enter")
+
+	if line := lineWith(model, branchLabel); !strings.Contains(line, "required") {
+		t.Fatalf("the branch is drawn as %q", line)
+	}
 }
 
 func TestEnterSubmitsTheFormAndControlSDoesNot(t *testing.T) {

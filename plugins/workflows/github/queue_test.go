@@ -67,3 +67,31 @@ func TestMergeQueueReturnsTheErrorOfGh(t *testing.T) {
 		t.Fatalf("error = %v", err)
 	}
 }
+
+func TestMergeQueueStatesMapToTheNeutralStates(t *testing.T) {
+	for text, expected := range map[string]workflows.QueueState{
+		"QUEUED":          workflows.QueueStateQueued,
+		"AWAITING_CHECKS": workflows.QueueStateAwaitingChecks,
+		"MERGEABLE":       workflows.QueueStateMergeable,
+		"UNMERGEABLE":     workflows.QueueStateUnmergeable,
+		"LOCKED":          workflows.QueueStateLocked,
+	} {
+		if state := queueStateFrom(text); state != expected {
+			t.Errorf("%s = %v, expected %v", text, state, expected)
+		}
+	}
+}
+
+func TestMergeQueueCheckStatesMapLikeThePullRequestCheckStates(t *testing.T) {
+	for text, expected := range map[string]workflows.RunStatus{
+		"SUCCESS":  workflows.RunStatusSucceeded,
+		"FAILURE":  workflows.RunStatusFailed,
+		"ERROR":    workflows.RunStatusFailed,
+		"PENDING":  workflows.RunStatusRunning,
+		"EXPECTED": workflows.RunStatusRunning,
+	} {
+		if status := checksStatusFrom(text); status != expected {
+			t.Errorf("%s = %v, expected %v", text, status, expected)
+		}
+	}
+}

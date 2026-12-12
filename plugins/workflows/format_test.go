@@ -69,3 +69,14 @@ func TestAgeTextSaysHowLongAgoAKnownTimeWasAndIsEmptyForAnUnknownOne(t *testing.
 		t.Fatalf("unknown age = %q", unknown)
 	}
 }
+
+func TestEveryStatusHasADistinctMarkAndName(t *testing.T) {
+	marks, names := map[string]bool{}, map[string]bool{}
+	for _, status := range []RunStatus{RunStatusQueued, RunStatusRunning, RunStatusSucceeded, RunStatusFailed, RunStatusCancelled, RunStatusSkipped} {
+		marks[status.mark()], names[status.name()] = true, true
+	}
+
+	if len(marks) != 6 || len(names) != 6 {
+		t.Fatalf("marks = %v, names = %v", marks, names)
+	}
+}

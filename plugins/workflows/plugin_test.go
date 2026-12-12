@@ -654,3 +654,39 @@ func TestLastRunColumnDeliversTheWorkflowsOfRecentRunsWithoutWaitingForTheOthers
 		t.Fatalf("recent runs were asked for %d times by the two fetches, expected once", len(lookups))
 	}
 }
+
+func TestRunsSectionFailsToLoadWhenTheWorkflowsOfARepositoryCannotBeListed(t *testing.T) {
+	provider := newFakeProvider()
+	provider.fail("Workflows", errorForTests)
+	configured := section{title: "Some", workflows: []string{"Deploy"}, repositories: []Repository{storefrontRepository}, limit: defaultLimit}
+
+	rows, err := loadRuns(provider, configured)
+
+	if err != errorForTests || rows != nil {
+		t.Fatalf("rows = %v, error = %v", rows, err)
+	}
+}
+
+func TestWorkflowRowsAreKeyedByRepositoryAndFile(t *testing.T) {
+	workflow := newFakeProvider().workflows[billingRepository][1]
+
+	if key := (WorkflowRow{Workflow: workflow}).Key(); key != "acme/billing/release.yaml" {
+		t.Fatalf("key = %q", key)
+	}
+}
+
+func TestMergeQueueRowsAreKeyedByThePullRequestsURL(t *testing.T) {
+	entry := newFakeProvider().queues[billingRepository][0]
+
+	if key := (QueueRow{Entry: entry}).Key(); key != entry.URL {
+		t.Fatalf("key = %q, expected %q", key, entry.URL)
+	}
+}
+
+func TestFacetOfAMergeQueueSectionNarrowsByRepository(t *testing.T) {
+	model := startedModel(t, newFakeProvider(), mergeQueueSection)
+
+	plugintest.Press(t, model, "f")
+
+	assertShows(t, model, "Repository", "acme/storefront", "acme/billing")
+}
