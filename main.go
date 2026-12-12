@@ -1,5 +1,3 @@
-// prs is a terminal board of open pull requests across a configured set of repositories, and
-// of whatever other boards its plugins add.
 package main
 
 import (
@@ -13,7 +11,6 @@ import (
 
 	"github.com/ghmeier/pr-tui/internal/config"
 	"github.com/ghmeier/pr-tui/internal/plugin"
-	// Imported for their side effect of registering themselves.
 	_ "github.com/ghmeier/pr-tui/plugins/agentplans"
 	_ "github.com/ghmeier/pr-tui/plugins/agentplans/github"
 	_ "github.com/ghmeier/pr-tui/plugins/agentsessions"
@@ -28,7 +25,6 @@ import (
 	_ "github.com/ghmeier/pr-tui/plugins/workflows/github"
 )
 
-// version is set by the release build. A build from source reports "dev".
 var version = "dev"
 
 func fail(err error) {
@@ -36,8 +32,6 @@ func fail(err error) {
 	os.Exit(1)
 }
 
-// buildHost loads the configuration file and sets up the plugins it enables. The host is
-// what names the file in an error, so every message names it exactly once.
 func buildHost(path string) (*plugin.Host, error) {
 	file, err := config.Load(path)
 	if err != nil {

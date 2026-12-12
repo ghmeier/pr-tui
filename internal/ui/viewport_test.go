@@ -36,23 +36,22 @@ func TestViewportScrollReportsWhetherTheKeyWasAScrollingKey(t *testing.T) {
 	}
 }
 
-func TestViewportClampKeepsTextShorterThanTheRowsAtTheTop(t *testing.T) {
-	viewport := Viewport{Offset: 7}
-
-	viewport.Clamp(3, 10)
-
-	if viewport.Offset != 0 {
-		t.Fatalf("offset = %d", viewport.Offset)
+func TestViewportClampKeepsTheOffsetWithinTheTextAndTheLastPage(t *testing.T) {
+	cases := map[string]struct{ offset, lineCount, rows, expected int }{
+		"text shorter than the rows stays at the top":   {7, 3, 10, 0},
+		"an offset past the end stops at the last page": {500, 100, 10, 90},
 	}
-}
 
-func TestViewportClampKeepsTheOffsetWithinTheLastPage(t *testing.T) {
-	viewport := Viewport{Offset: 500}
+	for description, example := range cases {
+		t.Run(description, func(t *testing.T) {
+			viewport := Viewport{Offset: example.offset}
 
-	viewport.Clamp(100, 10)
+			viewport.Clamp(example.lineCount, example.rows)
 
-	if viewport.Offset != 90 {
-		t.Fatalf("offset = %d", viewport.Offset)
+			if viewport.Offset != example.expected {
+				t.Fatalf("offset = %d, expected %d", viewport.Offset, example.expected)
+			}
+		})
 	}
 }
 

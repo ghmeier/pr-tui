@@ -1,4 +1,3 @@
-// Package ui holds the terminal styling and text helpers shared by the views.
 package ui
 
 import (
@@ -20,7 +19,6 @@ var (
 	RemovedBackground = lipgloss.AdaptiveColor{Light: "#ffebe9", Dark: "#2d1517"}
 )
 
-// cursorGlyph is the plain text of CursorMarker.
 const cursorGlyph = "▌"
 
 var (
@@ -37,14 +35,11 @@ var (
 	MenuStyle     = lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).Padding(0, 2)
 )
 
-// Segment is a piece of text with one style, so a cell can be measured as plain text and
-// drawn as styled text.
 type Segment struct {
 	Text  string
 	Style lipgloss.Style
 }
 
-// PlainSegments is text in the default style, as a one-segment cell.
 func PlainSegments(text string) []Segment {
 	return []Segment{{Text: text, Style: PlainStyle}}
 }
@@ -65,9 +60,6 @@ func StyledText(segments []Segment) string {
 	return text.String()
 }
 
-// WrapSegments splits styled text into lines of at most width cells, cutting a segment where the
-// line fills and keeping each piece's style. A character wider than the width stays alone on its
-// line, so no input is dropped.
 func WrapSegments(segments []Segment, width int) [][]Segment {
 	width = max(width, 1)
 	lines := [][]Segment{{}}
@@ -98,7 +90,6 @@ func WrapSegments(segments []Segment, width int) [][]Segment {
 	return lines
 }
 
-// Fit truncates the text to the width, or pads it with spaces up to the width.
 func Fit(text string, width int) string {
 	text = ansi.Truncate(text, width, "…")
 	return text + strings.Repeat(" ", max(0, width-lipgloss.Width(text)))
@@ -123,13 +114,10 @@ func AgeText(since time.Time) string {
 	return fmt.Sprintf("%dd", minutes/(60*24))
 }
 
-// FirstLine keeps error messages to one line, since the status line has room for one.
 func FirstLine(err error) string {
 	return FirstLineOfText(err.Error())
 }
 
-// FirstLineOfText is the first line of the text, ignoring blank space around it, for a summary of
-// output that can run to many lines.
 func FirstLineOfText(text string) string {
 	line, _, _ := strings.Cut(strings.TrimSpace(text), "\n")
 	return strings.TrimSpace(line)

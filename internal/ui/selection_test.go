@@ -7,7 +7,6 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 )
 
-// replaceClock makes Now the returned time, which a test moves forward, until the test ends.
 func replaceClock(t *testing.T) *time.Time {
 	t.Helper()
 	current := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
@@ -17,39 +16,31 @@ func replaceClock(t *testing.T) *time.Time {
 	return &current
 }
 
-func TestSecondPressOnTheSameSpotWithinTheIntervalIsADoubleClick(t *testing.T) {
-	clock := replaceClock(t)
-	var clicks Clicks
-
-	first := clicks.Press(3)
-	*clock = clock.Add(DoubleClickInterval)
-	second := clicks.Press(3)
-
-	if first || !second {
-		t.Fatalf("first = %v, second = %v", first, second)
+func TestSecondPressIsADoubleClickOnlyOnTheSameSpotWithinTheInterval(t *testing.T) {
+	cases := map[string]struct {
+		secondSpot int
+		delay      time.Duration
+		expected   bool
+	}{
+		"the same spot within the interval": {3, DoubleClickInterval, true},
+		"another spot":                      {4, 0, false},
+		"the same spot after the interval":  {3, DoubleClickInterval + time.Millisecond, false},
 	}
-}
 
-func TestSecondPressOnAnotherSpotIsNotADoubleClick(t *testing.T) {
-	replaceClock(t)
-	var clicks Clicks
+	for description, example := range cases {
+		t.Run(description, func(t *testing.T) {
+			clock := replaceClock(t)
+			var clicks Clicks
 
-	clicks.Press(3)
+			first := clicks.Press(3)
+			later := clock.Add(example.delay)
+			Now = func() time.Time { return later }
+			second := clicks.Press(example.secondSpot)
 
-	if clicks.Press(4) {
-		t.Fatal("a press on another spot was a double click")
-	}
-}
-
-func TestSecondPressAfterTheIntervalIsNotADoubleClick(t *testing.T) {
-	clock := replaceClock(t)
-	var clicks Clicks
-
-	clicks.Press(3)
-	*clock = clock.Add(DoubleClickInterval + time.Millisecond)
-
-	if clicks.Press(3) {
-		t.Fatal("a slow press was a double click")
+			if first || second != example.expected {
+				t.Fatalf("first = %v, second = %v, expected second %v", first, second, example.expected)
+			}
+		})
 	}
 }
 
@@ -88,13 +79,29 @@ func TestReleaseOnThePressedLineIsAClickThatSelectsNothing(t *testing.T) {
 	}
 }
 
-func TestSelectedTextStripsStylesTrailingSpacesAndSharedIndentation(t *testing.T) {
-	lines := []string{"    " + BoldStyle.Render("first") + "   ", "", "      second  "}
+func TestSelectedTextStripsStylesTrailingSpacesCursorMarkersAndSharedIndentation(t *testing.T) {
+	cases := map[string]struct {
+		lines    []string
+		expected string
+	}{
+		"styles, trailing spaces, and shared indentation": {
+			[]string{"    " + BoldStyle.Render("first") + "   ", "", "      second  "},
+			"first\n\n  second",
+		},
+		"a cursor marker, which keeps the indentation aligned": {
+			[]string{CursorMarker + " selected", "  other"},
+			"selected\nother",
+		},
+	}
 
-	text := SelectedText(lines)
+	for description, example := range cases {
+		t.Run(description, func(t *testing.T) {
+			text := SelectedText(example.lines)
 
-	if expected := "first\n\n  second"; text != expected {
-		t.Fatalf("text = %q, expected %q", text, expected)
+			if text != example.expected {
+				t.Fatalf("text = %q, expected %q", text, example.expected)
+			}
+		})
 	}
 }
 
@@ -113,16 +120,6 @@ func TestLineMouseCopiesTheDraggedLinesOnRelease(t *testing.T) {
 
 	if expected := SelectedText(lines[1:4]); !copy || text != expected {
 		t.Fatalf("text = %q, copy = %v, expected %q", text, copy, expected)
-	}
-}
-
-func TestSelectedTextReplacesTheCursorMarkerWithASpaceSoIndentationStaysAligned(t *testing.T) {
-	lines := []string{CursorMarker + " selected", "  other"}
-
-	text := SelectedText(lines)
-
-	if expected := "selected\nother"; text != expected {
-		t.Fatalf("text = %q, expected %q", text, expected)
 	}
 }
 

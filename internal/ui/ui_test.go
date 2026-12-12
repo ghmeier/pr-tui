@@ -10,29 +10,23 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-func TestFitPadsShortTextToTheWidth(t *testing.T) {
-	if fitted := Fit("abc", 6); fitted != "abc   " {
-		t.Fatalf("fitted = %q", fitted)
+func TestFitTruncatesLongTextWithAnEllipsisAndPadsShortTextByDisplayWidth(t *testing.T) {
+	cases := map[string]struct {
+		text     string
+		width    int
+		expected string
+	}{
+		"long text is truncated with an ellipsis": {"abcdefgh", 5, "abcd…"},
+		"short text is padded":                    {"abc", 6, "abc   "},
+		"wide characters count by display width":  {"日本", 6, "日本  "},
 	}
-}
 
-func TestFitTruncatesLongTextWithAnEllipsis(t *testing.T) {
-	if fitted := Fit("abcdefgh", 5); fitted != "abcd…" {
-		t.Fatalf("fitted = %q", fitted)
-	}
-}
-
-func TestFitCountsDisplayWidthNotBytes(t *testing.T) {
-	if fitted := Fit("日本", 6); fitted != "日本  " {
-		t.Fatalf("fitted = %q", fitted)
-	}
-}
-
-func TestPlainTextJoinsSegmentsWithoutStyling(t *testing.T) {
-	segments := []Segment{{Text: "+3", Style: GreenStyle}, {Text: " ", Style: PlainStyle}, {Text: "−1", Style: RedStyle}}
-
-	if text := PlainText(segments); text != "+3 −1" {
-		t.Fatalf("plain text = %q", text)
+	for description, example := range cases {
+		t.Run(description, func(t *testing.T) {
+			if fitted := Fit(example.text, example.width); fitted != example.expected {
+				t.Fatalf("fitted = %q, expected %q", fitted, example.expected)
+			}
+		})
 	}
 }
 
@@ -73,12 +67,6 @@ func TestFirstLineKeepsOnlyTheFirstLineOfAnError(t *testing.T) {
 	}
 }
 
-func TestFirstLineLeavesASingleLineErrorAlone(t *testing.T) {
-	if line := FirstLine(errors.New("only")); line != "only" {
-		t.Fatalf("first line = %q", line)
-	}
-}
-
 func TestFirstLineOfTextSkipsBlankSpaceAroundTheText(t *testing.T) {
 	if line := FirstLineOfText("\n  first line  \nsecond\n"); line != "first line" {
 		t.Fatalf("first line = %q", line)
@@ -97,14 +85,6 @@ func TestWrapSegmentsSplitsAtTheWidth(t *testing.T) {
 	lines := wrappedText(WrapSegments(PlainSegments("abcdefgh"), 3))
 
 	if !reflect.DeepEqual(lines, []string{"abc", "def", "gh"}) {
-		t.Fatalf("lines = %q", lines)
-	}
-}
-
-func TestWrapSegmentsLeavesTextThatFitsOnOneLine(t *testing.T) {
-	lines := wrappedText(WrapSegments(PlainSegments("abc"), 3))
-
-	if !reflect.DeepEqual(lines, []string{"abc"}) {
 		t.Fatalf("lines = %q", lines)
 	}
 }

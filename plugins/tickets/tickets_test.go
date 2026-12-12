@@ -17,8 +17,6 @@ import (
 	"github.com/ghmeier/pr-tui/plugins/pullrequests/pullrequeststest"
 )
 
-// fixture is two pull requests, newest first: one whose head branch names the first example
-// ticket, and one whose branch names no ticket.
 type fixture struct {
 	named     pullrequests.PullRequest
 	unrelated pullrequests.PullRequest
@@ -49,9 +47,6 @@ func (example fixture) provider() *pullrequeststest.Provider {
 	}
 }
 
-// startedWith builds the host from a configuration file that enables the named plugins, and
-// loads every board. The configuration is the plugins list, and the pull request provider when
-// that plugin is enabled.
 func startedWith(t *testing.T, example fixture, enabled []string) *plugin.Model {
 	t.Helper()
 	quoted := make([]string, len(enabled))
@@ -92,8 +87,6 @@ func lineWith(t *testing.T, model *plugin.Model, text string) string {
 	return ""
 }
 
-// recordShell replaces shell.Run so that no test opens a browser, and returns the commands it
-// was asked to run. It fixes the operating system so that the opener is the same everywhere.
 func recordShell(t *testing.T) *[][]string {
 	t.Helper()
 	recorded := &[][]string{}
@@ -107,7 +100,7 @@ func recordShell(t *testing.T) *[][]string {
 	return recorded
 }
 
-func TestTicketColumnShowsTheTicketNamedByThePullRequestsHeadBranch(t *testing.T) {
+func TestTicketColumnShowsOnlyTheTicketNamedByThePullRequestsHeadBranch(t *testing.T) {
 	example := newFixture()
 
 	model := startedWithBoth(t, example)
@@ -118,12 +111,6 @@ func TestTicketColumnShowsTheTicketNamedByThePullRequestsHeadBranch(t *testing.T
 	if line := lineWith(t, model, example.named.Title); !strings.Contains(line, example.ticket.ID) {
 		t.Fatalf("line = %q, expected the ticket %s", line, example.ticket.ID)
 	}
-}
-
-func TestTicketColumnIsEmptyForAPullRequestWhoseBranchNamesNoTicket(t *testing.T) {
-	example := newFixture()
-
-	model := startedWithBoth(t, example)
 
 	line := lineWith(t, model, example.unrelated.Title)
 	for _, known := range exampleTickets() {
