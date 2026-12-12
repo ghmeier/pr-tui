@@ -178,7 +178,7 @@ func filterMenu(facets []facetState, cursor int, height int) string {
 	footer := []string{"", "  " + ui.HelpLine("↑/↓", "move", "space", "toggle", "esc", "close")}
 	room := max(height-ui.MenuStyle.GetVerticalFrameSize()-len(footer), 1)
 	if len(lines) > room {
-		first := max(min(cursorLine-room/2, len(lines)-room), 0)
+		first := firstVisible(cursorLine, len(lines), room)
 		lines = lines[first : first+room]
 	}
 	return ui.MenuStyle.Render(strings.Join(append(lines, footer...), "\n"))

@@ -7,7 +7,6 @@ import (
 	"github.com/ghmeier/pr-tui/internal/ui"
 )
 
-// boardState is a registered board and everything the host keeps about it while it is shown.
 // fetchOrigin says which fetch a column value came from: the generation of the load whose rows it
 // was fetched for, and the position of the fetch among all those the board started.
 type fetchOrigin struct {
@@ -21,6 +20,7 @@ func (origin fetchOrigin) olderThan(other fetchOrigin) bool {
 	return origin.generation < other.generation || (origin.generation == other.generation && origin.sequence < other.sequence)
 }
 
+// boardState is a registered board and everything the host keeps about it while it is shown.
 type boardState struct {
 	spec Board
 	// index is the board's position among the host's boards, which messages from background

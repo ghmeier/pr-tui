@@ -86,12 +86,18 @@ func (m *Model) handleMenuKey(key string) tea.Cmd {
 	return nil
 }
 
+// firstVisible is the index of the first of size consecutive items out of total that keeps the
+// item at the cursor in the middle of them, as far as the ends of the list allow.
+func firstVisible(cursor, total, size int) int {
+	return max(min(cursor-size/2, total-size), 0)
+}
+
 // menuView draws the open menu: the question with the typed text, the options around the cursor,
 // and a count when some options are not shown.
 func (m *Model) menuView() string {
 	matches := m.choice.matching(m.choiceTyped)
 	cursor := clampCursor(m.choiceCursor, len(matches))
-	first := max(min(cursor-maxMenuOptions/2, len(matches)-maxMenuOptions), 0)
+	first := firstVisible(cursor, len(matches), maxMenuOptions)
 	shown := matches[first:min(first+maxMenuOptions, len(matches))]
 
 	lines := []string{ui.KeyStyle.Render(m.choice.Question) + " " + m.choiceTyped + ui.DimStyle.Render("▏")}

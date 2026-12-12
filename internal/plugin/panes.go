@@ -63,29 +63,28 @@ func (shown pane) contains(x, y int) bool {
 // one tab, the summary of the filters when the tab has a single board, and the filter menu while
 // it is open for the shown tab.
 func (m *Model) aboveLines(tabIndex int) []string {
-	var sections []string
+	var lines []string
 	if len(m.tabs) > 1 {
-		sections = append(sections, ansi.Truncate(m.tabBar(), m.width, "…"))
+		lines = append(lines, ansi.Truncate(m.tabBar(), m.width, "…"))
 	}
 	boards := m.tabs[tabIndex].boards
 	if len(boards) == 1 && m.boards[boards[0]].spec.Screen == nil {
-		sections = append(sections, facetSummary(m.boards[boards[0]].facets))
+		lines = append(lines, strings.Split(facetSummary(m.boards[boards[0]].facets), "\n")...)
 	}
 	if m.mode == filterMode && tabIndex == m.currentTab() {
-		shown := 0
-		for _, section := range sections {
-			shown += strings.Count(section, "\n") + 1
-		}
-		sections = append(sections, filterMenu(m.current().facets, m.current().menuCursor, m.height-linesBelowPanes-shown-m.minimumBoardLines(tabIndex)))
+		room := m.height - linesBelowPanes - len(lines) - m.minimumBoardLines(tabIndex)
+		lines = append(lines, strings.Split(filterMenu(m.current().facets, m.current().menuCursor, room), "\n")...)
 	}
 	if m.menuOpen() && len(m.screens) == 0 && tabIndex == m.currentTab() {
-		sections = append(sections, m.menuView())
-	}
-	var lines []string
-	for _, section := range sections {
-		lines = append(lines, strings.Split(section, "\n")...)
+		lines = append(lines, strings.Split(m.menuView(), "\n")...)
 	}
 	return lines
+}
+
+// gridShape is how many columns and rows of panes a tab with the given number of boards has.
+func (m *Model) gridShape(boards int) (columns, gridRows int) {
+	columns = min(boards, max(1, m.width/minimumPaneWidth))
+	return columns, (boards + columns - 1) / columns
 }
 
 // minimumBoardLines are the lines the boards of a tab need at the least, which a menu above them
@@ -93,13 +92,12 @@ func (m *Model) aboveLines(tabIndex int) []string {
 // pane when the tab has several boards.
 func (m *Model) minimumBoardLines(tabIndex int) int {
 	boards := len(m.tabs[tabIndex].boards)
-	columns := min(boards, max(1, m.width/minimumPaneWidth))
-	gridRows := (boards + columns - 1) / columns
-	perPane := 2
+	_, gridRows := m.gridShape(boards)
+	linesPerPane := 2
 	if boards > 1 {
-		perPane += 2
+		linesPerPane += 2
 	}
-	return gridRows * perPane
+	return gridRows * linesPerPane
 }
 
 // panesOf lays the boards of a tab out in a grid of rows and columns that fills the space
@@ -110,8 +108,7 @@ func (m *Model) panesOf(tabIndex int) []pane {
 	boards := m.tabs[tabIndex].boards
 	top := len(m.aboveLines(tabIndex))
 	available := max(m.height-top-linesBelowPanes, 1)
-	columns := min(len(boards), max(1, m.width/minimumPaneWidth))
-	gridRows := (len(boards) + columns - 1) / columns
+	columns, gridRows := m.gridShape(len(boards))
 
 	var panes []pane
 	y := top
