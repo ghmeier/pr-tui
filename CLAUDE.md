@@ -109,9 +109,11 @@ through `host.Section`. An unknown key or table is an error that names the file 
 **Names.** Spelled out and descriptive, matching the surrounding code: `pullRequest`,
 `repository`, `configurationPath`. No abbreviations and no invented shorthand.
 
-**Comments.** Plain sentences that say why, not what. Delete a comment that restates the
-code; if code needs explaining, rename or restructure it. Never mention a plan, a ticket, a
-brief, or a step number in code.
+**Comments.** Code has no comments by default, including doc comments on exported names.
+Keep a comment only when it states what a reader could not learn from the code: surprising
+behavior of an external tool or service that the code works around, a rule decided outside
+the code, or a `TODO` with a ticket. If code needs explaining, rename or restructure it. The
+comment judge from the `judges` plugin enforces this rubric on every edit.
 
 **Changes.** Move code rather than rewrite it when restructuring. Export only what another
 package uses. Prefer extending the host or an existing helper over adding a parallel one.
@@ -120,7 +122,9 @@ package uses. Prefer extending the host or an existing helper over adding a para
 - Each test states one invariant and is named by subject and expected behavior, such as
   `TestFilterMenuTogglesTheRepositoryUnderTheCursor`.
 - Arrange, act, and assert are separated by blank lines.
-- Pair the positive case with the negative one.
+- A test earns its place by catching a realistic regression no other test catches. Do not
+  add a negative twin to a positive test unless the change alters that side of the
+  condition, and fold tests that differ only in inputs into one table-driven test.
 - Assert against the fixture's own values, never a re-typed literal.
 - Shared setup goes in a small helper, or in a test-support package (`configtest`,
   `plugintest`) when several packages need it.
@@ -129,6 +133,8 @@ package uses. Prefer extending the host or an existing helper over adding a para
   tests replace `shell.Run` and assert the exact command lines and the parsing of canned
   responses.
 - Tests never call the network or the real `gh`.
+- The test judge from the `judges` plugin reviews the tests a branch adds when its pull
+  request is opened, and refuses the ones its rubric says to delete or merge.
 
 **Verifying against real data.** `go run . --config <temporary file> --once` is read-only
 and safe. Do not press keys that change real pull requests (`d`, `e`, `m`, posting a

@@ -58,7 +58,8 @@ Rules that are easy to break:
   loop. Do not share mutable state between them without a lock; put what a cell needs on the
   row.
 - A screen receives messages that are not its own. Ignore them.
-- Names are spelled out and descriptive. Comments are plain sentences that say why.
+- Names are spelled out and descriptive. No comments unless the Comments convention in
+  `CLAUDE.md` allows one.
 - Move code rather than rewrite it when restructuring, and export only what another package
   uses.
 
@@ -66,7 +67,8 @@ Rules that are easy to break:
 
 Write the tests alongside the code, in the style `CLAUDE.md` describes: one invariant per
 test, named by subject and expected behavior, arrange, act, and assert separated by blank
-lines, positive and negative cases paired, assertions against fixture values.
+lines, no negative twin unless the change alters that side, assertions against fixture
+values.
 
 - Host behavior: `internal/plugin`, with fake plugins and rows.
 - Plugin behavior: drive the real host with a fake provider, using `plugintest`.

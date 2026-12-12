@@ -48,7 +48,8 @@ is wrong, do not also comment on names in code that will be rewritten.
 **Readability.** Lowest priority; `gofmt` and `go vet` handle formatting. Two things are
 rules here and worth flagging in code the change adds or edits, with the rewrite included:
 - Names that are abbreviated or need decoding.
-- Comments that restate the code, or that mention a plan, ticket, brief, or step number.
+- Comments the Comments convention in `CLAUDE.md` does not allow, including doc comments
+  that restate a name.
 
 ## Feedback
 
