@@ -164,8 +164,10 @@ func (board *boardState) changesOfLoad(previous, current []Row, now time.Time) [
 }
 
 // changesOfRow is what the board's Changes reports for one row that was reloaded.
+// Like a load, it reports nothing before the board has a baseline, because the row it replaces may
+// have been restored from the last session.
 func (board *boardState) changesOfRow(previous, current Row, now time.Time) []Event {
-	if board.spec.Changes == nil {
+	if board.spec.Changes == nil || !board.baselined {
 		return nil
 	}
 	return board.completed(board.spec.Changes(previous, current), now)

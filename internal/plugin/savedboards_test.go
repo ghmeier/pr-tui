@@ -346,3 +346,26 @@ func TestToolRowsOfARestoredBoardAreEmptyUntilTheFirstLoadLands(t *testing.T) {
 		t.Fatalf("rows listed = %v, expected %v", listed, expected)
 	}
 }
+
+func TestRowReloadAfterAFailedFirstLoadReportsNoChangesSinceTheRestoredRow(t *testing.T) {
+	useStateDirectory(t)
+	saved := savedGroceries()
+	finishedSession(t, restorableBoard(newRowSource(saved...), map[string]any{}), firstRunTime)
+	source := newRowSource()
+	source.fail(errorForTests)
+	board := restorableBoard(source, map[string]any{})
+	renamed := savedRow{ID: saved[0].Key(), Name: "green apple"}
+	board.Reload = func(Row) (Row, error) { return renamed, nil }
+	board.Actions = []Action{{Key: "x", Run: func(selection Selection) Effect { return Effect{RefreshRow: selection.Row} }}}
+	session := beginSession(t, board, restartTime)
+	plugintest.Start(t, session.model)
+
+	plugintest.Press(t, session.model, "x")
+
+	if len(session.recorder.batches) != 0 {
+		t.Fatalf("events = %v", session.recorder.batches)
+	}
+	if names := savedRowNames(session.model.current().rows...); names[0] != renamed.Name {
+		t.Fatalf("rows = %v, expected the reloaded row to be shown", names)
+	}
+}
