@@ -453,7 +453,7 @@ func TestDocumentScreenReportsAFailureToLoadNotesWithoutReplacingTheDocument(t *
 func TestNotesLoadedMessageForAnotherDocumentLeavesTheNotesAlone(t *testing.T) {
 	model := openedDocumentWithNotes(t, wideScreen, cannedNotes, nil)
 
-	plugintest.Send(t, model, notesLoadedMessage{key: "storefront/plan/other.md", notes: []Note{{Author: "Intruder", Text: "Intruding note"}}})
+	plugintest.Send(t, model, notesLoadedMessage{key: "storefront/plan/other.md", notes: []note{{Author: "Intruder", Text: "Intruding note"}}})
 
 	if lineWith(model, "Intruding note") != "" || lineWith(model, "Step one landed in #12") == "" {
 		t.Fatalf("screen:\n%s", strings.Join(screenLines(model), "\n"))

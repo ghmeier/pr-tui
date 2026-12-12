@@ -25,7 +25,7 @@ func TestNotesInRunsAplLogForTheDocumentAndParsesTheEntries(t *testing.T) {
 	if !reflect.DeepEqual(apl.calls, expectedCalls) {
 		t.Fatalf("calls = %v, expected %v", apl.calls, expectedCalls)
 	}
-	expected := []Note{
+	expected := []note{
 		{Hash: "d9c82430b8524b2dd7707b35c1b2163e5bf39ca7", Doc: "plan/2026-12-11-try.md", Author: "Garret Meier",
 			Written: time.Date(2026, 12, 12, 3, 48, 16, 0, time.UTC), Text: "Step one landed in #12"},
 		{Hash: "0a1b2c3d4e5f60718293a4b5c6d7e8f901234567", Doc: "plan/2026-12-11-try.md", Author: "Avery Quinn",

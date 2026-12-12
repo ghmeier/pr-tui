@@ -257,8 +257,8 @@ cancel) and runs
 `apl set <document> --status <status>` in the document's checkout. That needs apl 0.9.0 or later;
 the rest of the board works with older versions. On a terminal at least 100 columns wide the
 document also shows its notes, the newest first, in a panel on the right (`apl log <document> -m
-"…"` records one, which needs apl 0.11.0 or later); the wheel over the panel scrolls the notes. When `pull_requests` is on too, its board gets a
-`Plan` column with the title of the document linked to each pull request's branch with `apl link
+"…"` records one, which needs apl 0.11.0 or later); the wheel over the panel scrolls the notes.
+When `pull_requests` is on too, its board gets a `Plan` column with the title of the document linked to each pull request's branch with `apl link
 <document> --branch <name>`, and `+N` when more documents are linked.
 
 When `agent_sessions` is on too, a document that a live agent session has mentioned gets a 🤖 at the

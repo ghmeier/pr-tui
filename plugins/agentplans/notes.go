@@ -9,8 +9,8 @@ import (
 	"github.com/ghmeier/pr-tui/internal/shell"
 )
 
-// Note is a note that apl log recorded about a document.
-type Note struct {
+// note is a note that apl log recorded about a document.
+type note struct {
 	// Hash is the commit that holds the note, which stays the same across refreshes.
 	Hash string
 	// Doc is the document's file, relative to the checkout's .apl directory.
@@ -32,7 +32,7 @@ type noteListing struct {
 
 // notesIn runs apl log in the checkout at directory. An empty doc lists the notes of every
 // document. It may block, so it runs on a background goroutine.
-func notesIn(directory, doc string, limit int) ([]Note, error) {
+func notesIn(directory, doc string, limit int) ([]note, error) {
 	arguments := []string{"apl", "log"}
 	if doc != "" {
 		arguments = append(arguments, doc)
@@ -46,9 +46,9 @@ func notesIn(directory, doc string, limit int) ([]Note, error) {
 	if err := json.Unmarshal(output, &parsed); err != nil {
 		return nil, fmt.Errorf("cannot read the output of apl log: %w", err)
 	}
-	notes := make([]Note, len(parsed.Entries))
+	notes := make([]note, len(parsed.Entries))
 	for index, entry := range parsed.Entries {
-		notes[index] = Note{Hash: entry.Hash, Doc: entry.Doc, Author: entry.Author, Written: entry.Date, Text: entry.Text}
+		notes[index] = note{Hash: entry.Hash, Doc: entry.Doc, Author: entry.Author, Written: entry.Date, Text: entry.Text}
 	}
 	return notes, nil
 }

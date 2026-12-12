@@ -24,7 +24,7 @@ const (
 	notesShownFrom = 100
 	// notesLimit is how many of a document's newest notes are read.
 	notesLimit = 50
-	notesRule  = "│"
+	notesRule  = "│ "
 )
 
 type documentLoadedMessage struct {
@@ -35,7 +35,7 @@ type documentLoadedMessage struct {
 
 type notesLoadedMessage struct {
 	key   string
-	notes []Note
+	notes []note
 	err   error
 }
 
@@ -55,7 +55,7 @@ type documentScreen struct {
 	viewport      ui.Viewport
 	mouse         ui.LineMouse
 	// notes are the document's notes, newest first, once they have loaded. They scroll on their own.
-	notes         []Note
+	notes         []note
 	notesError    error
 	notesLoading  bool
 	notesViewport ui.Viewport
