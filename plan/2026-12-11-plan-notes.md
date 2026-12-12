@@ -1,10 +1,9 @@
 ---
 title: Show apl notes on the agent plans board
-status: active
+status: completed
 tags: [plugins, agent-plans]
 created: 2026-12-12
 updated: 2026-12-12
-next_step: Step 2 in progress on branch plan-notes-pane; then refactor pass, verify, merge, and hand off
 ---
 # Show apl notes on the agent plans board
 
@@ -93,7 +92,7 @@ row.Doc.File, 50)`), delivered as a message keyed by `row.Key()` like `documentL
    `shell.Run`), the split document screen with tests for the split and narrow layouts and the
    three panel states, and the version warning. Verify with `go test ./...` and by opening a
    document with notes in a real run.
-2. Branch `plan-notes-pane` from step 1: the Notes board, the plans board joining the tab, and
+2. Branch `plan-notes-pane` from step 1 (done, pull request 52): the Notes board, the plans board joining the tab, and
    the document screen opened from a note. Tests: notes from two documents load newest first
    with their titles, and enter on a note opens its document. Verify with `--once`.
 
@@ -109,3 +108,4 @@ row.Doc.File, 50)`), delivered as a message keyed by `row.Key()` like `documentL
 
 - 2026-12-11: The user chose both placements and reading only.
 - 2026-12-11: Step 1 landed in pull request 51. The note type is unexported because only this package uses it. The panel rule is "│ " so notes do not touch it. Left alone: the strings.Split(ansi.Wrap(...)) wrapper also appears in internal/plugin/table.go, plugins/watcher/chatscreen.go, and plugins/pullrequests/comments.go and could move into internal/ui.
+- 2026-12-11: Step 2 landed in pull request 52. The notes board is named agent_plans_notes (pluginName + "_notes"). The note field is File, not Doc, because noteRow embeds both Row and note. Same-second notes keep apl's order through a stable sort. The Note column wraps; multi-line notes are joined to one line first. The document screen offers status, message, and watch keys only when the opening board has them.
