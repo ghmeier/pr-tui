@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/ghmeier/pr-tui/internal/plugin"
 	"github.com/ghmeier/pr-tui/internal/shell"
@@ -44,18 +45,35 @@ type typeListing struct {
 }
 
 // load runs on a background goroutine. apl acts on its working directory, so it is started in
-// each checkout.
+// each checkout. The checkouts load at the same time, because each one starts several programs.
+// A checkout that fails does not hide the others: the rows of the checkouts that loaded are
+// returned together with an error that names each checkout that did not.
 func (settings settings) load() ([]plugin.Row, error) {
+	results := make([]checkoutResult, len(settings.checkouts))
+	var group sync.WaitGroup
+	for index, checkout := range settings.checkouts {
+		group.Add(1)
+		go func() {
+			defer group.Done()
+			results[index].rows, results[index].err = checkout.rows(settings.logins)
+		}()
+	}
+	group.Wait()
+
 	var rows []Row
-	for _, checkout := range settings.checkouts {
-		found, err := checkout.rows(settings.logins)
-		if errors.Is(err, exec.ErrNotFound) {
+	var failures []error
+	for index, result := range results {
+		if errors.Is(result.err, exec.ErrNotFound) {
 			return nil, errors.New("apl is not installed, so there are no plans to list")
 		}
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", checkout.name, err)
+		if result.err != nil {
+			failures = append(failures, fmt.Errorf("%s: %w", settings.checkouts[index].name, result.err))
+			continue
 		}
-		rows = append(rows, found...)
+		rows = append(rows, result.rows...)
+	}
+	if len(failures) == len(results) {
+		return nil, errors.Join(failures...)
 	}
 	slices.SortFunc(rows, func(left, right Row) int {
 		return cmp.Or(
@@ -68,7 +86,13 @@ func (settings settings) load() ([]plugin.Row, error) {
 	for index, row := range rows {
 		loaded[index] = row
 	}
-	return loaded, nil
+	return loaded, errors.Join(failures...)
+}
+
+// checkoutResult is what loading one checkout produced.
+type checkoutResult struct {
+	rows []Row
+	err  error
 }
 
 // docs runs apl in the checkout and reads its listing, without opening any document.
@@ -92,6 +116,29 @@ func (checkout checkout) docs() ([]Doc, error) {
 		}
 	}
 	return docs, nil
+}
+
+// typesCache holds the statuses each type of a checkout allows. They only change when apl's
+// configuration does, so they are read once for the life of the program.
+type typesCache struct {
+	mutex    sync.Mutex
+	statuses map[string][]string
+}
+
+// cachedStatusesByType returns the statuses of the checkout's types. A checkout whose types cannot
+// be read has none, because its documents are still worth listing, and is asked again next time.
+func (checkout checkout) cachedStatusesByType() map[string][]string {
+	cache := checkout.types
+	if cache == nil {
+		statuses, _ := checkout.statusesByType()
+		return statuses
+	}
+	cache.mutex.Lock()
+	defer cache.mutex.Unlock()
+	if cache.statuses == nil {
+		cache.statuses, _ = checkout.statusesByType()
+	}
+	return cache.statuses
 }
 
 // statusesByType runs apl in the checkout and reads the statuses each type of document allows.
@@ -166,10 +213,7 @@ func (checkout checkout) rows(resolver *loginResolver) ([]Row, error) {
 	if err != nil {
 		return nil, err
 	}
-	statuses, err := checkout.statusesByType()
-	if err != nil {
-		return nil, err
-	}
+	statuses := checkout.cachedStatusesByType()
 	authors := checkout.authors()
 	logins := resolver.logins(filepath.Join(checkout.path, ".apl"), commitsByEmail(docs, authors))
 	rows := make([]Row, len(docs))

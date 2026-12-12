@@ -378,6 +378,44 @@ func TestLoadNamesTheCheckoutWhoseListingFails(t *testing.T) {
 	}
 }
 
+func TestLoadReturnsTheDocumentsOfCheckoutsThatWorkAndAnErrorNamingTheCheckoutThatFails(t *testing.T) {
+	apl := installFakeApl(t, false)
+	working := apl.newCheckout(t, "storefront", doc{file: "plan/a.md", kind: "plan", title: "A plan", updated: "2026-11-12"})
+	broken := checkoutIn(t, t.TempDir(), "warehouse")
+	apl.listings[broken] = []byte("not json")
+	loaded, err := loadSettingsFor(t, working, broken)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	rows, err := loaded.load()
+
+	if len(rows) != 1 || rows[0].(Row).Doc.Title != "A plan" {
+		t.Errorf("rows = %+v", rows)
+	}
+	if err == nil || !strings.Contains(err.Error(), "warehouse") || strings.Contains(err.Error(), "storefront") {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func TestLoadReturnsNoRowsWhenEveryCheckoutFails(t *testing.T) {
+	apl := installFakeApl(t, false)
+	first := checkoutIn(t, t.TempDir(), "storefront")
+	second := checkoutIn(t, t.TempDir(), "warehouse")
+	apl.listings[first] = []byte("not json")
+	apl.listings[second] = []byte("not json")
+	loaded, err := loadSettingsFor(t, first, second)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	rows, err := loaded.load()
+
+	if len(rows) != 0 || err == nil || !strings.Contains(err.Error(), "storefront") || !strings.Contains(err.Error(), "warehouse") {
+		t.Errorf("rows = %+v, err = %v", rows, err)
+	}
+}
+
 var gitLogArguments = []string{"git", "log", "--diff-filter=A", "--name-only", "--format=@%an%x00%ae%x00%H"}
 
 func TestLoadRunsAplListInEachCheckoutsDirectory(t *testing.T) {
@@ -387,17 +425,51 @@ func TestLoadRunsAplListInEachCheckoutsDirectory(t *testing.T) {
 
 	startedModel(t, first, second)
 
-	expected := []call{
+	// The checkouts load at the same time, so only the order within one checkout is fixed.
+	expectedFirst := []call{
 		{directory: first, arguments: []string{"apl", "ls", "--json"}},
 		{directory: first, arguments: []string{"apl", "types", "--json"}},
 		{directory: filepath.Join(first, ".apl"), arguments: gitLogArguments},
+	}
+	expectedSecond := []call{
 		{directory: second, arguments: []string{"apl", "ls", "--json"}},
 		{directory: second, arguments: []string{"apl", "types", "--json"}},
 		{directory: filepath.Join(second, ".apl"), arguments: gitLogArguments},
 	}
-	if !reflect.DeepEqual(apl.calls, expected) {
-		t.Fatalf("calls = %v, expected %v", apl.calls, expected)
+	if calls := apl.callsWithin(first); !reflect.DeepEqual(calls, expectedFirst) {
+		t.Fatalf("calls in the first checkout = %v, expected %v", calls, expectedFirst)
 	}
+	if calls := apl.callsWithin(second); !reflect.DeepEqual(calls, expectedSecond) {
+		t.Fatalf("calls in the second checkout = %v, expected %v", calls, expectedSecond)
+	}
+}
+
+func TestARefreshDoesNotAskAplForTheTypesOfACheckoutAgain(t *testing.T) {
+	apl := installFakeApl(t, false)
+	model := startedModel(t, apl.newCheckout(t, "storefront", activePlan()))
+	loadsBefore := apl.loadCount()
+
+	plugintest.Press(t, model, "r")
+
+	if apl.loadCount() <= loadsBefore {
+		t.Fatal("the refresh did not load again")
+	}
+	if typeCalls := apl.callsTo("types"); len(typeCalls) != 1 {
+		t.Fatalf("apl types ran %d times, expected once", len(typeCalls))
+	}
+}
+
+// callsWithin are the calls made in the checkout's directory or in its .apl directory, in order.
+func (apl *fakeApl) callsWithin(path string) []call {
+	apl.mutex.Lock()
+	defer apl.mutex.Unlock()
+	var within []call
+	for _, received := range apl.calls {
+		if received.directory == path || received.directory == filepath.Join(path, ".apl") {
+			within = append(within, received)
+		}
+	}
+	return within
 }
 
 func TestParseAuthorsCreditsTheOldestCommitThatAddedAFile(t *testing.T) {

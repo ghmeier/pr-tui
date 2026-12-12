@@ -654,17 +654,22 @@ func (m *Model) reloadAfterEffect(index int, row Row, keepNotice bool) tea.Cmd {
 }
 
 // applyLoaded shows a load's rows, or its failure, unless a newer load's rows are already
-// shown, and returns the commands that fetch the rows' column data.
+// shown, and returns the commands that fetch the rows' column data. A load that fails but still
+// returns rows shows them like any load, and then says it failed.
 func (m *Model) applyLoaded(message loadedMessage) []tea.Cmd {
 	board := m.boards[message.board]
 	if message.generation < board.rowsGeneration {
 		return nil
 	}
-	if message.err != nil {
+	if message.err != nil && len(message.rows) == 0 {
 		board.notice = "Refresh failed: " + ui.FirstLine(message.err)
 		return nil
 	}
-	return m.finishLoad(message.board, message.rows, message.generation)
+	commands := m.finishLoad(message.board, message.rows, message.generation)
+	if message.err != nil {
+		board.notice = "Refresh failed: " + ui.FirstLine(message.err)
+	}
+	return commands
 }
 
 func (m *Model) updateTopScreen(message tea.Msg) tea.Cmd {

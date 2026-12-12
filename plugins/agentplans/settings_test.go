@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -48,9 +49,16 @@ func TestSettingsReadEachCheckoutWithItsBaseNameAsItsName(t *testing.T) {
 
 	loaded, err := loadSettingsFor(t, first, second)
 
-	expected := []checkout{{name: "storefront", path: first}, {name: "warehouse", path: second}}
-	if err != nil || fmt.Sprint(loaded.checkouts) != fmt.Sprint(expected) {
-		t.Fatalf("checkouts = %v, error = %v", loaded.checkouts, err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expected := [][2]string{{"storefront", first}, {"warehouse", second}}
+	var found [][2]string
+	for _, loadedCheckout := range loaded.checkouts {
+		found = append(found, [2]string{loadedCheckout.name, loadedCheckout.path})
+	}
+	if !reflect.DeepEqual(found, expected) {
+		t.Fatalf("checkouts = %v, expected %v", found, expected)
 	}
 }
 

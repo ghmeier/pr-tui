@@ -29,7 +29,7 @@ func TestBoardListsTheRowsOfTheLoadInOrderUnderTheColumnHeaders(t *testing.T) {
 }
 
 func TestBoardShowsTheLoadFailureAndNoRowsWhenTheFirstLoadFails(t *testing.T) {
-	source := newRowSource(groceries()...)
+	source := newRowSource()
 	source.fail(errorForTests)
 
 	model := modelForBoard(t, groceryBoard(source))
@@ -42,12 +42,39 @@ func TestBoardShowsTheLoadFailureAndNoRowsWhenTheFirstLoadFails(t *testing.T) {
 func TestBoardKeepsItsRowsWhenALaterRefreshFails(t *testing.T) {
 	source := newRowSource(groceries()...)
 	model := modelForBoard(t, groceryBoard(source))
+	source.set()
 	source.fail(errorForTests)
 
 	plugintest.Press(t, model, "r")
 
 	if len(visibleNames(model)) != len(groceries()) || !strings.Contains(screenText(model), "Refresh failed: ") {
 		t.Fatalf("view:\n%s", screenText(model))
+	}
+}
+
+func TestBoardShowsTheRowsAFailedLoadReturnedAndSaysTheRefreshFailed(t *testing.T) {
+	source := newRowSource(groceries()...)
+	source.fail(errorForTests)
+
+	model := modelForBoard(t, groceryBoard(source))
+
+	view := screenText(model)
+	if len(visibleNames(model)) != len(groceries()) || !strings.Contains(view, "Refresh failed: "+errorForTests.Error()) {
+		t.Fatalf("view:\n%s", view)
+	}
+}
+
+func TestBoardReplacesItsRowsWithTheRowsAFailedRefreshReturned(t *testing.T) {
+	source := newRowSource(groceries()...)
+	model := modelForBoard(t, groceryBoard(source))
+	remaining := groceries()[0]
+	source.set(remaining)
+	source.fail(errorForTests)
+
+	plugintest.Press(t, model, "r")
+
+	if names := visibleNames(model); len(names) != 1 || names[0] != remaining.(fakeRow).name {
+		t.Fatalf("names = %v", names)
 	}
 }
 

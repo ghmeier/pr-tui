@@ -83,15 +83,15 @@ func TestRowStatusesAreEmptyForATypeThatAplDoesNotList(t *testing.T) {
 	}
 }
 
-func TestLoadFailsWhenAplTypesCannotBeRead(t *testing.T) {
+func TestLoadStillListsDocumentsWhenAplTypesCannotBeRead(t *testing.T) {
 	apl := installFakeApl(t, false)
 	apl.types = []byte("not json")
 	path := apl.newCheckout(t, "storefront", activePlan())
 
-	err := hostFor(t, path).PrintOnce(&strings.Builder{}, 120)
+	rows, err := checkout{name: "storefront", path: path}.rows(nil)
 
-	if err == nil || !strings.Contains(err.Error(), "storefront") || !strings.Contains(err.Error(), "apl types") {
-		t.Fatalf("error = %v", err)
+	if err != nil || len(rows) != 1 || len(rows[0].Statuses) != 0 {
+		t.Fatalf("rows = %v, error = %v", rows, err)
 	}
 }
 

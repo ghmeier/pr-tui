@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ghmeier/pr-tui/internal/shell"
 	"github.com/ghmeier/pr-tui/plugins/agentsessions"
 )
 
@@ -162,6 +163,21 @@ func TestSessionsReadOnlyTheLastTwoMebibytesOfATranscript(t *testing.T) {
 
 	if len(sessions[0].PullRequests) != 1 || sessions[0].PullRequests[0].Number != 2 {
 		t.Fatalf("pull requests = %v, expected only the late mention", sessions[0].PullRequests)
+	}
+}
+
+func TestSessionsReadATranscriptAgainWhenItsLastTwoMebibytesHoldNoWholeLine(t *testing.T) {
+	fake := installFakeClaude(t)
+	fake.agents = []map[string]any{listed("id-1", "storefront-1", "/launch", "idle")}
+	fake.writeTranscript(t, "id-1", entry("/launch", "main", startedAt, strings.Repeat("x", transcriptTail+1000)))
+	reads := countTranscriptReads(t)
+	provider := provider{cache: newDiscoveryCache()}
+
+	provider.Sessions()
+	provider.Sessions()
+
+	if *reads != 2 {
+		t.Fatalf("reads = %d, expected the unreadable result not to be cached", *reads)
 	}
 }
 
@@ -400,5 +416,77 @@ func TestSessionsForgetWhatTheyCachedForSessionsThatAreNoLongerLive(t *testing.T
 
 	if *reads != 2 || len(fake.gitDirectories) != 2 {
 		t.Fatalf("transcript reads = %d and git runs = %d, expected 2 and 2 after the session was gone for a listing", *reads, len(fake.gitDirectories))
+	}
+}
+
+// countAgentListings wraps the fake claude so that the runs of "claude agents --json" are counted.
+func countAgentListings(t *testing.T) *int {
+	t.Helper()
+	var listings int
+	original := shell.Run
+	t.Cleanup(func() { shell.Run = original })
+	shell.Run = func(arguments ...string) ([]byte, error) {
+		listings++
+		return original(arguments...)
+	}
+	return &listings
+}
+
+// providerWithClock is a provider that reuses listings, with a clock the test moves.
+func providerWithClock() (provider, *time.Time) {
+	now := time.Now()
+	recent := newRecentListing()
+	recent.now = func() time.Time { return now }
+	return provider{cache: newDiscoveryCache(), recent: recent}, &now
+}
+
+func TestSessionsReuseTheListingMadeWithinTheListingLifetime(t *testing.T) {
+	fake := installFakeClaude(t)
+	fake.agents = []map[string]any{listed("id-1", "storefront-1", "/launch", "idle")}
+	listings := countAgentListings(t)
+	provider, now := providerWithClock()
+	first, err := provider.Sessions()
+	if err != nil {
+		t.Fatal(err)
+	}
+	*now = now.Add(listingLifetime - time.Second)
+
+	second, err := provider.Sessions()
+
+	if err != nil || *listings != 1 {
+		t.Fatalf("listings = %d, error = %v, expected 1", *listings, err)
+	}
+	if !reflect.DeepEqual(second, first) {
+		t.Fatalf("second listing = %+v, first = %+v", second, first)
+	}
+}
+
+func TestSessionsListAgainOnceTheListingLifetimeHasPassed(t *testing.T) {
+	fake := installFakeClaude(t)
+	fake.agents = []map[string]any{listed("id-1", "storefront-1", "/launch", "idle")}
+	listings := countAgentListings(t)
+	provider, now := providerWithClock()
+	provider.Sessions()
+	*now = now.Add(listingLifetime)
+
+	provider.Sessions()
+
+	if *listings != 2 {
+		t.Fatalf("listings = %d, expected 2", *listings)
+	}
+}
+
+func TestSendListsTheSessionsAfreshEvenWhenAListingIsReusable(t *testing.T) {
+	fake := installFakeClaude(t)
+	fake.agents = []map[string]any{listed("id-1", recipient.Name, "/launch", "idle")}
+	listings := countAgentListings(t)
+	provider, _ := providerWithClock()
+	provider.relayModel = "haiku"
+	provider.Sessions()
+
+	err := provider.Send(recipient, "hello")
+
+	if err != nil || *listings != 2 {
+		t.Fatalf("listings = %d, error = %v, expected 2", *listings, err)
 	}
 }

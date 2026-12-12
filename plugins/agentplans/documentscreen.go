@@ -59,6 +59,11 @@ type documentScreen struct {
 	notesError    error
 	notesLoading  bool
 	notesViewport ui.Viewport
+	// drawnNotes are the notes panel's lines at drawnNotesWidth, kept because wrapping every note
+	// is too slow to repeat on each frame and wheel event. It is empty until the panel is drawn,
+	// and again whenever the notes change.
+	drawnNotes      []string
+	drawnNotesWidth int
 }
 
 func newDocumentScreen(settings settings, selection plugin.Selection) *documentScreen {
@@ -128,6 +133,7 @@ func (screen *documentScreen) update(message tea.Msg) (plugin.Screen, tea.Cmd) {
 	case notesLoadedMessage:
 		if message.key == screen.row.Key() {
 			screen.notes, screen.notesError, screen.notesLoading = message.notes, message.err, false
+			screen.drawnNotes = nil
 		}
 	case tea.MouseMsg:
 		return screen, screen.handleMouse(message)
@@ -221,9 +227,17 @@ func wrapped(text string, width int) []string {
 	return strings.Split(ansi.Wrap(text, width, ""), "\n")
 }
 
-// noteLines draws the notes panel at the width: its title, then each note's date and author over
-// its text, or what stands in for the notes while there are none to show.
+// noteLines is the notes panel at the width, drawn again only when the width or the notes change.
 func (screen *documentScreen) noteLines(width int) []string {
+	if screen.drawnNotes == nil || screen.drawnNotesWidth != width {
+		screen.drawnNotes, screen.drawnNotesWidth = screen.drawNoteLines(width), width
+	}
+	return screen.drawnNotes
+}
+
+// drawNoteLines draws the notes panel at the width: its title, then each note's date and author
+// over its text, or what stands in for the notes while there are none to show.
+func (screen *documentScreen) drawNoteLines(width int) []string {
 	lines := []string{ui.BoldStyle.Render("Notes")}
 	switch {
 	case screen.notesLoading:

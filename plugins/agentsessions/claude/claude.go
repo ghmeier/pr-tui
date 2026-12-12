@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -22,7 +23,7 @@ import (
 
 func init() {
 	agentsessions.RegisterProvider("claude", func(settings agentsessions.ProviderSettings) (agentsessions.Provider, error) {
-		return provider{relayModel: settings.RelayModel, toolServerURL: settings.ToolServerURL, cache: newDiscoveryCache()}, nil
+		return provider{relayModel: settings.RelayModel, toolServerURL: settings.ToolServerURL, cache: newDiscoveryCache(), recent: newRecentListing()}, nil
 	})
 }
 
@@ -34,6 +35,9 @@ type provider struct {
 	toolServerURL string
 	// cache is shared by every copy of the provider, so that each listing builds on the last.
 	cache *discoveryCache
+	// recent is shared like cache, so that boards that refresh together list the sessions once. A nil
+	// recent lists every time.
+	recent *recentListing
 }
 
 // agent is one entry of what "claude agents --json" prints. A session that runs in the
@@ -71,9 +75,47 @@ func statusOf(entry agent) agentsessions.Status {
 	return agentsessions.StatusUnknown
 }
 
-// Sessions lists the live sessions. Reading each session's transcript is independent of the
-// others, so they are read at the same time.
+// listingLifetime is how long a listing of the sessions is reused. Listing runs a separate program
+// that takes about as long as a refresh, and several boards ask at each refresh.
+const listingLifetime = 5 * time.Second
+
+// recentListing is the last successful listing of the sessions and when it was made.
+type recentListing struct {
+	// mutex is held while listing, so that callers that arrive together share one run.
+	mutex    sync.Mutex
+	sessions []agentsessions.Session
+	listedAt time.Time
+	// now tells the time that the listing's age is measured against.
+	now func() time.Time
+}
+
+func newRecentListing() *recentListing {
+	return &recentListing{now: time.Now}
+}
+
+// Sessions lists the live sessions, reusing a listing made a few seconds ago. Each caller gets its
+// own slice, because callers sort it.
 func (provider provider) Sessions() ([]agentsessions.Session, error) {
+	recent := provider.recent
+	if recent == nil {
+		return provider.listSessions()
+	}
+	recent.mutex.Lock()
+	defer recent.mutex.Unlock()
+	if !recent.listedAt.IsZero() && recent.now().Sub(recent.listedAt) < listingLifetime {
+		return slices.Clone(recent.sessions), nil
+	}
+	sessions, err := provider.listSessions()
+	if err != nil {
+		return nil, err
+	}
+	recent.sessions, recent.listedAt = sessions, recent.now()
+	return slices.Clone(sessions), nil
+}
+
+// listSessions lists the live sessions. Reading each session's transcript is independent of the
+// others, so they are read at the same time.
+func (provider provider) listSessions() ([]agentsessions.Session, error) {
 	agents, err := listAgents()
 	if err != nil {
 		return nil, err
@@ -159,7 +201,8 @@ const relayInstructions = "You relay one message. Call SendMessage once, with to
 
 // Send hands the message to a one-shot Claude Code run whose only tool is SendMessage, because
 // Claude Code has no command that sends one. A session is addressed by its name, so a name that
-// two live sessions share cannot be sent to. The run's prompt goes on standard input, because
+// two live sessions share cannot be sent to, which is why the sessions are listed afresh here and
+// not taken from a reused listing. The run's prompt goes on standard input, because
 // the lists that --tools and --allowed-tools take would swallow a prompt given as an argument.
 func (relay provider) Send(session agentsessions.Session, message string) error {
 	agents, err := listAgents()

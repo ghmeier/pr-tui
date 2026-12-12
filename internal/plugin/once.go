@@ -1,6 +1,7 @@
 package plugin
 
 import (
+	"errors"
 	"fmt"
 	"io"
 
@@ -10,11 +11,13 @@ import (
 )
 
 // PrintOnce prints every board, with its summary line and its full table, after the column
-// fetches have finished, instead of running the interactive program.
+// fetches have finished, instead of running the interactive program. A board whose load failed
+// but still returned rows is printed with them, and its error is returned after every board.
 func (host *Host) PrintOnce(out io.Writer, width int) error {
 	model := host.Model()
 	model.width = width
 	printed := false
+	var failures []error
 	for index, board := range model.boards {
 		if board.spec.Screen != nil {
 			continue
@@ -22,9 +25,12 @@ func (host *Host) PrintOnce(out io.Writer, width int) error {
 		rows, err := board.spec.Load()
 		if err != nil {
 			if len(model.boards) > 1 {
-				return fmt.Errorf("%s: %w", board.spec.displayTitle(), err)
+				err = fmt.Errorf("%s: %w", board.spec.displayTitle(), err)
 			}
-			return err
+			if len(rows) == 0 {
+				return err
+			}
+			failures = append(failures, err)
 		}
 		board.loadGeneration++
 		commands := model.finishLoad(index, rows, board.loadGeneration)
@@ -46,5 +52,5 @@ func (host *Host) PrintOnce(out io.Writer, width int) error {
 		fmt.Fprintln(out, board.table(width, -1, 0, len(board.visible)))
 		printed = true
 	}
-	return nil
+	return errors.Join(failures...)
 }

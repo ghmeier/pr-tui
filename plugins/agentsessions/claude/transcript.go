@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -148,9 +149,15 @@ func readTranscript(path string) (transcript, error) {
 			return transcript{}, err
 		}
 		reader.Reset(file)
-		// The tail starts inside a line, which cannot be read as an entry.
-		if _, err := reader.ReadBytes('\n'); err != nil {
-			return transcript{}, nil
+		// The tail starts inside a line, which cannot be read as an entry. When no whole line follows
+		// it, there is nothing to read, and an error keeps that empty result out of the cache so
+		// that the next listing tries again.
+		_, skipErr := reader.ReadBytes('\n')
+		if skipErr == nil {
+			_, skipErr = reader.Peek(1)
+		}
+		if skipErr != nil {
+			return transcript{}, fmt.Errorf("the last %d bytes of the transcript hold no whole line: %w", transcriptTail, skipErr)
 		}
 	}
 
