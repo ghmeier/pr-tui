@@ -79,7 +79,9 @@ var diffLineSourceCleaner = strings.NewReplacer("\r", "", "\x1b", "")
 var diffLineSanitizer = strings.NewReplacer("\t", "    ", "\r", "", "\x1b", "␛")
 
 // parseDiff splits a unified diff into its files. Lines before a file's first hunk are
-// metadata, so a leading + or - only counts as a change once a hunk has started.
+// metadata, so a leading + or - only counts as a change once a hunk has started. A file's path
+// comes from its --- and +++ lines, because the first line is ambiguous for a path that holds
+// " b/". That line is the path of a file that has no such pair, such as a binary file.
 func parseDiff(text string) []diffFile {
 	var files []diffFile
 	inHunk := false
@@ -108,8 +110,8 @@ func parseDiff(text string) []diffFile {
 				newNumber, _ = strconv.Atoi(numbers[2])
 			}
 		case !inHunk || strings.HasPrefix(line, `\`):
-			if !inHunk && (strings.HasPrefix(line, "new file mode") || strings.HasPrefix(line, "deleted file mode")) {
-				file.oneSided = true
+			if !inHunk {
+				file.readMetadata(line)
 			}
 		case strings.HasPrefix(line, "+"):
 			file.additions++
@@ -131,6 +133,27 @@ func parseDiff(text string) []diffFile {
 		files[index].pairLines()
 	}
 	return files
+}
+
+// readMetadata takes what a line before the file's first hunk says about the file. The path comes
+// from the --- line and then the +++ line, so a deleted file, whose +++ line has no path, keeps
+// the path of its --- line.
+func (file *diffFile) readMetadata(line string) {
+	switch {
+	case strings.HasPrefix(line, "new file mode") || strings.HasPrefix(line, "deleted file mode"):
+		file.oneSided = true
+	case strings.HasPrefix(line, "--- a/"):
+		file.path = pathBeforeTab(line[len("--- a/"):])
+	case strings.HasPrefix(line, "+++ b/"):
+		file.path = pathBeforeTab(line[len("+++ b/"):])
+	}
+}
+
+// pathBeforeTab drops what a --- or +++ line may add after the path: a tab, and then a timestamp
+// or nothing.
+func pathBeforeTab(text string) string {
+	path, _, _ := strings.Cut(text, "\t")
+	return path
 }
 
 // highlight tokenises each hunk as one block of source, so a string or comment that spans
