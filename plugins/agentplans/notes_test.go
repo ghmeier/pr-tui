@@ -31,17 +31,11 @@ func TestNotesInRunsAplLogForTheDocumentAndParsesTheEntries(t *testing.T) {
 		{Hash: "0a1b2c3d4e5f60718293a4b5c6d7e8f901234567", Doc: "plan/2026-12-11-try.md", Author: "Avery Quinn",
 			Written: time.Date(2026, 12, 10, 17, 5, 0, 0, time.UTC), Text: "First line of the note\nSecond line of the note"},
 	}
-	if len(notes) != len(expected) {
-		t.Fatalf("notes = %+v", notes)
+	for index := range notes {
+		notes[index].Written = notes[index].Written.UTC()
 	}
-	for index := range expected {
-		if !notes[index].Written.Equal(expected[index].Written) {
-			t.Errorf("note %d written %v, expected %v", index, notes[index].Written, expected[index].Written)
-		}
-		notes[index].Written = expected[index].Written
-		if notes[index] != expected[index] {
-			t.Errorf("note %d = %+v, expected %+v", index, notes[index], expected[index])
-		}
+	if !reflect.DeepEqual(notes, expected) {
+		t.Fatalf("notes = %+v, expected %+v", notes, expected)
 	}
 }
 

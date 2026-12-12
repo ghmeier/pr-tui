@@ -392,7 +392,14 @@ func TestDocumentScreenShowsTheNotesBesideTheDocumentNewestFirst(t *testing.T) {
 			t.Fatalf("%q is missing:\n%s", expected, shown)
 		}
 	}
-	if line := lineWith(model, "Framed heading"); !strings.Contains(line, "│") || !strings.Contains(line, "Notes") {
+}
+
+func TestDocumentScreenPutsTheDocumentTheRuleAndTheNotesOnTheSameLines(t *testing.T) {
+	model := openedDocumentWithNotes(t, wideScreen, cannedNotes, nil)
+
+	line := lineWith(model, "Framed heading")
+
+	if !strings.Contains(line, notesRule) || !strings.Contains(line, "Notes") {
 		t.Fatalf("the heading line = %q, expected the document, the rule, and the panel title", line)
 	}
 }

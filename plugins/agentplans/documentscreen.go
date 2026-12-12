@@ -19,12 +19,12 @@ const (
 	watchKey   = "C"
 )
 
-// notesShownFrom is the narrowest screen that has room for the notes beside the document, and
-// notesLimit is how many of a document's newest notes are read.
 const (
+	// notesShownFrom is the narrowest screen that has room for the notes beside the document.
 	notesShownFrom = 100
-	notesLimit     = 50
-	notesRule      = "│"
+	// notesLimit is how many of a document's newest notes are read.
+	notesLimit = 50
+	notesRule  = "│"
 )
 
 type documentLoadedMessage struct {
@@ -204,16 +204,21 @@ func (screen *documentScreen) View(width, height int) string {
 	rule := ui.DimStyle.Render(notesRule)
 	lines := []string{header}
 	for row := 0; row < screen.rows(); row++ {
-		var documentLine, noteLine string
-		if row < len(body) {
-			documentLine = body[row]
-		}
-		if row < len(notes) {
-			noteLine = notes[row]
-		}
-		lines = append(lines, ui.Fit(documentLine, documentWidth)+rule+noteLine)
+		lines = append(lines, ui.Fit(lineAt(body, row), documentWidth)+rule+lineAt(notes, row))
 	}
 	return strings.Join(lines, "\n")
+}
+
+func lineAt(lines []string, row int) string {
+	if row < len(lines) {
+		return lines[row]
+	}
+	return ""
+}
+
+// wrapped breaks the text into lines no wider than the width.
+func wrapped(text string, width int) []string {
+	return strings.Split(ansi.Wrap(text, width, ""), "\n")
 }
 
 // noteLines draws the notes panel at the width: its title, then each note's date and author over
@@ -224,8 +229,7 @@ func (screen *documentScreen) noteLines(width int) []string {
 	case screen.notesLoading:
 		return append(lines, ui.DimStyle.Render("Loading…"))
 	case screen.notesError != nil:
-		failure := ansi.Wrap("Notes failed to load: "+ui.FirstLine(screen.notesError), width, "")
-		for _, line := range strings.Split(failure, "\n") {
+		for _, line := range wrapped("Notes failed to load: "+ui.FirstLine(screen.notesError), width) {
 			lines = append(lines, ui.DimStyle.Render(line))
 		}
 		return lines
@@ -235,7 +239,7 @@ func (screen *documentScreen) noteLines(width int) []string {
 	for _, note := range screen.notes {
 		heading := note.Written.Local().Format("2006-01-02 15:04") + "  " + note.Author
 		lines = append(lines, ui.DimStyle.Render(ansi.Truncate(heading, width, "…")))
-		lines = append(lines, strings.Split(ansi.Wrap(note.Text, width, ""), "\n")...)
+		lines = append(lines, wrapped(note.Text, width)...)
 		lines = append(lines, "")
 	}
 	return lines
