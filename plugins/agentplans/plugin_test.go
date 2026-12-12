@@ -241,10 +241,10 @@ func TestPullRequestCellShowsTheNumbersOfTheBodyAndCountsThoseBeyondThree(t *tes
 
 	model := startedModel(t, checkout)
 
-	if line := lineWith(model, "Many pull requests"); !strings.HasSuffix(strings.TrimSpace(line), "#50 #40 #30 +2") {
+	if line := lineWith(model, "Many pull requests"); !strings.Contains(line, "#50 #40 #30 +2") {
 		t.Fatalf("line = %q", line)
 	}
-	if line := lineWith(model, "Two pull requests"); !strings.HasSuffix(strings.TrimSpace(line), "#9 #7") {
+	if line := lineWith(model, "Two pull requests"); !strings.Contains(line, "#9 #7") {
 		t.Fatalf("line = %q", line)
 	}
 	if line := lineWith(model, "No pull requests"); strings.Contains(line, "#") {
@@ -395,8 +395,11 @@ func TestLoadRunsAplListInEachCheckoutsDirectory(t *testing.T) {
 		{directory: second, arguments: []string{"apl", "types", "--json"}},
 		{directory: filepath.Join(second, ".apl"), arguments: gitLogArguments},
 	}
-	if !reflect.DeepEqual(apl.calls, expected) {
-		t.Fatalf("calls = %v, expected %v", apl.calls, expected)
+	// The notes board runs apl at the same time, so the order of the calls is not fixed.
+	for _, wanted := range expected {
+		if !slices.ContainsFunc(apl.calls, func(received call) bool { return reflect.DeepEqual(received, wanted) }) {
+			t.Fatalf("calls = %v, missing %v", apl.calls, wanted)
+		}
 	}
 }
 

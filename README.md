@@ -258,6 +258,9 @@ cancel) and runs
 the rest of the board works with older versions. On a terminal at least 100 columns wide the
 document also shows its notes, the newest first, in a panel on the right (`apl log <document> -m
 "…"` records one, which needs apl 0.11.0 or later); the wheel over the panel scrolls the notes.
+The tab also has a Notes pane beside the documents, with the newest 100 notes across every
+checkout, each with its time and its document's title; `enter` reads the note's document, `v` opens
+its file, and the filter menu narrows by repository. Move between the panes with `left` and `right`.
 When `pull_requests` is on too, its board gets a `Plan` column with the title of the document linked to each pull request's branch with `apl link
 <document> --branch <name>`, and `+N` when more documents are linked.
 

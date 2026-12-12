@@ -144,6 +144,14 @@ func TestDocumentScreenHelpLineNamesTheEditor(t *testing.T) {
 	}
 }
 
+func TestDocumentScreenOpenedFromTheDocumentsBoardOffersTheStatusKey(t *testing.T) {
+	model, _ := openedDocument(t, framedDoc())
+
+	if line := lineWith(model, "scroll"); !strings.Contains(line, "s status") {
+		t.Fatalf("help = %q", line)
+	}
+}
+
 // messenger is a plugin that adds a message action on "c" to the board, and records the documents
 // it ran on.
 type messenger struct {
@@ -423,8 +431,8 @@ func TestDocumentScreenSaysSoWhenThereAreNoNotes(t *testing.T) {
 }
 
 func TestDocumentScreenShowsLoadingInTheNotesPanelUntilTheNotesArrive(t *testing.T) {
-	selection := plugin.Selection{Row: Row{Repository: "storefront", Doc: Doc{File: "plan/a.md"}}}
-	screen := newDocumentScreen(settings{}, selection)
+	row := Row{Repository: "storefront", Doc: Doc{File: "plan/a.md"}}
+	screen := newDocumentScreen(settings{}, row, plugin.Selection{Row: row})
 	screen.show("The body text.")
 	screen.loading = false
 
