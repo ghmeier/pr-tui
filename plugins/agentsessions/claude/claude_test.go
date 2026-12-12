@@ -165,6 +165,21 @@ func TestSessionsReadOnlyTheLastTwoMebibytesOfATranscript(t *testing.T) {
 	}
 }
 
+func TestSessionsReadATranscriptAgainWhenItsLastTwoMebibytesHoldNoWholeLine(t *testing.T) {
+	fake := installFakeClaude(t)
+	fake.agents = []map[string]any{listed("id-1", "storefront-1", "/launch", "idle")}
+	fake.writeTranscript(t, "id-1", entry("/launch", "main", startedAt, strings.Repeat("x", transcriptTail+1000)))
+	reads := countTranscriptReads(t)
+	provider := provider{cache: newDiscoveryCache()}
+
+	provider.Sessions()
+	provider.Sessions()
+
+	if *reads != 2 {
+		t.Fatalf("reads = %d, expected the unreadable result not to be cached", *reads)
+	}
+}
+
 func TestSessionsNameTheRepositoryAfterTheParentOfTheGitCommonDirectory(t *testing.T) {
 	fake := installFakeClaude(t)
 	fake.agents = []map[string]any{listed("id-1", "storefront-1", "/checkouts/storefront.feature", "idle")}
