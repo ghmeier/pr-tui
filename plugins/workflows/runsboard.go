@@ -7,13 +7,10 @@ import (
 	"github.com/ghmeier/pr-tui/internal/shell"
 )
 
-// RunRow is a workflow run as a row of a runs section. Other plugins that add columns or
-// actions to the board receive these.
 type RunRow struct {
 	Run Run
 }
 
-// Key is the run's URL, which stays the same across refreshes.
 func (row RunRow) Key() string {
 	return row.Run.URL
 }
@@ -67,9 +64,6 @@ func runsBoard(provider Provider, configured section) plugin.Board {
 	}
 }
 
-// loadRuns asks for the recent runs and lists them newest first. A section that names workflows
-// asks for each matching workflow's runs separately, so that busy workflows do not use up the
-// limit of quiet ones; otherwise each repository is asked once.
 func loadRuns(provider Provider, configured section) ([]plugin.Row, error) {
 	listings := newSlots(concurrentWorkflowRunListings)
 	runs, err := inEach(configured.repositories, func(repository Repository) ([]Run, error) {
@@ -87,13 +81,8 @@ func loadRuns(provider Provider, configured section) ([]plugin.Row, error) {
 	return rowsOf(runs, func(run Run) plugin.Row { return RunRow{Run: run} }), nil
 }
 
-// concurrentWorkflowRunListings bounds how many workflows' runs one load lists at once, across all
-// of its repositories, because each is a request and a section can name many workflows.
 const concurrentWorkflowRunListings = 4
 
-// runsOfNamedWorkflows resolves the configured names to the repository's workflow files. A name
-// that matches no workflow of the repository is skipped for it. The slots are shared by
-// the repositories of one load, and each listing holds one while it runs.
 func runsOfNamedWorkflows(provider Provider, configured section, query RunQuery, listings slots) ([]Run, error) {
 	workflows, err := provider.Workflows(query.Repository)
 	if err != nil {
@@ -115,8 +104,6 @@ const (
 	rerunAllJobs    = "re-run all jobs"
 )
 
-// rerunEffect asks which jobs of a finished run to run again, and then confirms. Running only
-// the failed jobs is offered only for a run that failed.
 func rerunEffect(provider Provider, run Run) plugin.Effect {
 	if !run.Status.finished() {
 		return plugin.Effect{Notice: run.Workflow + " is still running"}
@@ -144,7 +131,6 @@ func rerunEffect(provider Provider, run Run) plugin.Effect {
 	}}
 }
 
-// openInBrowser is the effect of the o key, on the board and on the screens.
 func openInBrowser(url string) plugin.Effect {
 	return plugin.Effect{Command: func() error {
 		return shell.OpenURL(url)

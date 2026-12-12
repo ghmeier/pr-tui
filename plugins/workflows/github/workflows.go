@@ -11,8 +11,6 @@ import (
 	"github.com/ghmeier/pr-tui/plugins/workflows"
 )
 
-// workflowFilesQuery fetches the text of every file in the workflows directory in one call.
-// The owner and name are variables, so they are never written into the query text.
 const workflowFilesQuery = `query($owner: String!, $name: String!) {
   repository(owner: $owner, name: $name) {
     defaultBranchRef { name }
@@ -22,10 +20,6 @@ const workflowFilesQuery = `query($owner: String!, $name: String!) {
   }
 }`
 
-// Workflows lists the repository's active workflows. The answer is kept for a while, because
-// workflow files rarely change, and each caller gets its own copy, because callers filter what
-// they get in place. The repository's lock is held while listing, so that sections that load
-// together wait for one listing instead of each making their own.
 func (github *provider) Workflows(repository workflows.Repository) ([]workflows.Workflow, error) {
 	github.mutex.Lock()
 	cache, known := github.workflowsByRepository[repository]
@@ -85,9 +79,6 @@ func fetchWorkflows(repository workflows.Repository) ([]workflows.Workflow, erro
 	return result, nil
 }
 
-// fetchWorkflowTexts returns the text of each file of the workflows directory by its name, and
-// the repository's default branch. Files that are not text, and a repository with no such
-// directory, are left out.
 func fetchWorkflowTexts(repository workflows.Repository) (map[string]string, string, error) {
 	output, err := shell.Run("gh", "api", "graphql",
 		"-f", "query="+workflowFilesQuery, "-f", "owner="+repository.Owner, "-f", "name="+repository.Name)
@@ -121,9 +112,6 @@ func fetchWorkflowTexts(repository workflows.Repository) (map[string]string, str
 	return texts, response.Data.Repository.DefaultBranchRef.Name, nil
 }
 
-// parseTriggers reads what the "on" key of a workflow file says: one event, a list of events,
-// or a table of events, one of which may be the schedule with its cron expressions. A file
-// with no "on" key, or one that cannot be read, has none; the workflow still belongs on the board.
 func parseTriggers(text string) (triggers []workflows.Trigger, schedules []string) {
 	on := onNode(text)
 	var events []string
@@ -152,8 +140,6 @@ func parseTriggers(text string) (triggers []workflows.Trigger, schedules []strin
 	return triggers, schedules
 }
 
-// onNode is the value of a workflow file's "on" key, or an empty node when the file has none or
-// cannot be read.
 func onNode(text string) yaml.Node {
 	var file struct {
 		On yaml.Node `yaml:"on"`

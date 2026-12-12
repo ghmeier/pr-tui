@@ -1,6 +1,3 @@
-// Package workflows shows CI/CD workflow runs across a configured set of repositories, one
-// board for each configured section. It is a plugin for the host in internal/plugin, and it has
-// no service-specific code: runs come from a Provider.
 package workflows
 
 import (
@@ -11,7 +8,6 @@ import (
 
 const pluginName = "workflows"
 
-// tabTitle is the one tab that every section is a pane of.
 const tabTitle = "Workflows"
 
 func init() {
@@ -28,16 +24,12 @@ func (*workflowsPlugin) Description() string {
 
 var adviceSources plugin.AdviceSources
 
-// RegisterAdvice adds a function that looks at the machine and suggests turning this plugin on.
-// Providers call it from init, because only a provider knows which tools make the plugin usable.
 func RegisterAdvice(advice func() []plugin.Finding) {
 	adviceSources.Register(advice)
 }
 
-// Advice is what the registered providers suggest while the plugin is off.
 func (*workflowsPlugin) Advice() []plugin.Finding { return adviceSources.Advice() }
 
-// Flags has nothing to register, because this plugin takes no command-line flags.
 func (*workflowsPlugin) Flags(*flag.FlagSet) {}
 
 func (*workflowsPlugin) Setup(host *plugin.Host) error {
@@ -65,8 +57,6 @@ func (*workflowsPlugin) Setup(host *plugin.Host) error {
 		case sectionKindMergeQueue:
 			board = mergeQueueBoard(provider, configured)
 		}
-		// Only boards that can tell when they are idle may refresh quickly, because the
-		// workflows list has no run in progress to watch.
 		if board.Busy != nil {
 			board.RefreshInterval = settings.refreshInterval
 		}
@@ -75,9 +65,6 @@ func (*workflowsPlugin) Setup(host *plugin.Host) error {
 	return nil
 }
 
-// boardName is the name another plugin passes to AddColumn and AddAction to add to a section's
-// board. The rows of a runs section are RunRow, those of a workflows section WorkflowRow, and
-// those of a merge queue section QueueRow.
 func boardName(title string) string {
 	return pluginName + ":" + title
 }

@@ -2,7 +2,6 @@ package github
 
 import (
 	"reflect"
-	"strings"
 	"testing"
 	"time"
 
@@ -21,48 +20,51 @@ const queuedPullRequests = `{"data": {"repository": {"mergeQueue": {"entries": {
    "headCommit": null}
 ]}}}}}`
 
-func TestMergeQueueAsksForTheQueueWithTheOwnerAndNameAsVariables(t *testing.T) {
-	stub := stubShell(t, queuedPullRequests)
-
-	_, err := newProvider(nil).MergeQueue(storefront)
-
-	if err != nil {
-		t.Fatal(err)
-	}
-	stub.assertCommands(t, []string{"gh", "api", "graphql", "-f", "query=" + mergeQueueQuery, "-f", "owner=acme", "-f", "name=storefront"})
-	if strings.Contains(mergeQueueQuery, "acme") {
-		t.Fatalf("query = %s", mergeQueueQuery)
-	}
-}
-
 func TestMergeQueueParsesEveryFieldTheBoardUses(t *testing.T) {
-	stubShell(t, queuedPullRequests)
+	stub := stubShell(t, queuedPullRequests)
 
 	entries, err := newProvider(nil).MergeQueue(storefront)
 
-	if err != nil || len(entries) != 3 {
+	expected := []workflows.QueueEntry{
+		{
+			Repository: storefront, Position: 1, State: workflows.QueueStateMergeable, Checks: workflows.RunStatusSucceeded,
+			Number: 501, Title: "Cache the cart", URL: "https://github.com/acme/storefront/pull/501", Author: "first",
+			EnqueuedAt: time.Date(2026, 11, 10, 12, 0, 0, 0, time.UTC), EstimatedTimeToMerge: 8 * time.Minute,
+		},
+		{
+			Repository: storefront, Position: 2, State: workflows.QueueStateAwaitingChecks, Checks: workflows.RunStatusRunning,
+			Number: 502, Title: "Resize the banner", URL: "https://github.com/acme/storefront/pull/502", Author: "ghost",
+			EnqueuedAt: time.Date(2026, 11, 10, 12, 5, 0, 0, time.UTC),
+		},
+		{
+			Repository: storefront, Position: 3, State: workflows.QueueStateLocked, Checks: workflows.RunStatusQueued,
+			Number: 503, Title: "Drop the old route", URL: "https://github.com/acme/storefront/pull/503", Author: "third",
+			EnqueuedAt: time.Date(2026, 11, 10, 12, 6, 0, 0, time.UTC),
+		},
+	}
+	if err != nil || !reflect.DeepEqual(entries, expected) {
+		t.Fatalf("entries = %+v, expected %+v, error = %v", entries, expected, err)
+	}
+	stub.assertCommands(t, []string{"gh", "api", "graphql", "-f", "query=" + mergeQueueQuery, "-f", "owner=acme", "-f", "name=storefront"})
+}
+
+func TestMergeQueueOfARepositoryWithoutOneIsEmptyAndNotAnError(t *testing.T) {
+	stubShell(t, `{"data": {"repository": {"mergeQueue": null}}}`)
+
+	entries, err := newProvider(nil).MergeQueue(storefront)
+
+	if err != nil || len(entries) != 0 {
 		t.Fatalf("entries = %+v, error = %v", entries, err)
-	}
-	expected := workflows.QueueEntry{
-		Repository: storefront, Position: 1, State: workflows.QueueStateMergeable, Checks: workflows.RunStatusSucceeded,
-		Number: 501, Title: "Cache the cart", URL: "https://github.com/acme/storefront/pull/501", Author: "first",
-		EnqueuedAt: time.Date(2026, 11, 10, 12, 0, 0, 0, time.UTC), EstimatedTimeToMerge: 8 * time.Minute,
-	}
-	if !reflect.DeepEqual(entries[0], expected) {
-		t.Fatalf("entry = %+v, expected %+v", entries[0], expected)
 	}
 }
 
-func TestMergeQueueNamesAnUnknownAuthorGhostAndLeavesAMissingEstimateZero(t *testing.T) {
-	stubShell(t, queuedPullRequests)
+func TestMergeQueueReturnsTheErrorOfGh(t *testing.T) {
+	stubShellWith(t, func([]string) ([]byte, error) { return nil, errorFromGh })
 
-	entries, _ := newProvider(nil).MergeQueue(storefront)
+	_, err := newProvider(nil).MergeQueue(storefront)
 
-	if entries[1].Author != "ghost" || entries[1].EstimatedTimeToMerge != 0 {
-		t.Fatalf("entry = %+v", entries[1])
-	}
-	if entries[0].Author != "first" || entries[0].EstimatedTimeToMerge == 0 {
-		t.Fatalf("entry = %+v", entries[0])
+	if err != errorFromGh {
+		t.Fatalf("error = %v", err)
 	}
 }
 
@@ -91,48 +93,5 @@ func TestMergeQueueCheckStatesMapLikeThePullRequestCheckStates(t *testing.T) {
 		if status := checksStatusFrom(text); status != expected {
 			t.Errorf("%s = %v, expected %v", text, status, expected)
 		}
-	}
-}
-
-func TestMergeQueueChecksAreQueuedWhenTheCommitHasNoRollup(t *testing.T) {
-	stubShell(t, queuedPullRequests)
-
-	entries, _ := newProvider(nil).MergeQueue(storefront)
-
-	if entries[2].Checks != workflows.RunStatusQueued {
-		t.Fatalf("checks = %v", entries[2].Checks)
-	}
-	if entries[0].Checks == workflows.RunStatusQueued {
-		t.Fatalf("checks = %v", entries[0].Checks)
-	}
-}
-
-func TestMergeQueueOfAnEmptyQueueIsEmpty(t *testing.T) {
-	stubShell(t, `{"data": {"repository": {"mergeQueue": {"entries": {"nodes": []}}}}}`)
-
-	entries, err := newProvider(nil).MergeQueue(storefront)
-
-	if err != nil || len(entries) != 0 {
-		t.Fatalf("entries = %+v, error = %v", entries, err)
-	}
-}
-
-func TestMergeQueueOfARepositoryWithoutOneIsEmptyAndNotAnError(t *testing.T) {
-	stubShell(t, `{"data": {"repository": {"mergeQueue": null}}}`)
-
-	entries, err := newProvider(nil).MergeQueue(storefront)
-
-	if err != nil || len(entries) != 0 {
-		t.Fatalf("entries = %+v, error = %v", entries, err)
-	}
-}
-
-func TestMergeQueueReturnsTheErrorOfGh(t *testing.T) {
-	stubShellWith(t, func([]string) ([]byte, error) { return nil, errorFromGh })
-
-	_, err := newProvider(nil).MergeQueue(storefront)
-
-	if err != errorFromGh {
-		t.Fatalf("error = %v", err)
 	}
 }

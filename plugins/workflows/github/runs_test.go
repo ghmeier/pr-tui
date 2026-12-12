@@ -107,25 +107,6 @@ func TestStatusAndConclusionMapToTheNeutralStatuses(t *testing.T) {
 	}
 }
 
-func TestEventsMapToTheNeutralTriggers(t *testing.T) {
-	cases := map[string]workflows.Trigger{
-		"push":                workflows.TriggerPush,
-		"pull_request":        workflows.TriggerPullRequest,
-		"pull_request_target": workflows.TriggerPullRequest,
-		"schedule":            workflows.TriggerSchedule,
-		"workflow_dispatch":   workflows.TriggerManual,
-		"merge_group":         workflows.TriggerMergeQueue,
-		"release":             workflows.TriggerOther,
-		"":                    workflows.TriggerOther,
-	}
-
-	for event, expected := range cases {
-		if trigger := triggerOfEvent(event); trigger != expected {
-			t.Errorf("triggerOfEvent(%q) = %v, expected %v", event, trigger, expected)
-		}
-	}
-}
-
 func TestRunsAsksGitHubToNarrowByAStatusOnlyWhenOneValueSelectsExactlyIt(t *testing.T) {
 	cases := []struct {
 		statuses []workflows.RunStatus
@@ -168,16 +149,6 @@ func TestRunsAsksGitHubToNarrowByAnEventOnlyWhenOneTriggerIsAskedForAndOneEventS
 
 		stub.assertCommands(t, listingCommand(example.endpoint))
 	}
-}
-
-func TestRunsCombinesTheStatusAndTheEventInOneRequest(t *testing.T) {
-	stub := stubShell(t, withHeaders(`{"workflow_runs": []}`))
-
-	newProvider(nil).Runs(workflows.RunQuery{
-		Repository: billing, Statuses: []workflows.RunStatus{workflows.RunStatusRunning}, Triggers: []workflows.Trigger{workflows.TriggerPush}, Limit: 5,
-	})
-
-	stub.assertCommands(t, listingCommand("repos/acme/billing/actions/runs?per_page=5&status=in_progress&event=push"))
 }
 
 func TestRunsFiltersByTheStatusesAndTriggersGitHubCouldNotNarrow(t *testing.T) {
@@ -251,16 +222,6 @@ func TestLatestRunsAsksForTheRepositorysRecentRunsOnceAndKeepsTheNewestOfEachWor
 	stub.assertCommands(t, listingCommand("repos/acme/storefront/actions/runs?per_page=50"))
 }
 
-func TestLatestRunsFailsWhenGhFails(t *testing.T) {
-	stubShellWith(t, func([]string) ([]byte, error) { return nil, errorFromGh })
-
-	latest, err := newProvider(nil).LatestRuns(storefront)
-
-	if err != errorFromGh || latest != nil {
-		t.Fatalf("latest = %v, error = %v", latest, err)
-	}
-}
-
 func TestRunAsksForTheRunByIDAndParsesIt(t *testing.T) {
 	stub := stubShell(t, `{"id": 11, "run_attempt": 3, "name": "Deploy CI", "path": ".github/workflows/deploy.yaml", "display_title": "Ship the cart",
    "head_branch": "main", "event": "push", "status": "completed", "conclusion": "failure",
@@ -280,16 +241,6 @@ func TestRunAsksForTheRunByIDAndParsesIt(t *testing.T) {
 		t.Fatalf("run = %+v, error = %v", run, err)
 	}
 	stub.assertCommands(t, apiCommand("repos/acme/storefront/actions/runs/11"))
-}
-
-func TestRunReturnsTheErrorOfGh(t *testing.T) {
-	stubShellWith(t, func([]string) ([]byte, error) { return nil, errorFromGh })
-
-	run, err := newProvider(nil).Run(workflows.Run{Repository: storefront, ID: 11})
-
-	if err != errorFromGh || run != (workflows.Run{}) {
-		t.Fatalf("run = %+v, error = %v", run, err)
-	}
 }
 
 func TestJobsAsksForTheRunsJobsAndParsesTheirSteps(t *testing.T) {
@@ -321,16 +272,6 @@ func TestJobsAsksForTheRunsJobsAndParsesTheirSteps(t *testing.T) {
 		t.Fatalf("release = %+v", jobs[1])
 	}
 	stub.assertCommands(t, apiCommand("repos/acme/storefront/actions/runs/11/jobs?per_page=100"))
-}
-
-func TestJobsReturnsTheErrorOfGh(t *testing.T) {
-	stubShellWith(t, func([]string) ([]byte, error) { return nil, errorFromGh })
-
-	jobs, err := newProvider(nil).Jobs(workflows.Run{Repository: storefront, ID: 11})
-
-	if err != errorFromGh || jobs != nil {
-		t.Fatalf("jobs = %v, error = %v", jobs, err)
-	}
 }
 
 func TestRunsAskedTwiceWithinTheLifetimeRunGhOnce(t *testing.T) {

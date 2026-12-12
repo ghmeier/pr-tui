@@ -24,11 +24,9 @@ const (
 	sectionKindMergeQueue
 )
 
-// section is one configured board, with the plugin-level repositories already applied.
 type section struct {
-	title string
-	kind  sectionKind
-	// workflows are names or file base names; empty means every workflow.
+	title        string
+	kind         sectionKind
 	workflows    []string
 	statuses     []RunStatus
 	triggers     []Trigger
@@ -36,22 +34,14 @@ type section struct {
 	limit        int
 }
 
-// boardSettings is what the boards need besides their provider.
 type boardSettings struct {
-	providerName string
-	// refreshInterval is how often a runs or merge queue section reloads while something in it is
-	// in progress, or zero for the configured refresh_interval of the whole program.
+	providerName    string
 	refreshInterval time.Duration
 	sections        []section
-	// repositories are the plugin-level repositories, which the agent tools work in.
-	repositories []Repository
-	// agentWorkflows are the names or file base names of the workflows an agent may start; empty
-	// allows none.
-	agentWorkflows []string
+	repositories    []Repository
+	agentWorkflows  []string
 }
 
-// allRepositories are the plugin-level repositories and those that sections list for themselves,
-// each once, in the order they appear.
 func (settings boardSettings) allRepositories() []Repository {
 	repositories := slices.Clone(settings.repositories)
 	for _, configured := range settings.sections {
@@ -64,8 +54,6 @@ func (settings boardSettings) allRepositories() []Repository {
 	return repositories
 }
 
-// sectionKinds are the values of the kind key, in the order error messages list them. A kind that
-// is left out is the first.
 var sectionKinds = []struct {
 	name string
 	kind sectionKind
@@ -77,7 +65,6 @@ var sectionKinds = []struct {
 
 var allSectionKinds = []sectionKind{sectionKindRuns, sectionKindWorkflows, sectionKindMergeQueue}
 
-// sectionKeyKinds says which kinds of section each optional key applies to.
 var sectionKeyKinds = []struct {
 	key   string
 	kinds []sectionKind
@@ -89,7 +76,6 @@ var sectionKeyKinds = []struct {
 	{"limit", []sectionKind{sectionKindRuns}, func(entry rawSection) bool { return entry.Limit != nil }},
 }
 
-// The statuses and triggers a section can filter on, in the order error messages list them.
 var (
 	filterableStatuses = []RunStatus{RunStatusQueued, RunStatusRunning, RunStatusSucceeded, RunStatusFailed, RunStatusCancelled}
 	triggerSettings    = []struct {
@@ -104,8 +90,6 @@ var (
 	}
 )
 
-// repositoryPartPattern is the characters allowed in an owner or a name, which are also safe
-// to put in a command line.
 var repositoryPartPattern = regexp.MustCompile("^[A-Za-z0-9_.-]+$")
 
 func parseRepository(text string) (Repository, bool) {
@@ -116,8 +100,6 @@ func parseRepository(text string) (Repository, bool) {
 	return Repository{Owner: owner, Name: name}, true
 }
 
-// rawSection is a [[workflows.sections]] entry as written. Limit is a pointer so that a limit
-// left out can be told from one that was given.
 type rawSection struct {
 	Title        string   `toml:"title"`
 	Kind         string   `toml:"kind"`
@@ -128,8 +110,6 @@ type rawSection struct {
 	Limit        *int     `toml:"limit"`
 }
 
-// loadSettings reads the [workflows] table and checks it. Every error names the table and the
-// key, and a section's errors also name its title.
 func loadSettings(decodeSection func(name string, target any) error) (boardSettings, error) {
 	var raw struct {
 		Provider        string       `toml:"provider"`
@@ -178,7 +158,6 @@ func loadSettings(decodeSection func(name string, target any) error) (boardSetti
 	return loaded, nil
 }
 
-// checkAgentWorkflows rejects an entry that is empty or listed twice.
 func checkAgentWorkflows(entries []string) error {
 	for index, entry := range entries {
 		switch {
@@ -191,8 +170,6 @@ func checkAgentWorkflows(entries []string) error {
 	return nil
 }
 
-// parseRefreshInterval reads the interval at which the boards reload. Text that is left out
-// gives zero, which means the interval of the whole program.
 func parseRefreshInterval(text string) (time.Duration, error) {
 	if text == "" {
 		return 0, nil
@@ -207,8 +184,6 @@ func parseRefreshInterval(text string) (time.Duration, error) {
 	return interval, nil
 }
 
-// parseSection checks one section. The repositories of the plugin apply unless the section
-// lists its own.
 func parseSection(label string, entry rawSection, pluginRepositories []Repository) (section, error) {
 	if entry.Title == "" {
 		return section{}, fmt.Errorf("%s: title is required", label)
@@ -261,7 +236,6 @@ func parseSection(label string, entry rawSection, pluginRepositories []Repositor
 	return parsed, nil
 }
 
-// sectionLabel names a section in an error by its title, or by its position when it has none.
 func sectionLabel(index int, title string) string {
 	if title == "" {
 		return fmt.Sprintf("[[workflows.sections]] #%d", index+1)
@@ -269,8 +243,6 @@ func sectionLabel(index int, title string) string {
 	return fmt.Sprintf("[[workflows.sections]] %q", title)
 }
 
-// parseRepositories turns "owner/name" entries into repositories; subject names the key they
-// were written in, with the section when there is one, so that an error can name it.
 func parseRepositories(subject string, entries []string) ([]Repository, error) {
 	var repositories []Repository
 	for _, text := range entries {
@@ -286,7 +258,6 @@ func parseRepositories(subject string, entries []string) ([]Repository, error) {
 	return repositories, nil
 }
 
-// kindNames are the names of the kinds, in the order of sectionKinds.
 func kindNames(kinds []sectionKind) []string {
 	var names []string
 	for _, known := range sectionKinds {

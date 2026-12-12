@@ -5,8 +5,6 @@ import (
 	"time"
 )
 
-// durationText keeps seconds only while they matter: "45s", "1m32s", "12m", "1h04m". Nothing
-// is shown for a duration that is zero.
 func durationText(duration time.Duration) string {
 	seconds := int(duration.Round(time.Second).Seconds())
 	switch {

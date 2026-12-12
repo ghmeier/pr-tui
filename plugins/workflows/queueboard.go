@@ -8,13 +8,10 @@ import (
 	"github.com/ghmeier/pr-tui/internal/ui"
 )
 
-// QueueRow is a pull request in a merge queue as a row of a merge queue section. Other plugins
-// that add columns or actions to the board receive these.
 type QueueRow struct {
 	Entry QueueEntry
 }
 
-// Key is the pull request's URL, which stays the same across refreshes.
 func (row QueueRow) Key() string {
 	return row.Entry.URL
 }
@@ -52,8 +49,6 @@ func mergeQueueBoard(provider Provider, configured section) plugin.Board {
 	}
 }
 
-// loadMergeQueue lists the queues of the section's repositories in the order the repositories
-// are configured, each from its front.
 func loadMergeQueue(provider Provider, configured section) ([]plugin.Row, error) {
 	entries, err := inEach(configured.repositories, func(repository Repository) ([]QueueEntry, error) {
 		queue, err := provider.MergeQueue(repository)
@@ -76,7 +71,6 @@ func waitingText(entry QueueEntry) string {
 	return ui.AgeText(entry.EnqueuedAt)
 }
 
-// estimateText is empty when the forge gave no estimate.
 func estimateText(entry QueueEntry) string {
 	estimate := durationText(entry.EstimatedTimeToMerge)
 	if estimate == "" {

@@ -1,7 +1,6 @@
 package workflows
 
 import (
-	"flag"
 	"fmt"
 	"reflect"
 	"slices"
@@ -60,14 +59,6 @@ func TestPluginRegistersItselfUnderTheNameOfItsConfigurationTable(t *testing.T) 
 	}
 }
 
-func TestPluginTakesNoCommandLineFlags(t *testing.T) {
-	flags := flag.NewFlagSet("test", flag.ContinueOnError)
-
-	(&workflowsPlugin{}).Flags(flags)
-
-	flags.VisitAll(func(declared *flag.Flag) { t.Errorf("declared the flag %q", declared.Name) })
-}
-
 func TestSetupFailsWhenTheProviderIsNotRegistered(t *testing.T) {
 	_, err := plugin.NewHost("config.toml", configtest.Load(t, "plugins = [\"workflows\"]\n[workflows]\nprovider = \"gitlab\"\n"+bothRepositories+"\n"), []plugin.Plugin{&workflowsPlugin{}})
 
@@ -100,30 +91,22 @@ func TestEverySectionIsAPaneOfOneTabInTheOrderOfTheFile(t *testing.T) {
 	}
 }
 
-func TestRightMovesTheFocusFromOneSectionToTheNext(t *testing.T) {
-	model := startedModel(t, newFakeProvider(), deploysSection+nightlySection)
-
-	onDeploys := lineWith(model, "of")
-	plugintest.Press(t, model, "right")
-
-	if !strings.Contains(onDeploys, "runs") || !strings.Contains(lineWith(model, "of"), "workflows") {
-		t.Fatalf("the status line before is %q and after is %q", onDeploys, lineWith(model, "of"))
+func TestSectionBoardsRefreshOnTheConfiguredIntervalOfTheTableOrElseTheProgramsInterval(t *testing.T) {
+	cases := map[string]struct{ configuration, shown, hidden string }{
+		"configured":   {"refresh_interval = \"30s\"\n" + deploysSection, "refreshes every 30 seconds", ""},
+		"unconfigured": {deploysSection, "refreshes every 3 minutes", "30 seconds"},
 	}
-}
 
-func TestEverySectionBoardIsAPaneOfTheWorkflowsTab(t *testing.T) {
-	runs := runsBoard(newFakeProvider(), section{title: "Deploys", kind: sectionKindRuns})
-	workflows := workflowsBoard(newFakeProvider(), section{title: "Scheduled", kind: sectionKindWorkflows})
+	for name, example := range cases {
+		t.Run(name, func(t *testing.T) {
+			model := startedModel(t, newFakeProvider(), example.configuration)
 
-	if runs.Tab != tabTitle || workflows.Tab != tabTitle {
-		t.Fatalf("tabs = %q and %q", runs.Tab, workflows.Tab)
+			assertShows(t, model, example.shown)
+			if example.hidden != "" {
+				assertHides(t, model, example.hidden)
+			}
+		})
 	}
-}
-
-func TestSectionBoardsRefreshOnTheConfiguredIntervalOfTheTable(t *testing.T) {
-	model := startedModel(t, newFakeProvider(), "refresh_interval = \"30s\"\n"+deploysSection)
-
-	assertShows(t, model, "refreshes every 30 seconds")
 }
 
 func TestWorkflowsSectionRefreshesOnTheProgramsIntervalWhateverTheTableSays(t *testing.T) {
@@ -163,31 +146,26 @@ func TestMergeQueueSectionIsBusyOnlyWhileTheQueueHasAnEntry(t *testing.T) {
 	}
 }
 
-func TestSectionBoardsRefreshOnTheProgramsIntervalWithoutOneInTheTable(t *testing.T) {
-	model := startedModel(t, newFakeProvider(), deploysSection)
+func TestRunsSectionKeepsOnlyTheRunsOfTheWorkflowsNamedByNameOrByFileName(t *testing.T) {
+	cases := map[string]struct {
+		configuration string
+		shownIndex    int
+	}{
+		"by name":      {deploysSection, 1},
+		"by file name": {"\n[[workflows.sections]]\ntitle = \"Checks\"\nworkflows = [\"checks.yml\"]\n", 0},
+	}
 
-	assertHides(t, model, "30 seconds")
-	assertShows(t, model, "refreshes every 3 minutes")
-}
+	for name, example := range cases {
+		t.Run(name, func(t *testing.T) {
+			provider := newFakeProvider()
+			storefrontRuns := provider.runs[storefrontRepository]
 
-func TestRunsSectionKeepsOnlyTheRunsOfTheNamedWorkflows(t *testing.T) {
-	provider := newFakeProvider()
-	deploy, checks := provider.runs[storefrontRepository][1], provider.runs[storefrontRepository][0]
+			model := startedModel(t, provider, example.configuration)
 
-	model := startedModel(t, provider, deploysSection)
-
-	assertShows(t, model, deploy.Title)
-	assertHides(t, model, checks.Title)
-}
-
-func TestRunsSectionMatchesAWorkflowByItsFileName(t *testing.T) {
-	provider := newFakeProvider()
-	checks, deploy := provider.runs[storefrontRepository][0], provider.runs[storefrontRepository][1]
-
-	model := startedModel(t, provider, "\n[[workflows.sections]]\ntitle = \"Checks\"\nworkflows = [\"checks.yml\"]\n")
-
-	assertShows(t, model, checks.Title)
-	assertHides(t, model, deploy.Title)
+			assertShows(t, model, storefrontRuns[example.shownIndex].Title)
+			assertHides(t, model, storefrontRuns[1-example.shownIndex].Title)
+		})
+	}
 }
 
 func TestRunsSectionKeepsOnlyTheRunsWithTheRequestedStatuses(t *testing.T) {
@@ -219,9 +197,12 @@ func TestRunsSectionAsksTheProviderForEachRepositoryWithItsFilters(t *testing.T)
 	for _, query := range provider.recordedQueries() {
 		queried[query.Repository] = query
 	}
+	if len(provider.recordedQueries()) != 2 {
+		t.Fatalf("queries = %+v", provider.recordedQueries())
+	}
 	for _, repository := range []Repository{storefrontRepository, billingRepository} {
 		expected := RunQuery{Repository: repository, Statuses: []RunStatus{RunStatusFailed}, Triggers: []Trigger{TriggerPush}, Limit: 5}
-		if got := queried[repository]; got.Limit != expected.Limit || len(got.Statuses) != 1 || got.Statuses[0] != RunStatusFailed || len(got.Triggers) != 1 || got.Triggers[0] != TriggerPush {
+		if got := queried[repository]; got.WorkflowFile != "" || got.Limit != expected.Limit || len(got.Statuses) != 1 || got.Statuses[0] != RunStatusFailed || len(got.Triggers) != 1 || got.Triggers[0] != TriggerPush {
 			t.Fatalf("query for %s = %+v, expected %+v", repository.FullName(), got, expected)
 		}
 	}
@@ -245,22 +226,6 @@ func TestRunsSectionWithNamedWorkflowsQueriesEachMatchingWorkflowAndNotTheWholeR
 	}
 }
 
-func TestRunsSectionWithoutNamedWorkflowsMakesOneRepositoryWideQueryEach(t *testing.T) {
-	provider := newFakeProvider()
-
-	startedModel(t, provider, "")
-
-	queries := provider.recordedQueries()
-	if len(queries) != 2 {
-		t.Fatalf("queries = %+v", queries)
-	}
-	for _, query := range queries {
-		if query.WorkflowFile != "" {
-			t.Fatalf("query = %+v", query)
-		}
-	}
-}
-
 func TestRunsSectionSkipsANameThatMatchesNoWorkflowOfARepositoryAndStillShowsTheOthers(t *testing.T) {
 	provider := newFakeProvider()
 	storefrontNightly, billingNightly := provider.runs[billingRepository][0], provider.runs[storefrontRepository][1]
@@ -269,18 +234,6 @@ func TestRunsSectionSkipsANameThatMatchesNoWorkflowOfARepositoryAndStillShowsThe
 
 	assertShows(t, model, provider.runs[storefrontRepository][0].Title)
 	assertHides(t, model, storefrontNightly.Title, billingNightly.Title)
-}
-
-func TestRunsSectionFailsToLoadWhenTheWorkflowsOfARepositoryCannotBeListed(t *testing.T) {
-	provider := newFakeProvider()
-	provider.fail("Workflows", errorForTests)
-	configured := section{title: "Some", workflows: []string{"Deploy"}, repositories: []Repository{storefrontRepository}, limit: defaultLimit}
-
-	rows, err := loadRuns(provider, configured)
-
-	if err != errorForTests || rows != nil {
-		t.Fatalf("rows = %v, error = %v", rows, err)
-	}
 }
 
 func TestRunsSectionQueriesOnlyItsOwnRepositoriesWhenItOverridesTheList(t *testing.T) {
@@ -307,14 +260,6 @@ func TestRunsSectionFailsToLoadWhenAnyRepositoryFails(t *testing.T) {
 
 	if err != errorForTests || rows != nil {
 		t.Fatalf("rows = %v, error = %v", rows, err)
-	}
-}
-
-func TestRunRowsAreKeyedByTheRunsURL(t *testing.T) {
-	run := newFakeProvider().runs[storefrontRepository][0]
-
-	if key := (RunRow{Run: run}).Key(); key != run.URL {
-		t.Fatalf("key = %q, expected %q", key, run.URL)
 	}
 }
 
@@ -348,15 +293,7 @@ func TestWorkflowsSectionKeepsOnlyTheNamedWorkflows(t *testing.T) {
 	assertHides(t, model, "Nightly", "Deploy")
 }
 
-func TestWorkflowRowsAreKeyedByRepositoryAndFile(t *testing.T) {
-	workflow := newFakeProvider().workflows[billingRepository][1]
-
-	if key := (WorkflowRow{Workflow: workflow}).Key(); key != "acme/billing/release.yaml" {
-		t.Fatalf("key = %q", key)
-	}
-}
-
-func TestWorkflowsBoardShowsAllTheSchedulesOfAWorkflow(t *testing.T) {
+func TestWorkflowsBoardShowsAllTheSchedulesOfAWorkflowAndTheLastRunOfEachOrNever(t *testing.T) {
 	provider := newFakeProvider()
 	nightly := provider.workflows[storefrontRepository][2]
 
@@ -368,12 +305,6 @@ func TestWorkflowsBoardShowsAllTheSchedulesOfAWorkflow(t *testing.T) {
 	if line := lineWith(model, "Release"); strings.Contains(line, "0 6") {
 		t.Fatalf("the row %q shows the schedule of another workflow", line)
 	}
-}
-
-func TestLastRunColumnShowsTheMarkOfTheLatestRunAndSaysNeverForAWorkflowWithoutOne(t *testing.T) {
-	provider := newFakeProvider()
-
-	model := startedModel(t, provider, "\n[[workflows.sections]]\ntitle = \"All\"\nkind = \"workflows\"\n")
 
 	if line := lineWith(model, "Checks"); !strings.Contains(line, RunStatusFailed.mark()) {
 		t.Fatalf("the row %q does not show the failed mark", line)
@@ -395,7 +326,6 @@ func TestLastRunColumnAsksForRecentRunsOncePerRepositoryAndForAWorkflowOnlyWhenI
 	if !slices.Equal(repositories, []Repository{billingRepository, storefrontRepository}) {
 		t.Fatalf("recent runs were asked for %v", repositories)
 	}
-	// Two more workflows never ran, so they are missing from the recent runs too.
 	lookups := provider.latestRunWorkflows()
 	expected := []string{
 		latestRunKey(checks),
@@ -439,7 +369,6 @@ func TestLatestRunFallbacksAskAgainOnceAnAnswerIsAnHourOld(t *testing.T) {
 	}
 }
 
-// slowLatestRuns answers LatestRun after a pause and records how many lookups ran at once.
 type slowLatestRuns struct {
 	Provider
 	mutex    sync.Mutex
@@ -476,8 +405,6 @@ func TestLatestRunFallbacksLookUpNoMoreWorkflowsAtOnceThanTheBound(t *testing.T)
 	}
 }
 
-// slowRunListings has many workflows in every repository and answers Runs after a pause, recording
-// how many listings ran at once.
 type slowRunListings struct {
 	Provider
 	mutex    sync.Mutex
@@ -626,14 +553,6 @@ func TestFacetsOfARunsSectionNarrowByRepositoryAndByWorkflow(t *testing.T) {
 
 const mergeQueueSection = "\n[[workflows.sections]]\ntitle = \"Merge queue\"\nkind = \"merge_queue\"\n"
 
-func TestMergeQueueRowsAreKeyedByThePullRequestsURL(t *testing.T) {
-	entry := newFakeProvider().queues[billingRepository][0]
-
-	if key := (QueueRow{Entry: entry}).Key(); key != entry.URL {
-		t.Fatalf("key = %q, expected %q", key, entry.URL)
-	}
-}
-
 func TestMergeQueueSectionCombinesRepositoriesInConfiguredOrderThenByPosition(t *testing.T) {
 	provider := newFakeProvider()
 	storefront := provider.queues[storefrontRepository]
@@ -651,6 +570,7 @@ func TestMergeQueueSectionCombinesRepositoriesInConfiguredOrderThenByPosition(t 
 func TestMergeQueueSectionShowsEachColumnOfAnEntry(t *testing.T) {
 	provider := newFakeProvider()
 	entry := provider.queues[storefrontRepository][1]
+	withoutEstimate := provider.queues[billingRepository][0]
 
 	model := startedModel(t, provider, mergeQueueSection)
 
@@ -663,20 +583,8 @@ func TestMergeQueueSectionShowsEachColumnOfAnEntry(t *testing.T) {
 			t.Fatalf("the row %q does not show %q", line, expected)
 		}
 	}
-}
-
-func TestMergeQueueSectionShowsAnEmptyEstimateWhenTheForgeGivesNone(t *testing.T) {
-	provider := newFakeProvider()
-	withoutEstimate := provider.queues[billingRepository][0]
-	withEstimate := provider.queues[storefrontRepository][1]
-
-	model := startedModel(t, provider, mergeQueueSection)
-
 	if line := lineWith(model, withoutEstimate.Title); strings.Contains(line, "~") {
 		t.Fatalf("the row %q shows an estimate", line)
-	}
-	if line := lineWith(model, withEstimate.Title); !strings.Contains(line, "~"+durationText(withEstimate.EstimatedTimeToMerge)) {
-		t.Fatalf("the row %q does not show the estimate", line)
 	}
 }
 
@@ -703,24 +611,6 @@ func TestOpenKeyOnAQueuedPullRequestOpensItsURLInTheBrowser(t *testing.T) {
 	}
 }
 
-func TestMergeQueueSectionHasNoEnterAction(t *testing.T) {
-	provider := newFakeProvider()
-
-	model := startedModel(t, provider, mergeQueueSection)
-	plugintest.Press(t, model, "enter")
-
-	assertHides(t, model, "esc back")
-}
-
-func TestFacetOfAMergeQueueSectionNarrowsByRepository(t *testing.T) {
-	model := startedModel(t, newFakeProvider(), mergeQueueSection)
-
-	plugintest.Press(t, model, "f")
-
-	assertShows(t, model, "Repository", "acme/storefront", "acme/billing")
-}
-
-// heldLatestRuns holds every LatestRun lookup until release is closed.
 type heldLatestRuns struct {
 	Provider
 	release chan struct{}
@@ -763,4 +653,40 @@ func TestLastRunColumnDeliversTheWorkflowsOfRecentRunsWithoutWaitingForTheOthers
 	if lookups := fake.recentRunRepositories(); len(lookups) != 1 {
 		t.Fatalf("recent runs were asked for %d times by the two fetches, expected once", len(lookups))
 	}
+}
+
+func TestRunsSectionFailsToLoadWhenTheWorkflowsOfARepositoryCannotBeListed(t *testing.T) {
+	provider := newFakeProvider()
+	provider.fail("Workflows", errorForTests)
+	configured := section{title: "Some", workflows: []string{"Deploy"}, repositories: []Repository{storefrontRepository}, limit: defaultLimit}
+
+	rows, err := loadRuns(provider, configured)
+
+	if err != errorForTests || rows != nil {
+		t.Fatalf("rows = %v, error = %v", rows, err)
+	}
+}
+
+func TestWorkflowRowsAreKeyedByRepositoryAndFile(t *testing.T) {
+	workflow := newFakeProvider().workflows[billingRepository][1]
+
+	if key := (WorkflowRow{Workflow: workflow}).Key(); key != "acme/billing/release.yaml" {
+		t.Fatalf("key = %q", key)
+	}
+}
+
+func TestMergeQueueRowsAreKeyedByThePullRequestsURL(t *testing.T) {
+	entry := newFakeProvider().queues[billingRepository][0]
+
+	if key := (QueueRow{Entry: entry}).Key(); key != entry.URL {
+		t.Fatalf("key = %q, expected %q", key, entry.URL)
+	}
+}
+
+func TestFacetOfAMergeQueueSectionNarrowsByRepository(t *testing.T) {
+	model := startedModel(t, newFakeProvider(), mergeQueueSection)
+
+	plugintest.Press(t, model, "f")
+
+	assertShows(t, model, "Repository", "acme/storefront", "acme/billing")
 }

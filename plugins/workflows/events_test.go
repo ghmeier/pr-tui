@@ -11,9 +11,6 @@ import (
 	"github.com/ghmeier/pr-tui/internal/plugin/plugintest"
 )
 
-// newWishlistRun is a manual deploy of the storefront that is running, which no fixture run is.
-// It started just now, because the host drops events about things that happened before it
-// began to watch.
 func newWishlistRun(branch string) Run {
 	now := time.Now()
 	return Run{
@@ -23,9 +20,6 @@ func newWishlistRun(branch string) Run {
 	}
 }
 
-// startedFeed starts a host over the sections with a recorder of its events, and returns a function
-// that polls the feed of runs. The runs that the provider lists when it returns are the baseline,
-// which reports nothing.
 func startedFeed(t *testing.T, provider *fakeProvider, sections string) (poll func(), recorder *eventRecorder) {
 	t.Helper()
 	recorder = &eventRecorder{}
@@ -159,7 +153,6 @@ func TestRunsFeedReportsNothingForARunNoSectionCovers(t *testing.T) {
 	}
 }
 
-// pollOfSections is the poll of the feed over sections that list every run of both repositories.
 func pollOfSections(t *testing.T, provider *fakeProvider) func() ([]plugin.Event, error) {
 	t.Helper()
 	feed, reported := runFeed(provider, []section{{kind: sectionKindRuns, repositories: []Repository{storefrontRepository, billingRepository}}})

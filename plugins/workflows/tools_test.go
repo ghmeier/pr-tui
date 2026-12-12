@@ -10,7 +10,6 @@ import (
 	"github.com/ghmeier/pr-tui/internal/plugin/plugintest"
 )
 
-// servedTools serves the tools of a host whose [workflows] table also has the extra lines.
 func servedTools(t *testing.T, provider *fakeProvider, extraSettings string) *plugintest.ToolClient {
 	t.Helper()
 	host, err := hostFor(t, provider, fmt.Sprintf("%s\n[mcp]\naddress = %q\n", extraSettings, plugintest.FreeAddress(t)))
@@ -42,9 +41,11 @@ func summaryNamed(t *testing.T, summaries []workflowSummary, repository Reposito
 	return workflowSummary{}, false
 }
 
-func TestListWorkflowsReportsAManualWorkflowWithItsInputsAndWhetherAgentsMayStartIt(t *testing.T) {
+func TestListWorkflowsReportsEachManualWorkflowWithItsInputsAndWhetherAgentsMayStartItAndLeavesOutTheRest(t *testing.T) {
 	provider := newFakeProvider()
 	deploy := provider.workflows[storefrontRepository][0]
+	checks := provider.workflows[storefrontRepository][1]
+	release := provider.workflows[billingRepository][1]
 	client := servedTools(t, provider, deployAllowed)
 
 	summaries := listedWorkflows(t, client)
@@ -57,28 +58,10 @@ func TestListWorkflowsReportsAManualWorkflowWithItsInputsAndWhetherAgentsMayStar
 	if len(deployed.Inputs) != len(deploy.Inputs) || environment.Kind != "choice" || !slices.Equal(environment.Options, deploy.Inputs[0].Options) || environment.Default != deploy.Inputs[0].Default {
 		t.Fatalf("inputs = %+v, expected the inputs of %+v", deployed.Inputs, deploy.Inputs)
 	}
-}
-
-func TestListWorkflowsMarksAWorkflowOutsideAgentWorkflowsAsNotStartableByAgents(t *testing.T) {
-	provider := newFakeProvider()
-	release := provider.workflows[billingRepository][1]
-	client := servedTools(t, provider, deployAllowed)
-
-	summaries := listedWorkflows(t, client)
-
 	listed, found := summaryNamed(t, summaries, billingRepository, release.File)
 	if !found || listed.AgentsMayStart || listed.Inputs == nil {
 		t.Fatalf("summary = %+v, found = %v, expected %s listed with an empty list of inputs and no permission for agents", listed, found, release.Name)
 	}
-}
-
-func TestListWorkflowsLeavesOutAWorkflowThatCannotBeStartedByHand(t *testing.T) {
-	provider := newFakeProvider()
-	checks := provider.workflows[storefrontRepository][1]
-	client := servedTools(t, provider, deployAllowed)
-
-	summaries := listedWorkflows(t, client)
-
 	if _, found := summaryNamed(t, summaries, storefrontRepository, checks.File); found {
 		t.Fatalf("summaries = %+v include %s, which has no manual trigger", summaries, checks.Name)
 	}
@@ -89,7 +72,6 @@ func TestStartWorkflowStartsAnAllowedWorkflowOnTheGivenBranchWithTheGivenInputs(
 	deploy := provider.workflows[storefrontRepository][0]
 	client := servedTools(t, provider, deployAllowed)
 	inputs := map[string]string{"command": "migrate", "environment": "production", "replicas": "3"}
-	// The inputs that the caller leaves out get their defaults.
 	expected := map[string]string{
 		"command": "migrate", "environment": "production", "replicas": "3",
 		deploy.Inputs[1].Name: deploy.Inputs[1].Default, deploy.Inputs[3].Name: deploy.Inputs[3].Default,

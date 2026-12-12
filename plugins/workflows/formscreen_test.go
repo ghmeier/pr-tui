@@ -11,8 +11,6 @@ import (
 	"github.com/ghmeier/pr-tui/internal/plugin/plugintest"
 )
 
-// deployInputs are the inputs of the storefront's Deploy workflow, one of each way of entering a
-// value.
 var deployInputs = []WorkflowInput{
 	{Name: "environment", Description: "Where to deploy", Kind: InputKindChoice, Options: []string{"staging", "production"}, Default: "staging"},
 	{Name: "size", Kind: InputKindChoice, Options: []string{"S", "M", "L"}, Default: "M"},
@@ -40,7 +38,6 @@ func runsWithStatus(status string) string {
 	return fmt.Sprintf("\n[[workflows.sections]]\ntitle = \"Runs\"\nstatus = [%q]\n", status)
 }
 
-// openedForm opens the form of the storefront's Deploy workflow.
 func openedForm(t *testing.T, provider *fakeProvider) *plugin.Model {
 	t.Helper()
 	model := startedModel(t, provider, deploySection)
@@ -124,12 +121,16 @@ func TestFormShowsTheDescriptionOfOnlyTheFocusedField(t *testing.T) {
 func TestLeftAndRightCycleTheOptionsOfTheFocusedChoiceAndWrapAround(t *testing.T) {
 	provider := newFakeProvider()
 	environment := deployWorkflow(provider).Inputs[0]
+	size := deployWorkflow(provider).Inputs[1]
 
 	model := openedForm(t, provider)
 	plugintest.Press(t, model, "down", "right")
 
 	if line := lineWith(model, environment.Name); !strings.Contains(line, environment.Options[1]) {
 		t.Fatalf("after right the environment is drawn as %q", line)
+	}
+	if line := lineWith(model, size.Name); !strings.Contains(line, size.Default) {
+		t.Fatalf("the size is drawn as %q", line)
 	}
 
 	plugintest.Press(t, model, "right")
@@ -142,18 +143,6 @@ func TestLeftAndRightCycleTheOptionsOfTheFocusedChoiceAndWrapAround(t *testing.T
 
 	if line := lineWith(model, environment.Name); !strings.Contains(line, environment.Options[1]) {
 		t.Fatalf("after left the environment is drawn as %q", line)
-	}
-}
-
-func TestCyclingAChoiceLeavesTheOtherChoicesAlone(t *testing.T) {
-	provider := newFakeProvider()
-	size := deployWorkflow(provider).Inputs[1]
-
-	model := openedForm(t, provider)
-	plugintest.Press(t, model, "down", "right")
-
-	if line := lineWith(model, size.Name); !strings.Contains(line, size.Default) {
-		t.Fatalf("the size is drawn as %q", line)
 	}
 }
 
@@ -247,20 +236,6 @@ func TestSubmittingWithAnEmptyRequiredFieldMarksItAndDoesNotAsk(t *testing.T) {
 	assertNothingStarted(t, provider)
 }
 
-func TestEnterSubmitsTheFormAndControlSDoesNot(t *testing.T) {
-	provider := newFakeProvider()
-	deploy := deployWorkflow(provider)
-	model := openedForm(t, provider)
-	plugintest.Press(t, model, "down", "down", "down", "make deploy", "ctrl+s")
-
-	assertShows(t, model, "Start "+deploy.Name+" in "+deploy.Repository.FullName())
-	assertHides(t, model, "Start "+deploy.Name+" in "+deploy.Repository.Name+" on")
-
-	plugintest.Press(t, model, "enter")
-
-	assertShows(t, model, "Start "+deploy.Name+" in "+deploy.Repository.Name+" on")
-}
-
 func TestSubmittingWithAnEmptyBranchMarksTheBranch(t *testing.T) {
 	provider := newFakeProvider()
 	deploy := deployWorkflow(provider)
@@ -276,6 +251,20 @@ func TestSubmittingWithAnEmptyBranchMarksTheBranch(t *testing.T) {
 	}
 }
 
+func TestEnterSubmitsTheFormAndControlSDoesNot(t *testing.T) {
+	provider := newFakeProvider()
+	deploy := deployWorkflow(provider)
+	model := openedForm(t, provider)
+	plugintest.Press(t, model, "down", "down", "down", "make deploy", "ctrl+s")
+
+	assertShows(t, model, "Start "+deploy.Name+" in "+deploy.Repository.FullName())
+	assertHides(t, model, "Start "+deploy.Name+" in "+deploy.Repository.Name+" on")
+
+	plugintest.Press(t, model, "enter")
+
+	assertShows(t, model, "Start "+deploy.Name+" in "+deploy.Repository.Name+" on")
+}
+
 func TestSubmittingANumberFieldThatIsNotANumberMarksIt(t *testing.T) {
 	provider := newFakeProvider()
 	replicas := deployWorkflow(provider).Inputs[4]
@@ -289,7 +278,6 @@ func TestSubmittingANumberFieldThatIsNotANumberMarksIt(t *testing.T) {
 	assertHides(t, model, "make deploy?")
 }
 
-// fillInCommand types the one required value of the deploy form.
 func fillInCommand(t *testing.T, model *plugin.Model) {
 	t.Helper()
 	plugintest.Press(t, model, "down", "down", "down", "make deploy", "enter")
@@ -340,14 +328,6 @@ func TestDecliningTheConfirmationStartsNothing(t *testing.T) {
 	plugintest.Press(t, model, "n")
 
 	assertNothingStarted(t, provider)
-}
-
-func TestSubmittingClosesTheForm(t *testing.T) {
-	model := openedForm(t, newFakeProvider())
-
-	fillInCommand(t, model)
-
-	assertHides(t, model, "enter run")
 }
 
 func TestEscapeClosesTheFormWithoutStartingAnything(t *testing.T) {

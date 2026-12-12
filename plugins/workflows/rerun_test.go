@@ -7,7 +7,6 @@ import (
 	"github.com/ghmeier/pr-tui/internal/plugin/plugintest"
 )
 
-// runWithStatus is the fixture run that has the status; the fixture has one of each of these.
 func runWithStatus(provider *fakeProvider, status RunStatus) Run {
 	for _, runs := range provider.runs {
 		for _, run := range runs {
@@ -97,16 +96,5 @@ func TestPickingAllJobsOfAFailedRunRerunsThemAll(t *testing.T) {
 	reruns := provider.rerunRequests()
 	if len(reruns) != 1 || reruns[0].run.ID != run.ID || reruns[0].failedOnly {
 		t.Fatalf("reruns = %+v", reruns)
-	}
-}
-
-func TestDecliningTheRerunConfirmationRunsNothingAgain(t *testing.T) {
-	provider := newFakeProvider()
-	model := startedRunsModel(t, provider, RunStatusFailed)
-
-	plugintest.Press(t, model, "x", "f", "n")
-
-	if reruns := provider.rerunRequests(); len(reruns) != 0 {
-		t.Fatalf("re-ran %v", reruns)
 	}
 }

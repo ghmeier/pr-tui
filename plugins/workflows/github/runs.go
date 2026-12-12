@@ -11,7 +11,6 @@ import (
 	"github.com/ghmeier/pr-tui/plugins/workflows"
 )
 
-// apiRun is the part of GitHub's workflow run that the board uses.
 type apiRun struct {
 	ID           int64     `json:"id"`
 	Attempt      int       `json:"run_attempt"`
@@ -88,9 +87,7 @@ func triggerOfEvent(event string) workflows.Trigger {
 	return workflows.TriggerOther
 }
 
-// statusParameterOf is the value of the status parameter that selects exactly the runs of one status,
-// or "" when no single value does. Some statuses are several of GitHub's, which the
-// parameter cannot ask for together.
+// Some statuses are several of GitHub's, which the status parameter cannot ask for together.
 func statusParameterOf(status workflows.RunStatus) string {
 	switch status {
 	case workflows.RunStatusRunning:
@@ -103,8 +100,6 @@ func statusParameterOf(status workflows.RunStatus) string {
 	return ""
 }
 
-// eventParameterOf is the value of the event parameter that selects exactly the runs of one
-// trigger, or "" when no single value does.
 func eventParameterOf(trigger workflows.Trigger) string {
 	switch trigger {
 	case workflows.TriggerPush:
@@ -119,11 +114,6 @@ func eventParameterOf(trigger workflows.Trigger) string {
 	return ""
 }
 
-// Runs lists the runs of one workflow when the query names its file, and of the whole
-// repository otherwise. It asks GitHub to narrow the runs by status or by event only when one
-// value does it exactly, and narrows by the rest here. A query that GitHub does not narrow is
-// answered from the repository's shared listing, so that the board, the feed, and the columns
-// together ask for it once.
 func (github *provider) Runs(query workflows.RunQuery) ([]workflows.Run, error) {
 	statusParameter, eventParameter := "", ""
 	if len(query.Statuses) == 1 {
@@ -152,7 +142,6 @@ func (github *provider) Runs(query workflows.RunQuery) ([]workflows.Run, error) 
 	return runs, nil
 }
 
-// narrowedRuns asks GitHub for the runs that the query narrows by workflow, status, or event.
 func (github *provider) narrowedRuns(query workflows.RunQuery, statusParameter, eventParameter string) ([]workflows.Run, error) {
 	endpoint := fmt.Sprintf("repos/%s/actions/runs?per_page=%d", query.Repository.FullName(), query.Limit)
 	if query.WorkflowFile != "" {
@@ -171,17 +160,10 @@ func (github *provider) narrowedRuns(query workflows.RunQuery, statusParameter, 
 	return parseRuns(query.Repository, output)
 }
 
-// recentRunsPageSize is how many of a repository's newest runs the shared listing holds. The
-// listing is large, and fewer runs than GitHub's largest page still cover the latest run of nearly
-// every workflow; the rest are looked up on their own.
 const recentRunsPageSize = 50
 
-// recentRunsLifetime is how long the shared listing is reused. It is short because runs change
-// quickly, and only has to cover the callers of one refresh.
 const recentRunsLifetime = 5 * time.Second
 
-// repositoryRuns is a repository's shared listing of recent runs. Its mutex is held while the
-// listing is fetched, so that callers that arrive meanwhile wait for it instead of asking again.
 type repositoryRuns struct {
 	mutex    sync.Mutex
 	runs     []workflows.Run
@@ -189,8 +171,6 @@ type repositoryRuns struct {
 	listed   bool
 }
 
-// recentRuns is the repository's newest runs, unfiltered. Each caller gets its own copy, because
-// callers filter what they get in place.
 func (github *provider) recentRuns(repository workflows.Repository) ([]workflows.Run, error) {
 	github.mutex.Lock()
 	listing, known := github.runListings[repository]
@@ -216,8 +196,6 @@ func (github *provider) recentRuns(repository workflows.Repository) ([]workflows
 	return slices.Clone(listing.runs), nil
 }
 
-// LatestRuns reads the repository's recent runs and keeps the first run seen for each workflow
-// file, because GitHub lists the newest first.
 func (github *provider) LatestRuns(repository workflows.Repository) (map[string]workflows.Run, error) {
 	runs, err := github.recentRuns(repository)
 	if err != nil {

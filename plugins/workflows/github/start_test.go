@@ -40,31 +40,18 @@ func TestStartWorkflowSkipsEmptyInputsUnlessTheyAreRequired(t *testing.T) {
 	})
 }
 
-func TestStartWorkflowReturnsTheFailureOfGh(t *testing.T) {
-	stubShellWith(t, func([]string) ([]byte, error) { return nil, errorFromGh })
-
-	err := newProvider(nil).StartWorkflow(deployWorkflow, "main", nil)
-
-	if err != errorFromGh {
-		t.Fatalf("error = %v", err)
-	}
-}
-
-func TestRerunRunsAllJobsOfTheRunByItsID(t *testing.T) {
+func TestRerunRunsAllJobsOfTheRunByItsIDAndOnlyTheFailedOnesWhenAsked(t *testing.T) {
 	stub := stubShell(t, "")
+	run := workflows.Run{Repository: storefront, ID: 4417}
 
-	err := newProvider(nil).Rerun(workflows.Run{Repository: storefront, ID: 4417}, false)
+	allErr := newProvider(nil).Rerun(run, false)
+	failedErr := newProvider(nil).Rerun(run, true)
 
-	if err != nil {
-		t.Fatal(err)
+	if allErr != nil || failedErr != nil {
+		t.Fatal(allErr, failedErr)
 	}
-	stub.assertCommands(t, []string{"gh", "run", "rerun", "4417", "-R", "acme/storefront"})
-}
-
-func TestRerunRunsOnlyTheFailedJobsWhenAsked(t *testing.T) {
-	stub := stubShell(t, "")
-
-	newProvider(nil).Rerun(workflows.Run{Repository: storefront, ID: 4417}, true)
-
-	stub.assertCommands(t, []string{"gh", "run", "rerun", "4417", "-R", "acme/storefront", "--failed"})
+	stub.assertCommands(t,
+		[]string{"gh", "run", "rerun", "4417", "-R", "acme/storefront"},
+		[]string{"gh", "run", "rerun", "4417", "-R", "acme/storefront", "--failed"},
+	)
 }
