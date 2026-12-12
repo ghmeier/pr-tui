@@ -58,6 +58,19 @@ func TestNotesBoardListsNotesNewestFirstEachWithItsDocumentsTitle(t *testing.T) 
 	}
 }
 
+func TestNotesBoardKeepsAplsOrderForNotesWrittenInTheSameSecond(t *testing.T) {
+	second := time.Date(2026, 12, 10, 9, 0, 0, 0, time.Local)
+	landed := recordedNote{hash: "fff666", file: "plan/billing.md", text: "Step one landed", written: second}
+	started := recordedNote{hash: "aaa111", file: "plan/billing.md", text: "Started step one", written: second}
+
+	model := notesModel(t, landed, started)
+
+	landedLine, startedLine := lineIndex(model, landed.text), lineIndex(model, started.text)
+	if landedLine < 0 || startedLine < landedLine {
+		t.Fatalf("notes are missing or out of order:\n%s", strings.Join(screenLines(model), "\n"))
+	}
+}
+
 func TestNotesBoardTitlesANoteOfAnUnlistedDocumentWithItsFile(t *testing.T) {
 	removed := recordedNote{hash: "ccc333", file: "plan/removed.md", text: "Left behind", written: time.Date(2026, 12, 10, 9, 0, 0, 0, time.Local)}
 

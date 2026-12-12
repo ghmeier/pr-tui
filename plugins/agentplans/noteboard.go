@@ -72,11 +72,12 @@ func (settings settings) loadNotes() ([]plugin.Row, error) {
 		}
 		notes = append(notes, found...)
 	}
-	slices.SortFunc(notes, func(left, right noteRow) int {
+	// The sort is stable because apl lists a checkout's notes newest first, and notes written in
+	// the same second can only be told apart by that order.
+	slices.SortStableFunc(notes, func(left, right noteRow) int {
 		return cmp.Or(
 			right.Written.Compare(left.Written),
 			cmp.Compare(left.Repository, right.Repository),
-			cmp.Compare(left.Hash, right.Hash),
 		)
 	})
 	notes = notes[:min(len(notes), recentNotesLimit)]
