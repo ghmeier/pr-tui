@@ -1,6 +1,8 @@
 package agentsessions
 
 import (
+	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -68,5 +70,20 @@ func TestSessionColumnShowsTheMarkOnceHoweverManySessionsMatch(t *testing.T) {
 	line := lineWith(model, fixture.signIn.Title)
 	if strings.Count(line, sessionMark) != 1 || strings.Contains(line, older.Name) || strings.Contains(line, newer.Name) {
 		t.Fatalf("line = %q, expected one mark and no session names", line)
+	}
+}
+
+func TestSavedSessionColumnValuesAreRestoredToTheTypeTheColumnDraws(t *testing.T) {
+	fixture := newBoardFixture()
+	matched := map[string]any{fixture.signIn.URL: matchedSessions{fixture.mentioning("storefront-1", fixture.signIn)}}
+	saved, err := json.Marshal(matched)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	restored, err := sessionColumn(&fakeProvider{}, "", nil).Restore(saved)
+
+	if err != nil || !reflect.DeepEqual(restored, matched) {
+		t.Fatalf("restored = %+v, err = %v, expected %+v", restored, err, matched)
 	}
 }
