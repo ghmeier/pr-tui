@@ -13,8 +13,8 @@ import (
 type note struct {
 	// Hash is the commit that holds the note, which stays the same across refreshes.
 	Hash string
-	// File is the document's file, relative to the checkout's .apl directory.
-	File    string
+	// Doc is the document's file, relative to the checkout's .apl directory.
+	Doc     string
 	Author  string
 	Written time.Time
 	Text    string
@@ -48,7 +48,7 @@ func notesIn(directory, doc string, limit int) ([]note, error) {
 	}
 	notes := make([]note, len(parsed.Entries))
 	for index, entry := range parsed.Entries {
-		notes[index] = note{Hash: entry.Hash, File: entry.Doc, Author: entry.Author, Written: entry.Date, Text: entry.Text}
+		notes[index] = note{Hash: entry.Hash, Doc: entry.Doc, Author: entry.Author, Written: entry.Date, Text: entry.Text}
 	}
 	return notes, nil
 }

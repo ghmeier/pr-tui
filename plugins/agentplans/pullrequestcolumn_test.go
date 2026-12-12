@@ -214,11 +214,11 @@ func TestPlanColumnListsEachCheckoutWithPullRequestsOnceAndSkipsOthers(t *testin
 
 	example.startedWith(t, []pullrequests.PullRequest{example.linked}, example.checkout, idle)
 
-	// The documents board and the notes board each list every checkout once, and the column lists
-	// only the checkout that has a pull request.
+	// The agent plans board lists every checkout once, and the column lists only the checkout
+	// that has a pull request.
 	expectedCommand := []string{"apl", "ls", "--json"}
 	withPullRequest, without := example.listingCallsIn(example.checkout), example.listingCallsIn(idle)
-	if len(withPullRequest) != 3 || len(without) != 2 {
+	if len(withPullRequest) != 2 || len(without) != 1 {
 		t.Fatalf("calls in %s = %v, calls in %s = %v", example.checkout, withPullRequest, idle, without)
 	}
 	for _, received := range append(withPullRequest, without...) {
