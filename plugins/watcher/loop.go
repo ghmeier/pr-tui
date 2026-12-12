@@ -87,6 +87,9 @@ type turnLoop struct {
 	paused         bool
 	// working is set while a turn is with the provider.
 	working bool
+	// turnReturned is closed when the turn that is running returns, and is nil before the first
+	// turn starts.
+	turnReturned chan struct{}
 	// pausedSince is when waking was last paused.
 	pausedSince time.Time
 	// finished are the finished turns, newest first. The slice is replaced rather than changed, so
@@ -164,9 +167,27 @@ func (loop *turnLoop) togglePause() bool {
 	return paused
 }
 
-// shutdown stops the turn that is running and keeps later ones from starting. It is for the program
-// quitting.
-func (loop *turnLoop) shutdown() { loop.cancelQuit() }
+// shutdownGrace is the longest shutdown waits for a running turn to return, so that quitting never
+// hangs on an agent that does not stop. Tests shorten it.
+var shutdownGrace = 5 * time.Second
+
+// shutdown stops the turn that is running and keeps later ones from starting. It waits, up to
+// shutdownGrace, for the turn to return, because the provider stops its agent only while the turn
+// is returning, and the program would otherwise exit first and leave the agent running. It is for
+// the program quitting.
+func (loop *turnLoop) shutdown() {
+	loop.cancelQuit()
+	loop.mutex.Lock()
+	returned := loop.turnReturned
+	loop.mutex.Unlock()
+	if returned == nil {
+		return
+	}
+	select {
+	case <-returned:
+	case <-time.After(shutdownGrace):
+	}
+}
 
 // currentVersion changes whenever the conversation or the pause state does.
 func (loop *turnLoop) currentVersion() int {
@@ -220,6 +241,7 @@ func (loop *turnLoop) take() (events []plugin.Event, messages []string, droppedE
 	events, messages, droppedEvents = loop.queued, loop.messages, loop.droppedEvents
 	loop.queued, loop.messages, loop.droppedEvents = nil, nil, 0
 	loop.working = true
+	loop.turnReturned = make(chan struct{})
 	loop.version++
 	return events, messages, droppedEvents
 }
@@ -391,6 +413,7 @@ func (loop *turnLoop) runTurn(events []plugin.Event, messages []string, droppedE
 	loop.turnStarts = append(loop.turnStarts, now)
 	loop.pauseAnnounced = false
 	finished := turn{started: now, messages: messages}
+	defer loop.endTurn()
 	ctx, cancel := context.WithTimeout(loop.quit, turnTimeLimit)
 	defer cancel()
 	reply, err := loop.provider.Wake(ctx, promptFor(now, events, messages, droppedEvents))
@@ -413,6 +436,13 @@ func (loop *turnLoop) runTurn(events []plugin.Event, messages []string, droppedE
 	finished.reply, finished.toolUses = text, reply.ToolUses
 	loop.record(finished)
 	loop.publish(plugin.Event{Board: pluginName, Kind: eventTurn, Summary: finished.summary(), Detail: text})
+}
+
+// endTurn tells shutdown that the turn has returned.
+func (loop *turnLoop) endTurn() {
+	loop.mutex.Lock()
+	defer loop.mutex.Unlock()
+	close(loop.turnReturned)
 }
 
 // record keeps a finished turn ahead of the earlier ones, dropping the oldest past keptTurns. It

@@ -34,6 +34,9 @@ type fakeProvider struct {
 	release chan struct{}
 	// contextErr is why the last turn's context ended, when it did while the turn was held.
 	contextErr error
+	// lingerAfterCancel, when set, keeps a turn from returning after its context ends until the test
+	// closes it, as an agent that takes time to stop does.
+	lingerAfterCancel chan struct{}
 }
 
 func newFakeProvider() *fakeProvider {
@@ -49,6 +52,9 @@ func (provider *fakeProvider) Wake(ctx context.Context, prompt string) (Reply, e
 			provider.mutex.Lock()
 			defer provider.mutex.Unlock()
 			provider.contextErr = ctx.Err()
+			if provider.lingerAfterCancel != nil {
+				<-provider.lingerAfterCancel
+			}
 			return Reply{}, ctx.Err()
 		}
 	}
