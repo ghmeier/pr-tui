@@ -634,9 +634,11 @@ func (m *Model) finishCommand(message commandFinishedMessage) tea.Cmd {
 }
 
 // reloadAfterEffect reloads the row when there is one and the board can reload a single row,
-// and otherwise the whole board.
+// and otherwise the whole board. A board that is loading gets a whole-board load after the running
+// one instead, because that load read its rows before the effect and would otherwise replace the
+// reloaded row with the old one.
 func (m *Model) reloadAfterEffect(index int, row Row, keepNotice bool) tea.Cmd {
-	if row != nil && m.boards[index].spec.Reload != nil {
+	if row != nil && m.boards[index].spec.Reload != nil && !m.boards[index].loading {
 		return m.reloadRow(index, row, keepNotice)
 	}
 	return m.requestLoad(index)

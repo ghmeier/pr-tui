@@ -411,3 +411,24 @@ func TestRefreshRowAfterACommandClearsItsInProgressNoticeWhenTheReloadFinishes(t
 		t.Fatalf("reloaded %v, status = %q", reload.askedKeys(), statusLine(model))
 	}
 }
+
+func TestRowReloadDuringALoadIsFollowedByAFreshLoadInsteadOfBeingOverwritten(t *testing.T) {
+	rows := groceries()
+	source := newRowSource(rows...)
+	renamed := fruit(rows[0].Key(), "green apple")
+	reload := &reloader{current: map[string]Row{renamed.key: renamed}}
+	model, _, recorders := watchedModel(t, boardRefreshingRow(source, reload, succeeds), 1)
+	_, loadCommand := model.Update(refreshBoardMessage{board: 0})
+	loadReadBeforeTheAction := loadCommand()
+	source.set(renamed, rows[1], rows[2])
+
+	plugintest.Press(t, model, "x")
+	plugintest.Send(t, model, loadReadBeforeTheAction)
+
+	if expected := namesOf(renamed, rows[1], rows[2]); !slices.Equal(visibleNames(model), expected) {
+		t.Fatalf("visible = %v, expected %v", visibleNames(model), expected)
+	}
+	if kinds := recorders[0].kinds(); !slices.Equal(kinds, []string{"changed"}) {
+		t.Fatalf("events = %v, expected the one forward change", kinds)
+	}
+}
