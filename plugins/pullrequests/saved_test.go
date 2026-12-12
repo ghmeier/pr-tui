@@ -2,6 +2,7 @@ package pullrequests
 
 import (
 	"encoding/json"
+	"path/filepath"
 	"reflect"
 	"testing"
 
@@ -52,5 +53,25 @@ func TestSavedColumnValuesAreRestoredToTheTypesTheColumnsDraw(t *testing.T) {
 	}
 	if len(valuesByHeader) != 0 {
 		t.Fatalf("columns without a Restore: %v", valuesByHeader)
+	}
+}
+
+func TestRestoredRowsFollowTheCurrentCheckoutAndAgentTiers(t *testing.T) {
+	row := rowFor(newFakeProvider().pullRequest(3))
+	row.Checkout = "/clones-of-the-last-session/" + row.PullRequest.Repository.Name
+	row.AgentsMayChange = true
+	saved, err := json.Marshal([]plugin.Row{row})
+	if err != nil {
+		t.Fatal(err)
+	}
+	board := &pullRequestBoard{settings: boardSettings{CloneRoot: "/clones-now", AgentTiers: nil}}
+
+	restored, err := board.restoreRows(saved)
+
+	if err != nil || len(restored) != 1 {
+		t.Fatalf("restored = %+v, err = %v", restored, err)
+	}
+	if got := restored[0].(Row); got.AgentsMayChange || got.Checkout != filepath.Join("/clones-now", row.PullRequest.Repository.Name) {
+		t.Fatalf("restored row = %+v", got)
 	}
 }
