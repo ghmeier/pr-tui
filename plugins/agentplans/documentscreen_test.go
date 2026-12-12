@@ -159,7 +159,7 @@ func openedDocumentWithMessenger(t *testing.T, fake messenger) *plugin.Model {
 	return model
 }
 
-func TestDocumentScreenHelpListsTheMessageKeyOnlyWhileTheBoardsActionApplies(t *testing.T) {
+func TestDocumentScreenHelpListsTheEditorAndBackKeysAndTheMessageKeyOnlyWhileTheBoardsActionApplies(t *testing.T) {
 	applying := openedDocumentWithMessenger(t, messenger{applies: true, ranOn: new([]string)})
 	declining := openedDocumentWithMessenger(t, messenger{applies: false, ranOn: new([]string)})
 

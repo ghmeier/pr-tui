@@ -164,7 +164,7 @@ func (provider) StartCommand(name, prompt string) []string {
 	return []string{"claude", "--name", name, "--", prompt}
 }
 
-// A message addressed by name prefix lands in a real session whose name starts the same way.
+// SendMessage matches names by prefix, so the relay's name must not start with a real session's name.
 const relayName = "prs board relay (answer with the prs reply tool)"
 
 const relayTimeout = 5 * time.Minute
@@ -172,6 +172,7 @@ const relayTimeout = 5 * time.Minute
 const relayInstructions = "You relay one message. Call SendMessage once, with to set to the Recipient and message set to " +
 	"everything after Message:, unchanged. Then reply with only the word sent, or the error SendMessage returned."
 
+// Claude Code has no command that sends to a session, so a one-shot run whose only tool is SendMessage delivers it.
 func (relay provider) Send(session agentsessions.Session, message string) error {
 	agents, err := listAgents()
 	if err != nil {

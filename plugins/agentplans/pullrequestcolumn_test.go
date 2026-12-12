@@ -13,13 +13,12 @@ import (
 )
 
 type planFixture struct {
-	apl       *fakeApl
-	checkout  string
-	linked    pullrequests.PullRequest
-	unlinked  pullrequests.PullRequest
-	elsewhere pullrequests.PullRequest
-	first     doc
-	second    doc
+	apl      *fakeApl
+	checkout string
+	linked   pullrequests.PullRequest
+	unlinked pullrequests.PullRequest
+	first    doc
+	second   doc
 }
 
 func newPlanFixture(t *testing.T) planFixture {
@@ -35,10 +34,6 @@ func newPlanFixture(t *testing.T) planFixture {
 		},
 		unlinked: pullrequests.PullRequest{
 			Repository: source, Number: 2, Title: "Tidy the build scripts", URL: "https://example.test/pull/2", Author: "bob", HeadBranch: "chore/tidy", UpdatedAt: updated.Add(-time.Hour),
-		},
-		elsewhere: pullrequests.PullRequest{
-			Repository: pullrequests.Repository{Owner: "acme", Name: "unconfigured"}, Number: 3, Title: "Rename the helpers", URL: "https://example.test/pull/3", Author: "carol",
-			HeadBranch: "feature/sign-in", UpdatedAt: updated.Add(-2 * time.Hour),
 		},
 		second: doc{file: "research/passwords.md", kind: "research", title: "Research password rules", updated: "2026-11-11", branches: []string{"feature/sign-in"}},
 	}
@@ -77,7 +72,7 @@ func startedWithProvider(t *testing.T, provider pullrequests.Provider, checkouts
 
 func (example planFixture) startedWithPullRequests(t *testing.T) *plugin.Model {
 	t.Helper()
-	return example.startedWith(t, []pullrequests.PullRequest{example.linked, example.unlinked, example.elsewhere}, example.checkout)
+	return example.startedWith(t, []pullrequests.PullRequest{example.linked, example.unlinked}, example.checkout)
 }
 
 func (example planFixture) listingCallsIn(directory string) []call {

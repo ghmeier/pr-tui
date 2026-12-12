@@ -157,8 +157,12 @@ func TestMessageActionEndsWithTheReplyLineOnlyWhenTheToolServerIsConfigured(t *t
 			if len(provider.sent) != 1 {
 				t.Fatalf("sent = %+v", provider.sent)
 			}
-			if hasLine := strings.Contains(provider.sent[0].text, answerLine(session.Name)); hasLine != (toolAddress != "") {
-				t.Fatalf("reply line present = %v in %q", hasLine, provider.sent[0].text)
+			text := provider.sent[0].text
+			if toolAddress != "" && !strings.HasSuffix(text, "Please rename the helper.\n\n"+answerLine(session.Name)) {
+				t.Fatalf("text = %q, expected it to end with the reply line", text)
+			}
+			if toolAddress == "" && strings.Contains(text, answerLine(session.Name)) {
+				t.Fatalf("text = %q, expected no reply line", text)
 			}
 		})
 	}

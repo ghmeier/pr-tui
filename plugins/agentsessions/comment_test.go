@@ -15,7 +15,6 @@ import (
 
 type commentProbe struct {
 	comment pullrequests.Comment
-	value   any
 	label   string
 	offered []plugin.ChoiceOption
 }
@@ -44,11 +43,7 @@ func (screen *probeScreen) Update(message tea.Msg) (plugin.Screen, tea.Cmd) {
 		case "g":
 			screen.probe.offered = screen.selection.Offers(pullrequests.CommentKind)
 		case "o":
-			var value any = screen.probe.comment
-			if screen.probe.value != nil {
-				value = screen.probe.value
-			}
-			return screen, screen.selection.RunOffer(screen.probe.label, value)
+			return screen, screen.selection.RunOffer(screen.probe.label, screen.probe.comment)
 		case "esc":
 			return nil, nil
 		}

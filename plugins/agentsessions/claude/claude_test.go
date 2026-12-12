@@ -2,6 +2,7 @@ package claude
 
 import (
 	"context"
+	"errors"
 	"os"
 	"reflect"
 	"slices"
@@ -198,10 +199,10 @@ func TestSendRunsTheRelayWithTheExactArgumentsAndPromptOnStandardInput(t *testin
 	fake := installFakeClaude(t)
 	fake.agents = []map[string]any{listed("id-1", recipient.Name, "/launch", "idle")}
 
-	err := provider{relayModel: "haiku"}.Send(recipient, "Please rename the helper.\nThanks.")
+	err := provider{relayModel: "sonnet"}.Send(recipient, "Please rename the helper.\nThanks.")
 
 	expectedArguments := []string{
-		"claude", "-p", "--safe-mode", "--model", "haiku", "--effort", "low", "--no-session-persistence", "--name", relayName,
+		"claude", "-p", "--safe-mode", "--model", "sonnet", "--effort", "low", "--no-session-persistence", "--name", relayName,
 		"--strict-mcp-config", "--tools=SendMessage", "--allowed-tools=SendMessage", "--output-format", "json", "--system-prompt", relayInstructions,
 	}
 	if err != nil || len(fake.relayRuns) != 1 || strings.Join(fake.relayRuns[0], "\x00") != strings.Join(expectedArguments, "\x00") {
@@ -209,6 +210,18 @@ func TestSendRunsTheRelayWithTheExactArgumentsAndPromptOnStandardInput(t *testin
 	}
 	if expected := "Recipient: storefront-1\nMessage:\nPlease rename the helper.\nThanks."; fake.relayInputs[0] != expected {
 		t.Fatalf("standard input = %q, expected %q", fake.relayInputs[0], expected)
+	}
+}
+
+func TestSendFailsWhenTheRelayCannotRun(t *testing.T) {
+	fake := installFakeClaude(t)
+	fake.agents = []map[string]any{listed("id-1", recipient.Name, "/launch", "idle")}
+	fake.relayError = errors.New("not logged in")
+
+	err := provider{relayModel: "haiku"}.Send(recipient, "hello")
+
+	if !errors.Is(err, fake.relayError) {
+		t.Fatalf("error = %v", err)
 	}
 }
 

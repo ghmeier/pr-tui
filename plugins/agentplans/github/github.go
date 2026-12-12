@@ -35,7 +35,7 @@ func repositoryOf(directory string) (string, error) {
 	return match[1] + "/" + match[2], nil
 }
 
-// gh reports the HTTP status only in its message.
+// GitHub answers 404 or 422 for a commit it does not have, such as one never pushed; gh puts the status only in its message.
 func isNoSuchCommit(err error) bool {
 	message := err.Error()
 	return strings.Contains(message, "HTTP 404") || strings.Contains(message, "HTTP 422")

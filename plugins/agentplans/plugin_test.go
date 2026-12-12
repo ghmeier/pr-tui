@@ -193,7 +193,7 @@ func lineIndex(model *plugin.Model, text string) int {
 	return -1
 }
 
-func TestRowsOfTwoCheckoutsAreMergedNewestFirst(t *testing.T) {
+func TestRowsOfTwoCheckoutsAreMergedNewestFirstWithTheirRepositoryAndTags(t *testing.T) {
 	apl := installFakeApl(t, false)
 	storefront := apl.newCheckout(t, "storefront",
 		doc{file: "plan/a.md", kind: "plan", title: "Storefront older plan", updated: "2026-11-01"},
@@ -321,6 +321,24 @@ func letSharedListingsExpire(t *testing.T) {
 	original := currentTime
 	t.Cleanup(func() { currentTime = original })
 	currentTime = func() time.Time { return original().Add(recentDocsLifetime) }
+}
+
+var gitLogArguments = []string{"git", "log", "--diff-filter=A", "--name-only", "--format=@%an%x00%ae%x00%H"}
+
+func TestLoadRunsAplAndGitLogInTheCheckoutsDirectories(t *testing.T) {
+	apl := installFakeApl(t, false)
+	checkout := apl.newCheckout(t, "storefront")
+
+	startedModel(t, checkout)
+
+	expected := []call{
+		{directory: checkout, arguments: []string{"apl", "ls", "--json"}},
+		{directory: checkout, arguments: []string{"apl", "types", "--json"}},
+		{directory: filepath.Join(checkout, ".apl"), arguments: gitLogArguments},
+	}
+	if calls := apl.callsWithin(checkout); !reflect.DeepEqual(calls, expected) {
+		t.Fatalf("calls = %v, expected %v", calls, expected)
+	}
 }
 
 func TestARefreshDoesNotAskAplForTheTypesOfACheckoutAgain(t *testing.T) {

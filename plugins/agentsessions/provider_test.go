@@ -35,3 +35,14 @@ func TestPluginRejectsAnUnknownProviderNamingTheKey(t *testing.T) {
 		t.Fatalf("error = %v", err)
 	}
 }
+
+func TestPluginStartsWithoutAddingToTheBoardWhenPullRequestsAreNotEnabled(t *testing.T) {
+	registerFake(t, &fakeProvider{})
+	text := "plugins = [\"agent_sessions\"]\n[agent_sessions]\nprovider = \"fake\"\n"
+
+	_, err := plugin.NewHost("config.toml", configtest.Load(t, text), plugin.Registered())
+
+	if err != nil {
+		t.Fatal(err)
+	}
+}
