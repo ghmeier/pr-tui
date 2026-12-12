@@ -24,12 +24,12 @@ changed:
 - Code that was rewritten during a move and came out more complicated than the original.
   Prefer the original shape.
 - Names: spelled out and descriptive, with no abbreviations.
-- Comments: plain sentences that say why. Delete ones that restate the code or mention a
-  plan, ticket, brief, or step number. If code is unclear without a comment, rename or
-  restructure it.
+- Comments: none by default, as the Comments convention in `CLAUDE.md` describes. Delete
+  every comment that does not state an external quirk, a rule decided outside the code, or
+  a `TODO` with a ticket. If code is unclear without a comment, rename or restructure it.
 - Nothing personal compiled in: a repository, organization, team, username, editor, or path.
 - Tests: one invariant each, named by subject and expected behavior, with arrange, act, and
-  assert separated by blank lines, positive and negative cases paired, and assertions
+  assert separated by blank lines, no negative twin unless the change alters that side, and assertions
   against fixture values. Merge tests that check the same invariant, and delete tests that
   only an edit to the same literal could break. Do not drop an invariant that was covered.
 
