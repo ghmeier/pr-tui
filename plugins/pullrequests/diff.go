@@ -120,6 +120,7 @@ func parseDiff(text string) []diffFile {
 	return files
 }
 
+// The path comes from the --- and +++ lines because the diff --git line is ambiguous for a path containing " b/".
 func (file *diffFile) readMetadata(line string) {
 	switch {
 	case strings.HasPrefix(line, "new file mode") || strings.HasPrefix(line, "deleted file mode"):

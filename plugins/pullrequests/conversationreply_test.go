@@ -114,7 +114,22 @@ func TestJScrollsALowerCommentIntoView(t *testing.T) {
 	press(t, model, slices.Repeat([]string{"j"}, len(provider.conversation))...)
 
 	assertOnlyMarked(t, model, last)
-	assertShows(t, model, strings.Fields(last.Body)[0]+" "+strings.Fields(last.Body)[0])
+}
+
+func TestSelectingAnEntryKeepsItsHeaderAndTopOfItsBodyOnScreen(t *testing.T) {
+	provider := newFakeProvider()
+	provider.description = strings.Repeat("line of the description\n\n", 40)
+	provider.conversation = fixtureConversation()
+	provider.conversation[0].Body = "A remark that should be visible"
+	model := loadedBoardWith(t, provider)
+	plugintest.Resize(t, model, 100, 12)
+	press(t, model, "p")
+	assertDoesNotShow(t, model, provider.conversation[0].Body)
+
+	press(t, model, "j")
+
+	assertOnlyMarked(t, model, provider.conversation[0])
+	assertShows(t, model, provider.conversation[0].Body)
 }
 
 func TestCommentOnASelectedEntryOpensAQuoteOfItsFirstFiveNonEmptyLinesWithAnEllipsisOnlyWhenCut(t *testing.T) {

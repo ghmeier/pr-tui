@@ -322,6 +322,20 @@ const cannedClosedPullRequest = `{"data": {"repository": {"pullRequest": {
   "reviewRequests": {"nodes": []}
 }}}}`
 
+func TestPullRequestAsksForOnePullRequestByNumber(t *testing.T) {
+	stub := stubShell(t, cannedOpenPullRequest)
+	pr := fixturePullRequest(storefront)
+
+	if _, _, err := providerFor(storefront).PullRequest(pr); err != nil {
+		t.Fatal(err)
+	}
+
+	stub.assertCommands(t, []string{
+		"gh", "api", "graphql", "-f", "query=" + pullRequestQuery,
+		"-f", "owner=" + storefront.Owner, "-f", "name=" + storefront.Name, "-F", fmt.Sprintf("number=%d", pr.Number),
+	})
+}
+
 func TestPullRequestReportsAPullRequestThatIsNoLongerOpenAsMergedOrNot(t *testing.T) {
 	cases := map[string]struct {
 		response string

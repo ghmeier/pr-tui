@@ -11,12 +11,14 @@ import (
 	"github.com/ghmeier/pr-tui/plugins/pullrequests"
 )
 
+// GitHub returns at most 100 pull requests per query, so the order decides which ones a large repository lists.
 const recentOpenPullRequests = `pullRequests(states: OPEN, first: 100, orderBy: {field: UPDATED_AT, direction: DESC})`
 
 const (
 	openPullRequestCountMargin = 5
 	smallestTimelinePage       = 10
-	largestTimelinePage        = 100
+	// 100 is GitHub's maximum page size.
+	largestTimelinePage = 100
 )
 
 // GitHub charges for the items a page could hold, so a smaller page costs less.
@@ -132,6 +134,7 @@ type authorNode struct {
 	Typename string `json:"__typename"`
 }
 
+// GitHub shows "ghost" for a deleted account, which arrives as a null author.
 func (author *authorNode) login() string {
 	if author == nil {
 		return "ghost"
@@ -265,6 +268,7 @@ func (github *provider) PullRequest(pr pullrequests.PullRequest) (pullrequests.P
 	return current, found.State == "OPEN", nil
 }
 
+// GitHub computes line counts and CI states slowly, so they are fetched apart from the board.
 func (github *provider) LineCounts(source pullrequests.Repository) (map[string]pullrequests.LineCount, error) {
 	output, err := shell.Run(
 		"gh", "api", "graphql", "-f", "query="+lineCountsQuery, "-f", "owner="+source.Owner, "-f", "name="+source.Name,

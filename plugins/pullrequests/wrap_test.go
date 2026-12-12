@@ -76,6 +76,22 @@ func TestUnifiedViewShowsALongLineInFullAcrossSeveralLines(t *testing.T) {
 	}
 }
 
+func TestSplitViewShowsTheTallerSideOfARowInFull(t *testing.T) {
+	screen := wrappingScreen(wrapDiff(), true, 60, 30)
+
+	rows := screen.renderedRows()
+
+	rightSide := ""
+	for _, row := range rows {
+		if _, right, found := strings.Cut(row, "│"); found {
+			rightSide += strings.ReplaceAll(right, " ", "")
+		}
+	}
+	if !strings.Contains(rightSide, otherCode+"_and_more_text_to_make_this_side_taller") {
+		t.Fatalf("the taller side is cut off:\n%s", strings.Join(rows, "\n"))
+	}
+}
+
 func TestUnifiedViewIndentsWrappedPartsPastTheMarkerColumn(t *testing.T) {
 	screen := wrappingScreen(wrapDiff(), false, 50, 30)
 

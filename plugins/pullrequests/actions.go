@@ -189,6 +189,7 @@ func (board *pullRequestBoard) afterMarkingReady(pr PullRequest, needed bool, co
 	}
 }
 
+// A draft cannot be merged, so it is marked ready first.
 func (board *pullRequestBoard) mergeNow(selection plugin.Selection) plugin.Effect {
 	pr := pullRequestOf(selection)
 	return plugin.Effect{
@@ -199,6 +200,7 @@ func (board *pullRequestBoard) mergeNow(selection plugin.Selection) plugin.Effec
 	}
 }
 
+// A draft cannot be set to merge automatically, so it is marked ready first.
 func (board *pullRequestBoard) setAutoMerge(selection plugin.Selection, enabled bool) plugin.Effect {
 	pr := pullRequestOf(selection)
 	return plugin.Effect{

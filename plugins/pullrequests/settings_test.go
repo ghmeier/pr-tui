@@ -161,3 +161,11 @@ func TestSettingsAgentTiersAllowAnEmptyListMeaningNothingMayBeChanged(t *testing
 		t.Fatalf("agent tiers = %v, err = %v", settings.AgentTiers, err)
 	}
 }
+
+func TestSettingsAgentTiersRejectAnUnknownNameListingTheValidOnes(t *testing.T) {
+	_, err := settingsFrom(t, "[pull_requests]\nagent_tiers = [\"my_drafts\", \"nonsense\"]\n")
+
+	if err == nil || !strings.Contains(err.Error(), "[pull_requests] agent_tiers") || !strings.Contains(err.Error(), strings.Join(TierNames(), ", ")) {
+		t.Fatalf("error = %v", err)
+	}
+}

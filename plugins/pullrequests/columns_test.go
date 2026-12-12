@@ -180,7 +180,8 @@ func TestLinesColumnStaysUnknownWhenTheProviderCannotCountLines(t *testing.T) {
 	model := loadedBoardWith(t, provider)
 
 	failed := lineWith(t, model, provider.pullRequest(1).Title)
-	uncounted := lineWith(t, loadedBoardWith(t, newFakeProvider()), newFakeProvider().pullRequest(3).Title)
+	other := newFakeProvider()
+	uncounted := lineWith(t, loadedBoardWith(t, other), other.pullRequest(3).Title)
 
 	if !strings.Contains(failed, "…") || strings.Contains(failed, expectedLines(provider)) {
 		t.Fatalf("line = %q", failed)

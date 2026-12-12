@@ -63,6 +63,7 @@ func (github *provider) Description(pr pullrequests.PullRequest) (pullrequests.D
 	return pullrequests.Description{Title: response.Title, Body: strings.ReplaceAll(response.Body, "\r\n", "\n")}, nil
 }
 
+// The payload goes as a JSON file so that gh passes it through untouched.
 func sendJSON(method, endpoint string, payload any) error {
 	_, err := requestJSON(method, endpoint, payload)
 	return err

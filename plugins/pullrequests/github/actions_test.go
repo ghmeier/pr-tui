@@ -422,6 +422,7 @@ func TestEveryMethodReturnsTheFailureOfTheCommandItRan(t *testing.T) {
 	target := pullrequests.CommentTarget{Path: "first.py", Line: 2}
 	methods := map[string]func(*provider) error{
 		"PullRequests": func(p *provider) error { _, _, err := p.PullRequests(); return err },
+		"PullRequest":  func(p *provider) error { _, _, err := p.PullRequest(pr); return err },
 		"LineCounts":   func(p *provider) error { _, err := p.LineCounts(storefront); return err },
 		"CIStates":     func(p *provider) error { _, err := p.CIStates(storefront); return err },
 		"Diff":         func(p *provider) error { _, _, err := p.Diff(pr); return err },

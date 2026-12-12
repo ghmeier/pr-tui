@@ -167,7 +167,7 @@ func TestDescriptionScreenWheelScrollsByOneNotchEachWay(t *testing.T) {
 
 	plugintest.Mouse(t, model, tea.MouseButtonWheelUp, tea.MouseActionPress)
 
-	if strings.Join(strings.Split(view(model), "\n"), "\n") != strings.Join(top, "\n") {
+	if view(model) != strings.Join(top, "\n") {
 		t.Fatalf("wheel up did not return to the top:\n%s", view(model))
 	}
 }
