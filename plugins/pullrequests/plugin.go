@@ -95,6 +95,7 @@ func (pullRequests *pullRequestsPlugin) Setup(host *plugin.Host) error {
 		RowNoun: "open pull requests",
 		Load:    board.load,
 		Reload:  board.reload,
+		Restore: plugin.RestoreRows[Row],
 		Section: board.section(),
 		Changes: pullRequestChanges,
 		Columns: board.columns(),
