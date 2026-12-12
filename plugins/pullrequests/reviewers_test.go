@@ -232,11 +232,27 @@ func TestMembersAreListedAgainOnceTheirLifetimeHasPassed(t *testing.T) {
 	}
 }
 
-func TestMembersThatFailedToListAreRequestedAgainOnTheNextRefresh(t *testing.T) {
+func TestMembersThatFailedToListAreNotRequestedAgainWithinTheirLifetime(t *testing.T) {
 	provider := newFakeProvider()
 	provider.fail("TeamMembers", errorForTests)
-	model := loadedBoardWith(t, provider)
+	clock := &steppedClock{time: time.Date(2026, 11, 10, 9, 0, 0, 0, time.UTC)}
+	model := newSetup(provider).withClock(clock.now).started(t)
 
+	clock.advance(teamMemberLifetime - time.Minute)
+	press(t, model, "r")
+
+	if requests := provider.memberRequestsFor(storefrontRepository.Owner); requests != 1 {
+		t.Fatalf("members were requested %d times for %s", requests, storefrontRepository.Owner)
+	}
+}
+
+func TestMembersThatFailedToListAreRequestedAgainOnceTheirLifetimeHasPassed(t *testing.T) {
+	provider := newFakeProvider()
+	provider.fail("TeamMembers", errorForTests)
+	clock := &steppedClock{time: time.Date(2026, 11, 10, 9, 0, 0, 0, time.UTC)}
+	model := newSetup(provider).withClock(clock.now).started(t)
+
+	clock.advance(teamMemberLifetime)
 	press(t, model, "r")
 
 	if requests := provider.memberRequestsFor(storefrontRepository.Owner); requests != 2 {
