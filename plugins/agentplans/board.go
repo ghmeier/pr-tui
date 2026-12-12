@@ -29,6 +29,7 @@ func board(settings settings) plugin.Board {
 		Title:   "Agent plans",
 		RowNoun: "docs",
 		Load:    settings.load,
+		Restore: plugin.RestoreRows[Row],
 		Actions: []plugin.Action{
 			{Key: "enter", Label: "view", Run: func(selection plugin.Selection) plugin.Effect {
 				return plugin.Effect{Screen: newDocumentScreen(settings, selection)}
