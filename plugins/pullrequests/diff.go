@@ -14,7 +14,6 @@ import (
 	"github.com/ghmeier/pr-tui/internal/ui"
 )
 
-// The names are colour schemes that ship with the syntax highlighter.
 var syntaxTheme = func() *chroma.Style {
 	if ui.DarkBackground {
 		return styles.Get("github-dark")
@@ -27,7 +26,6 @@ type lineKind int
 const (
 	metadataLine lineKind = iota
 	hunkLine
-	// fileLine is the row above a file's first line, where a comment on the whole file goes.
 	fileLine
 	contextLine
 	addedLine
@@ -35,10 +33,7 @@ const (
 )
 
 type diffLine struct {
-	// text is the line as drawn: tabs widened and escape characters made visible.
-	text string
-	// source is the line as the diff has it, apart from carriage returns and escape characters,
-	// so that copied code keeps its tabs. The text is what is drawn.
+	text      string
 	source    string
 	kind      lineKind
 	code      []ui.Segment
@@ -46,45 +41,32 @@ type diffLine struct {
 	newNumber int
 }
 
-// splitRow is one row of the side-by-side view, as indexes into a file's lines. A side
-// with nothing on it is -1, and a line that spans both sides has the same index twice.
 type splitRow struct {
 	left  int
 	right int
 }
 
 type diffFile struct {
-	path      string
-	additions int
-	deletions int
-	lines     []diffLine
-	// oneSided is a file that was added or deleted outright, so half of a side-by-side view
-	// would be empty.
+	path        string
+	additions   int
+	deletions   int
+	lines       []diffLine
 	oneSided    bool
 	splitRows   []splitRow
 	numberWidth int
-	// drawn is shared by the copies of the file. A file that was not parsed has none, and is drawn
-	// afresh each time.
-	drawn *renderCache
+	drawn       *renderCache
 }
 
 const wholeFileLabel = "whole file"
 
 var hunkHeaderPattern = regexp.MustCompile(`^@@ -(\d+)(?:,\d+)? \+(\d+)`)
 
-// splitSeparator sits between the two sides of a side-by-side row.
 var splitSeparator = ui.DimStyle.Render(" │ ")
 
-// diffLineSourceCleaner leaves tabs alone, unlike diffLineSanitizer, because copied code must
-// match the file.
 var diffLineSourceCleaner = strings.NewReplacer("\r", "", "\x1b", "")
 
 var diffLineSanitizer = strings.NewReplacer("\t", "    ", "\r", "", "\x1b", "␛")
 
-// parseDiff splits a unified diff into its files. Lines before a file's first hunk are
-// metadata, so a leading + or - only counts as a change once a hunk has started. A file's path
-// comes from its --- and +++ lines, because the first line is ambiguous for a path that holds
-// " b/". That line is the path of a file that has no such pair, such as a binary file.
 func parseDiff(text string) []diffFile {
 	var files []diffFile
 	inHunk := false
@@ -138,9 +120,6 @@ func parseDiff(text string) []diffFile {
 	return files
 }
 
-// readMetadata takes what a line before the file's first hunk says about the file. The path comes
-// from the --- line and then the +++ line, so a deleted file, whose +++ line has no path, keeps
-// the path of its --- line.
 func (file *diffFile) readMetadata(line string) {
 	switch {
 	case strings.HasPrefix(line, "new file mode") || strings.HasPrefix(line, "deleted file mode"):
@@ -152,15 +131,11 @@ func (file *diffFile) readMetadata(line string) {
 	}
 }
 
-// pathBeforeTab drops what a --- or +++ line may add after the path: a tab, and then a timestamp
-// or nothing.
 func pathBeforeTab(text string) string {
 	path, _, _ := strings.Cut(text, "\t")
 	return path
 }
 
-// highlight tokenises each hunk as one block of source, so a string or comment that spans
-// several lines of the hunk keeps its colour.
 func (file *diffFile) highlight() {
 	lexer := lexers.Match(file.path)
 	if lexer == nil {
@@ -193,8 +168,6 @@ func (file *diffFile) highlight() {
 	}
 }
 
-// pairLines lays the file out for the side-by-side view: each run of removed lines sits
-// beside the added lines that replace it.
 func (file *diffFile) pairLines() {
 	lines := file.lines
 	highestNumber := 0
@@ -229,11 +202,8 @@ func (file *diffFile) pairLines() {
 	file.numberWidth = len(strconv.Itoa(highestNumber))
 }
 
-// splitSeparatorWidth is the width of splitSeparator, which sits between the two sides of a
-// side-by-side row and between the file list and the diff.
 const splitSeparatorWidth = 3
 
-// splitSideWidth is the width of each side of a side-by-side row.
 func splitSideWidth(width int) int {
 	return (width - splitSeparatorWidth) / 2
 }
@@ -246,7 +216,6 @@ func (row splitRow) spansBothSides(file diffFile) bool {
 	return row.left == row.right && file.lines[row.left].kind < contextLine
 }
 
-// splitRowHeight is how many terminal lines the row takes once its long lines wrap.
 func (file diffFile) splitRowHeight(row splitRow, width int) int {
 	if row.spansBothSides(file) {
 		return len(file.lines[row.left].parts(width))
@@ -261,14 +230,10 @@ func (file diffFile) splitRowHeight(row splitRow, width int) int {
 	return height
 }
 
-// renderCache keeps the drawn lines of diff lines, so that a line that wraps onto many rows is
-// drawn once and not once for each row. A nil cache draws every time.
 type renderCache struct {
 	drawn map[renderKey][]string
 }
 
-// forget empties the cache, for when the width or the layout has changed or the screen has closed,
-// and the old drawings would only take up room.
 func (cache *renderCache) forget() {
 	if cache != nil {
 		cache.drawn = nil
@@ -278,8 +243,7 @@ func (cache *renderCache) forget() {
 type renderKey struct {
 	index int
 	width int
-	// side is which drawing of the line this is: the whole line, or one side of a side-by-side row.
-	side renderSide
+	side  renderSide
 }
 
 type renderSide int
@@ -305,15 +269,10 @@ func (cache *renderCache) lines(key renderKey, draw func() []string) []string {
 	return lines
 }
 
-// renderWholeLine draws a diff line across the full width.
 func (file diffFile) renderWholeLine(index, width int) []string {
 	return file.drawn.lines(renderKey{index, width, renderWhole}, func() []string { return file.lines[index].renderLines(width) })
 }
 
-// renderSplitRow draws the row as one string per terminal line. The first line has the given
-// separator between the sides, and the lines that a long line wraps onto have the plain one. The
-// separator is added after the sides are drawn, so that the cache holds them whichever separator
-// the row has.
 func (file diffFile) renderSplitRow(row splitRow, width int, firstSeparator string) []string {
 	if row.spansBothSides(file) {
 		return file.renderWholeLine(row.left, width)
@@ -338,8 +297,6 @@ func (file diffFile) renderSplitRow(row splitRow, width int, firstSeparator stri
 	return lines
 }
 
-// renderSide shows the line number beside the first line of the code only, so a wrapped
-// line is not mistaken for several.
 func (file diffFile) renderSide(index, width int, isOldSide bool) []string {
 	if index < 0 {
 		return nil
@@ -389,8 +346,6 @@ func codeSegments(tokens []chroma.Token) []ui.Segment {
 	return segments
 }
 
-// parts splits the line into the pieces that each take one terminal line. For a line of
-// code the width includes the column of the +, - or space marker.
 func (line diffLine) parts(width int) [][]ui.Segment {
 	switch line.kind {
 	case metadataLine:
@@ -409,8 +364,6 @@ func (line diffLine) parts(width int) [][]ui.Segment {
 	return ui.WrapSegments(code, width-1)
 }
 
-// renderLines draws the line wrapped to the width. A line that was added or removed keeps its
-// background across every wrapped part, up to the full width.
 func (line diffLine) renderLines(width int) []string {
 	parts := line.parts(width)
 	rendered := make([]string, len(parts))

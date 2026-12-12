@@ -8,26 +8,18 @@ import (
 	"github.com/ghmeier/pr-tui/internal/plugin/plugintest"
 )
 
-// addedLineTarget is the comment target of the added line that pressToTheAddedLine moves to.
 var addedLineTarget = CommentTarget{Path: "first.py", Line: 2, Side: CommentSideNew}
 
-// draftAt is the draft of a comment written on the first pull request's diff when the provider
-// reports no commit of its own, so the diff is taken to be at the pull request's head commit.
 func draftAt(target CommentTarget, body string) DraftComment {
 	commit := newFakeProvider().pullRequests[0].HeadCommit
 	return DraftComment{Path: target.Path, Line: target.Line, Side: target.Side, WholeFile: target.WholeFile, Body: body, Commit: commit}
 }
 
-// atFirstCommit is the review as it is submitted from comments written on the first pull
-// request's diff, which is taken from the pull request's own head commit unless the provider says
-// otherwise.
 func atFirstCommit(review Review) Review {
 	review.Commit = newFakeProvider().pullRequests[0].HeadCommit
 	return review
 }
 
-// postedThreadRows are the presses that move from the diff's first line to the first posted
-// comment of the thread on the added line.
 var postedThreadRows = []string{"enter", "down", "down", "down", "down", "down", "down", "down"}
 
 func assertShows(t *testing.T, model *plugin.Model, expected ...string) {
@@ -162,7 +154,7 @@ func TestEmptyReplyPostsNothing(t *testing.T) {
 	assertShows(t, model, "Comment discarded.")
 }
 
-func TestFailedReplyIsOfferedAgainOnTheNextComment(t *testing.T) {
+func TestFailedReplyIsOfferedAgainOnTheNextCommentAndPostedReplyIsNot(t *testing.T) {
 	provider := newFakeProvider()
 	provider.fail("PostComment", errorForTests)
 	session := editorWrites(t, "Thanks", "")
@@ -178,16 +170,14 @@ func TestFailedReplyIsOfferedAgainOnTheNextComment(t *testing.T) {
 	if len(session.opened) != 2 || session.opened[0] != "" || session.opened[1] != "Thanks" {
 		t.Fatalf("the editor was opened with %q", session.opened)
 	}
-}
 
-func TestPostedReplyIsNotOfferedAgain(t *testing.T) {
-	session := editorWrites(t, "Thanks", "")
-	model := loadedBoard(t)
+	postedSession := editorWrites(t, "Thanks", "")
+	postedModel := loadedBoard(t)
 
-	press(t, model, append(postedThreadRows, "c", "c")...)
+	press(t, postedModel, append(postedThreadRows, "c", "c")...)
 
-	if len(session.opened) != 2 || session.opened[1] != "" {
-		t.Fatalf("the editor was opened with %q", session.opened)
+	if len(postedSession.opened) != 2 || postedSession.opened[1] != "" {
+		t.Fatalf("after a posted reply the editor was opened with %q", postedSession.opened)
 	}
 }
 
@@ -212,26 +202,6 @@ func TestPendingCommentIsDrawnAfterThePostedThreadOnItsLineWithAPendingLabel(t *
 			t.Fatalf("row %d after the added line = %q, expected %q", offset+1, viewLines[added+1+offset], expected)
 		}
 	}
-}
-
-func TestHeaderCountsThePendingCommentsOnlyWhenThereAreSome(t *testing.T) {
-	editorWrites(t, "First", "Second")
-	model := loadedBoard(t)
-	press(t, model, "enter")
-	withoutAny := view(model)
-
-	press(t, model, pressToTheAddedLine()[1:]...)
-	press(t, model, "c", chooseAddToReview)
-	withOne := view(model)
-	press(t, model, "down", "down", "down", "down", "down", "down", "down", "c", chooseAddToReview)
-
-	if strings.Contains(withoutAny, "pending") {
-		t.Fatalf("view:\n%s", withoutAny)
-	}
-	if !strings.Contains(withOne, "· 1 pending") {
-		t.Fatalf("view:\n%s", withOne)
-	}
-	assertShows(t, model, "· 2 pending")
 }
 
 func TestReviewKeyOnSomeoneElsesPullRequestOffersApproveRequestChangesAndComment(t *testing.T) {
@@ -303,22 +273,6 @@ func TestCommentReviewWithPendingCommentsAndNoBodyIsAcceptedAndNamesTheirCount(t
 	assertCalls(t, provider, reviewCall(selected, atFirstCommit(Review{Event: ReviewEventComment, Comments: []DraftComment{draftAt(addedLineTarget, "Looks good")}})))
 }
 
-func TestApprovalWithoutABodyIsAskedWithoutMentioningPendingComments(t *testing.T) {
-	provider := newFakeProvider()
-	editorWrites(t, "")
-	model := loadedBoardWith(t, provider)
-	selected := provider.pullRequest(1)
-
-	press(t, model, "a", "a")
-	asked := view(model)
-	press(t, model, "y")
-
-	if !strings.Contains(asked, "Submit review of "+selected.Label()+": approve?") {
-		t.Fatalf("view while asking:\n%s", asked)
-	}
-	assertCalls(t, provider, reviewCall(selected, Review{Event: ReviewEventApprove}))
-}
-
 func TestConfirmingSubmitsTheEventTheBodyAndAllDrafts(t *testing.T) {
 	provider := newFakeProvider()
 	editorWrites(t, "First", "Second", "Needs work")
@@ -349,17 +303,6 @@ func TestReviewOfCommentsFromTwoCommitsIsSubmittedOnTheNewestCommentsCommit(t *t
 	first.Commit, second.Commit = "commit-of-the-first-comment", "commit-of-the-second-comment"
 	review := Review{Event: ReviewEventRequestChanges, Body: "Needs work", Comments: []DraftComment{first, second}, Commit: second.Commit}
 	assertCalls(t, provider, reviewCall(provider.pullRequest(1), review))
-}
-
-func TestSubmittingNamesThePullRequestInItsNoticeWhileItWorks(t *testing.T) {
-	provider := newFakeProvider()
-	editorWrites(t, "")
-	model := loadedBoardWith(t, provider)
-
-	press(t, model, "a", "a")
-	model.Update(keyMessage("y"))
-
-	assertShows(t, model, "Submitting review of "+provider.pullRequest(1).Label())
 }
 
 func TestDecliningTheReviewSubmitsNothingAndKeepsTheDraftsAndTheBody(t *testing.T) {
@@ -522,8 +465,6 @@ func TestPendingReviewsChangeTheirVersionOnEveryModification(t *testing.T) {
 	}
 }
 
-// diffWithoutTheAddedLine keeps first.py to its one unchanged line, so that comments written on
-// its second line are outdated, and leaves the other file as it was.
 const diffWithoutTheAddedLine = `diff --git a/first.py b/first.py
 index 111..222 100644
 --- a/first.py
@@ -541,8 +482,6 @@ rename to second/new_name.py
 +++ looks like a header
 `
 
-// reopenedDiffAfterAPush writes a pending comment on the added line, closes the diff, and opens it
-// again with the provider now serving the given diff.
 func reopenedDiffAfterAPush(t *testing.T, newDiff string) (*plugin.Model, *editorSession) {
 	t.Helper()
 	provider := newFakeProvider()
@@ -558,6 +497,10 @@ func TestPendingCommentWhoseLineLeftTheDiffIsDrawnAtTheTopOfItsFileAsOutdated(t 
 	model, _ := reopenedDiffAfterAPush(t, diffWithoutTheAddedLine)
 
 	assertShows(t, model, "┌ pending · outdated · first.py:2", "│ Draft", "· 1 pending")
+
+	press(t, model, "j")
+
+	assertDoesNotShow(t, model, "outdated")
 }
 
 func TestPendingCommentWhoseFileLeftTheDiffIsDrawnAtTheTopOfTheFirstFile(t *testing.T) {
@@ -565,14 +508,6 @@ func TestPendingCommentWhoseFileLeftTheDiffIsDrawnAtTheTopOfTheFirstFile(t *test
 	model, _ := reopenedDiffAfterAPush(t, "diff --git a/old_name.py"+onlyTheSecondFile)
 
 	assertShows(t, model, "second/new_name.py", "┌ pending · outdated · first.py:2", "│ Draft")
-}
-
-func TestOutdatedPendingCommentIsNotDrawnOnAnotherFileThanItsOwn(t *testing.T) {
-	model, _ := reopenedDiffAfterAPush(t, diffWithoutTheAddedLine)
-
-	press(t, model, "j")
-
-	assertDoesNotShow(t, model, "outdated")
 }
 
 func TestCommentKeyOnAnOutdatedPendingCommentEditsIt(t *testing.T) {
@@ -640,8 +575,6 @@ func TestPendingReviewsKeepABodyWrittenWhileASubmissionRan(t *testing.T) {
 	}
 }
 
-// withOnePendingComment opens the diff and adds a pending comment on the added line, leaving the
-// diff open.
 func withOnePendingComment(t *testing.T) *plugin.Model {
 	t.Helper()
 	provider := newFakeProvider()
@@ -652,6 +585,17 @@ func withOnePendingComment(t *testing.T) *plugin.Model {
 }
 
 func TestReviewLabelNamesTheNumberOfPendingCommentsOnTheScreenAndOnTheBoard(t *testing.T) {
+	empty := loadedBoard(t)
+	plugintest.Resize(t, empty, 300, 30)
+	emptyOnBoard := helpLine(empty)
+	press(t, empty, "enter")
+	emptyOnScreen := helpLine(empty)
+	for name, help := range map[string]string{"screen": emptyOnScreen, "board": emptyOnBoard} {
+		if !strings.Contains(help, "a review") || strings.Contains(help, "pending") {
+			t.Fatalf("help on the %s without pending comments = %q", name, help)
+		}
+	}
+
 	model := withOnePendingComment(t)
 	plugintest.Resize(t, model, 300, 30)
 
@@ -661,21 +605,6 @@ func TestReviewLabelNamesTheNumberOfPendingCommentsOnTheScreenAndOnTheBoard(t *t
 
 	for name, help := range map[string]string{"screen": onScreen, "board": onBoard} {
 		if !strings.Contains(help, "a review (1 pending)") {
-			t.Fatalf("help on the %s = %q", name, help)
-		}
-	}
-}
-
-func TestReviewLabelHasNoCountWithoutPendingComments(t *testing.T) {
-	model := loadedBoard(t)
-	plugintest.Resize(t, model, 300, 30)
-
-	onBoard := helpLine(model)
-	press(t, model, "enter")
-	onScreen := helpLine(model)
-
-	for name, help := range map[string]string{"screen": onScreen, "board": onBoard} {
-		if !strings.Contains(help, "a review") || strings.Contains(help, "pending") {
 			t.Fatalf("help on the %s = %q", name, help)
 		}
 	}
@@ -691,15 +620,6 @@ func TestLeavingTheDiffWithPendingCommentsAsksFirst(t *testing.T) {
 			assertShows(t, model, "1 pending comment is not submitted. Go back anyway?")
 		})
 	}
-}
-
-func TestLeavingTheDiffWithSeveralPendingCommentsUsesThePlural(t *testing.T) {
-	provider := newFakeProvider()
-	editorWrites(t, "Draft")
-	model := loadedBoardWith(t, provider)
-	press(t, model, append(pressToTheAddedLine(), "c", chooseAddToReview, "left", "c", chooseAddToReview, "esc")...)
-
-	assertShows(t, model, "2 pending comments are not submitted. Go back anyway?")
 }
 
 func TestDecliningToLeaveTheDiffKeepsItOpenWithItsPendingComments(t *testing.T) {

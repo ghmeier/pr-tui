@@ -17,51 +17,37 @@ import (
 type (
 	diffLoadedMessage struct {
 		pullRequest PullRequest
-		// load numbers the request that this answers, so that a slower answer to an earlier one
-		// does not replace a later one.
-		load int
-		diff loadedDiff
-		err  error
+		load        int
+		diff        loadedDiff
+		err         error
 	}
 	commentsLoadedMessage struct {
-		url string
-		// load numbers the request that this answers, so that a slower answer to an earlier one
-		// does not replace a later one.
+		url      string
 		load     int
 		comments []ReviewComment
 		err      error
 	}
-	// leaveConfirmedMessage is what the host's confirmation sends back, to the screen that asked,
-	// once the person agreed to leave with comments pending.
 	leaveConfirmedMessage struct{ screen *diffScreen }
 	commentPostedMessage  struct {
 		url    string
 		target CommentTarget
 		body   string
-		// commit is the head commit the comment was posted against.
 		commit string
 		err    error
 	}
 )
 
-// loadedDiff is a pull request's files as loaded, with the commit that the diff was taken from.
-// A line comment has to name that commit, because the pull request on the board may have moved
-// on since.
 type loadedDiff struct {
 	files      []diffFile
 	headCommit string
 }
 
-// diffCache holds the last diff loaded for each pull request, to show while a newer one loads.
-// It outlives the diff screens, and is written by the command that loads a diff, which may
-// finish after its screen was closed. The mutex is what makes that safe.
 type diffCache struct {
 	mutex   sync.Mutex
 	entries map[string]cachedDiff
 	loads   int
 }
 
-// cachedDiff is a diff with the number of the load that fetched it.
 type cachedDiff struct {
 	diff loadedDiff
 	load int
@@ -71,8 +57,6 @@ func newDiffCache() *diffCache {
 	return &diffCache{entries: map[string]cachedDiff{}}
 }
 
-// nextLoad numbers a load of a diff. The numbers rise across every screen, so that a slow load
-// started by a screen that has since closed ranks before the one of the screen opened after it.
 func (cache *diffCache) nextLoad() int {
 	cache.mutex.Lock()
 	defer cache.mutex.Unlock()
@@ -87,7 +71,6 @@ func (cache *diffCache) lookup(pr PullRequest) (loadedDiff, bool) {
 	return entry.diff, found
 }
 
-// store keeps the diff unless one from a later load is already there.
 func (cache *diffCache) store(pr PullRequest, diff loadedDiff, load int) {
 	cache.mutex.Lock()
 	defer cache.mutex.Unlock()
@@ -97,15 +80,12 @@ func (cache *diffCache) store(pr PullRequest, diff loadedDiff, load int) {
 	cache.entries[pr.URL] = cachedDiff{diff: diff, load: load}
 }
 
-// forget drops a pull request's diff, for a pull request that left the board.
 func (cache *diffCache) forget(pr PullRequest) {
 	cache.mutex.Lock()
 	defer cache.mutex.Unlock()
 	delete(cache.entries, pr.URL)
 }
 
-// retainOnly drops the diffs of every pull request that is not in the list, so that the cache does
-// not grow with each pull request that was ever opened.
 func (cache *diffCache) retainOnly(pullRequests []PullRequest) {
 	open := make(map[string]bool, len(pullRequests))
 	for _, pr := range pullRequests {
@@ -138,10 +118,6 @@ func (board *pullRequestBoard) loadComments(pr PullRequest, load int) tea.Cmd {
 	}
 }
 
-// sendComment posts the comment and puts the outcome on the board as a notice, because the screen
-// that wrote the comment may have been closed by the time it finishes. A failure notice carries the
-// start of the comment, so that its text is not lost with the screen, and is the only report of the
-// failure: the screen keeps the text for another try without saying anything itself.
 func (board *pullRequestBoard) sendComment(selection plugin.Selection, pr PullRequest, target CommentTarget, body string) tea.Cmd {
 	return func() tea.Msg {
 		err := board.provider.PostComment(pr, target, body)
@@ -156,58 +132,37 @@ func (board *pullRequestBoard) sendComment(selection plugin.Selection, pr PullRe
 	}
 }
 
-// withBoardEffect carries out an effect on the board and also delivers the message to the screen,
-// so that the outcome is reported even when the screen that asked has been closed.
 func withBoardEffect(selection plugin.Selection, effect plugin.Effect, message tea.Msg) tea.Msg {
 	return tea.BatchMsg{selection.Run(effect), func() tea.Msg { return message }}
 }
 
-// diffScreen shows a pull request's diff, file by file, with its review comments and the
-// comments pending in the review. It learns its size from View, which is drawn after every
-// update, so a key that depends on the size uses the size of the last drawing.
 type diffScreen struct {
 	commentOutbox
-	// lineCount is the loaded value of the Lines column, or nil.
-	lineCount any
-	width     int
-	height    int
-	files     []diffFile
-	loading   bool
-	// refreshing is true while a newer diff loads behind the cached one on screen.
-	refreshing bool
-	fileCursor int
-	fileOffset int
-	diffOffset int
-	// splitDiff is the layout preference for files with two sides.
-	splitDiff bool
-	// splitOneSided holds the paths of one-sided files the person chose to see split.
+	lineCount     any
+	width         int
+	height        int
+	files         []diffFile
+	loading       bool
+	refreshing    bool
+	fileCursor    int
+	fileOffset    int
+	diffOffset    int
+	splitDiff     bool
 	splitOneSided map[string]bool
 	diffCursor    int
 	threads       map[threadKey][]*commentThread
 
-	// rows is the selected file laid out for the current layout and width. It is rebuilt only
-	// when rowsKey changes, because wrapping every line of a large file on each key would be slow.
-	rows      []viewRow
-	rowsKey   rowsKey
-	rowsBuilt bool
-	// dataVersion changes whenever the files or the comment threads are replaced.
+	rows        []viewRow
+	rowsKey     rowsKey
+	rowsBuilt   bool
 	dataVersion int
 
 	commentOnOldSide bool
-	// drag is the rows selected with the mouse, or nil. It is dropped when the rows are laid out
-	// again and on the next key, because it names rows.
-	drag *dragSelection
-	// clicks recognises a double click on a line.
-	clicks ui.Clicks
-	// seenSubmissions is how many reviews of this pull request had been submitted when the
-	// comments were last loaded.
-	seenSubmissions int
-	// diffLoad numbers the diff load that this screen last started or applied, and only an answer
-	// to it or to a later one is shown.
-	diffLoad int
-	// commentLoads counts the fetches of the comments, and only the answer to the latest one is
-	// shown.
-	commentLoads int
+	drag             *dragSelection
+	clicks           ui.Clicks
+	seenSubmissions  int
+	diffLoad         int
+	commentLoads     int
 }
 
 func (board *pullRequestBoard) newDiffScreen(selection plugin.Selection) *diffScreen {
@@ -225,15 +180,12 @@ func (board *pullRequestBoard) newDiffScreen(selection plugin.Selection) *diffSc
 	return screen
 }
 
-// useHeadCommit makes the screen's pull request carry the commit that the diff on screen was
-// taken from, so that a line comment lands on the line that was shown.
 func (screen *diffScreen) useHeadCommit(commit string) {
 	if commit != "" {
 		screen.pullRequest.HeadCommit = commit
 	}
 }
 
-// loadComments fetches the comments, and makes any fetch started before this one stale.
 func (screen *diffScreen) loadComments() tea.Cmd {
 	screen.commentLoads++
 	return screen.board.loadComments(screen.pullRequest, screen.commentLoads)
@@ -244,7 +196,6 @@ func (screen *diffScreen) Init() tea.Cmd {
 	return tea.Batch(screen.board.loadDiff(screen.pullRequest, screen.diffLoad), screen.loadComments())
 }
 
-// selectedFile is the file being shown, if there is one.
 func (screen *diffScreen) selectedFile() (diffFile, bool) {
 	if screen.fileCursor < 0 || screen.fileCursor >= len(screen.files) {
 		return diffFile{}, false
@@ -252,8 +203,6 @@ func (screen *diffScreen) selectedFile() (diffFile, bool) {
 	return screen.files[screen.fileCursor], true
 }
 
-// showsSplit is whether the file being shown is laid out side by side. A one-sided file
-// is unified unless the person asked otherwise for that file.
 func (screen *diffScreen) showsSplit() bool {
 	file, found := screen.selectedFile()
 	if found && file.oneSided {
@@ -278,8 +227,6 @@ func (screen *diffScreen) toggleLayout() {
 	}
 }
 
-// replaceFiles shows a newly loaded diff. It stays on the same file, and on the same line
-// of it where that line still exists.
 func (screen *diffScreen) replaceFiles(files []diffFile) {
 	var keptPath string
 	var keptLine *diffLine
@@ -309,8 +256,6 @@ func (screen *diffScreen) replaceFiles(files []diffFile) {
 	}
 }
 
-// draftIsOutdatedIn says whether a pending comment whose line is not in the diff is shown at the
-// top of this file: the comment's own file when it is still in the diff, and otherwise the first.
 func (screen *diffScreen) draftIsOutdatedIn(draft DraftComment, file diffFile) bool {
 	if slices.ContainsFunc(screen.files, func(other diffFile) bool { return other.path == draft.Path }) {
 		return file.path == draft.Path
@@ -333,17 +278,14 @@ func (screen *diffScreen) fileListWidth() int {
 	return min(widest, max(20, screen.width*2/5))
 }
 
-// rowsKey is everything the rows depend on that can change while the screen is open.
 type rowsKey struct {
-	fileCursor  int
-	splitDiff   bool
-	width       int
-	dataVersion int
-	// reviewVersion changes when a pending comment is added, edited, removed, or submitted.
+	fileCursor    int
+	splitDiff     bool
+	width         int
+	dataVersion   int
 	reviewVersion int
 }
 
-// sameDrawing is whether the other key draws every line of its file the way this one does.
 func (key rowsKey) sameDrawing(other rowsKey) bool {
 	return key.fileCursor == other.fileCursor && key.splitDiff == other.splitDiff && key.width == other.width
 }
@@ -356,16 +298,11 @@ func (screen *diffScreen) diffRowCount() int {
 	return len(screen.rows)
 }
 
-// rebuildRows lays out the selected file for the current layout and width, with each
-// comment thread and pending comment directly under the line they are attached to. A line too
-// long for the width takes a row for each of its wrapped parts.
 func (screen *diffScreen) rebuildRows() {
 	key := rowsKey{screen.fileCursor, screen.showsSplit(), screen.width, screen.dataVersion, screen.board.reviews.currentVersion()}
 	if screen.rowsBuilt && key == screen.rowsKey {
 		return
 	}
-	// A resize moves the rows around, so the cursor follows its line. Any other change starts
-	// from wherever the caller put the cursor.
 	keptLine := -1
 	if screen.rowsBuilt && key.width != screen.rowsKey.width {
 		previous := screen.rowsKey
@@ -374,7 +311,6 @@ func (screen *diffScreen) rebuildRows() {
 			keptLine = screen.cursorLine()
 		}
 	}
-	// A change of comments or review does not change how a line is drawn, so the drawings are kept.
 	if !screen.rowsBuilt || !key.sameDrawing(screen.rowsKey) {
 		if file, found := screen.selectedFile(); found {
 			file.drawn.forget()
@@ -447,8 +383,6 @@ func (screen *diffScreen) rebuildRows() {
 	}
 }
 
-// cursorLine is the index of the diff line under the cursor, or -1. A side-by-side row
-// with a line on each side resolves to the new line unless the old side is chosen.
 func (screen *diffScreen) cursorLine() int {
 	if screen.diffCursor < 0 || screen.diffCursor >= len(screen.rows) {
 		return -1
@@ -494,9 +428,6 @@ func (screen *diffScreen) cursorCommentTarget() (CommentTarget, bool) {
 	return CommentTarget{}, false
 }
 
-// comment writes in the editor. Editing a pending comment saves the change. A new comment on a
-// code line or a whole file, or a reply on a posted thread, asks where the text goes once it is
-// written.
 func (screen *diffScreen) comment() tea.Cmd {
 	target, isCodeLine := screen.cursorCommentTarget()
 	commit := screen.commitFor(target)
@@ -542,8 +473,6 @@ func (screen *diffScreen) reply(target CommentTarget, commit string) tea.Cmd {
 	})
 }
 
-// askWhereCommentGoes asks what to do with a comment that was just written. A reply cannot join
-// a review, so it is posted at once when no other plugin offers a place for it.
 func (screen *diffScreen) askWhereCommentGoes(target CommentTarget, commit, body string) tea.Cmd {
 	var addToReview func(CommentTarget, string, string) string
 	if target.ReplyTo == 0 {
@@ -589,9 +518,6 @@ func partOf(lines []string, part int) string {
 	return lines[part]
 }
 
-// diffSeparator sits between the file list and the diff. On the cursor row it carries the
-// cursor, unless the cursor is on the new side of a side-by-side row. The cursor is always on the
-// first part of a wrapped line, so the parts after it never carry the marker.
 func (screen *diffScreen) diffSeparator(index int) string {
 	if index != screen.diffCursor || index >= len(screen.rows) || screen.cursorIsOnNewSide(index) {
 		return splitSeparator
@@ -608,7 +534,6 @@ func (screen *diffScreen) keepPositionVisible() {
 	for screen.diffCursor > 0 && screen.rows[screen.diffCursor].part > 0 {
 		screen.diffCursor--
 	}
-	// Scroll far enough to show as many parts of the cursor's line as fit.
 	lastPart := screen.diffCursor
 	for lastPart+1 < len(screen.rows) && lastPart+1 < screen.diffCursor+screen.diffRows() && screen.rows[lastPart+1].part > 0 {
 		lastPart++
@@ -617,8 +542,6 @@ func (screen *diffScreen) keepPositionVisible() {
 	screen.diffOffset = max(screen.diffOffset, lastPart-screen.diffRows()+1, 0)
 }
 
-// nextLineRow is the first row after the given one that starts a line, or the given row when
-// there is none.
 func (screen *diffScreen) nextLineRow(from int) int {
 	for index := from + 1; index < len(screen.rows); index++ {
 		if screen.rows[index].part == 0 {
@@ -637,8 +560,6 @@ func (screen *diffScreen) previousLineRow(from int) int {
 	return from
 }
 
-// Update ignores messages about other pull requests, because screens are given every message
-// that the host does not handle.
 func (screen *diffScreen) Update(message tea.Msg) (plugin.Screen, tea.Cmd) {
 	next, command := screen.update(message)
 	if next != nil {
@@ -647,8 +568,6 @@ func (screen *diffScreen) Update(message tea.Msg) (plugin.Screen, tea.Cmd) {
 	return next, command
 }
 
-// reloadCommentsAfterSubmission fetches the comments again once a review has been submitted,
-// because the comments it carried are posted comments from then on.
 func (screen *diffScreen) reloadCommentsAfterSubmission() tea.Cmd {
 	submissions := screen.board.reviews.submissions(screen.pullRequest.URL)
 	if submissions == screen.seenSubmissions {
@@ -676,7 +595,6 @@ func (screen *diffScreen) update(message tea.Msg) (plugin.Screen, tea.Cmd) {
 		screen.useHeadCommit(message.diff.headCommit)
 		screen.replaceFiles(message.diff.files)
 	case commentPostedMessage:
-		// A comment on the conversation belongs to the description screen.
 		if message.url != screen.pullRequest.URL || message.target.Conversation {
 			return screen, nil
 		}
@@ -707,8 +625,6 @@ func (screen *diffScreen) update(message tea.Msg) (plugin.Screen, tea.Cmd) {
 	return screen, nil
 }
 
-// close drops the drawn lines of every file, because the files stay in the board's diff cache
-// and the styled lines of each one would stay in memory with them.
 func (screen *diffScreen) close() (plugin.Screen, tea.Cmd) {
 	for _, file := range screen.files {
 		file.drawn.forget()
@@ -716,7 +632,6 @@ func (screen *diffScreen) close() (plugin.Screen, tea.Cmd) {
 	return nil, nil
 }
 
-// leave closes the screen at once, or asks first when comments would be left pending.
 func (screen *diffScreen) leave() (plugin.Screen, tea.Cmd) {
 	pending := screen.board.reviews.count(screen.pullRequest.URL)
 	if pending == 0 {
@@ -833,7 +748,6 @@ func (screen *diffScreen) Help() []string {
 	return keysAndLabels
 }
 
-// View adopts the size it is drawn at, so that what follows a resize is laid out for it.
 func (screen *diffScreen) View(width, height int) string {
 	screen.width, screen.height = width, height
 	screen.keepPositionVisible()

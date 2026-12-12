@@ -11,16 +11,11 @@ import (
 	"github.com/ghmeier/pr-tui/internal/plugin/plugintest"
 )
 
-// commentRecipient stands in for a plugin that takes written comments, such as one that sends
-// them to an agent.
 type commentRecipient struct {
-	label   string
-	applies bool
-	// received is the comments the action was run with.
-	received []Comment
-	// effect is what the action returns, which is nothing unless a test sets it.
-	effect plugin.Effect
-	// effectFor, when set, decides what the action returns for each comment instead of effect.
+	label     string
+	applies   bool
+	received  []Comment
+	effect    plugin.Effect
 	effectFor func(comment Comment) plugin.Effect
 }
 
@@ -60,7 +55,6 @@ const (
 	reviewOptionRow = chooseAddToReview + " " + addToReviewOption
 )
 
-// chooseAddToReview is the key of the review option of the question a new comment asks.
 const chooseAddToReview = "r"
 
 func TestNewCommentAsksWhereItGoesWithPostingAndTheReviewAsOptions(t *testing.T) {
@@ -121,7 +115,6 @@ func TestPostingALineCommentNamesTheCommitTheDiffWasTakenFrom(t *testing.T) {
 	assertCalls(t, provider, postCommentCall(diffed, addedLineTarget, "Looks good"))
 }
 
-// aNewerDiffArrives delivers a refreshed diff of the first pull request, taken from another commit.
 func aNewerDiffArrives(t *testing.T, model *plugin.Model, provider *fakeProvider, commit string) {
 	t.Helper()
 	plugintest.Send(t, model, diffLoadedMessage{
@@ -176,8 +169,6 @@ func TestFailedCommentIsReportedOnceWhileItsScreenIsOpen(t *testing.T) {
 	assertShows(t, model, "the comment began: Looks good")
 }
 
-// postingAfterTheScreenClosed chooses to post, closes the diff screen before the post has run, and
-// then lets the post finish.
 func postingAfterTheScreenClosed(t *testing.T, model *plugin.Model) {
 	t.Helper()
 	press(t, model, append(pressToTheAddedLine(), "c")...)
@@ -296,25 +287,16 @@ func TestCancellingAChoiceTheOtherPluginsActionAsksKeepsTheComment(t *testing.T)
 	session := editorWrites(t, "Looks good", "")
 	model := modelWithRecipient(t, newFakeProvider(), recipient)
 
-	press(t, model, append(pressToTheAddedLine(), "c", "1", "esc", "c")...)
+	press(t, model, append(pressToTheAddedLine(), "c", "1", "esc")...)
+	assertShows(t, model, "Handing to "+recipient.label+"…")
+	press(t, model, "c")
 
 	if len(session.opened) != 2 || session.opened[1] != "Looks good" {
 		t.Fatalf("the editor was opened with %q", session.opened)
 	}
 }
 
-func TestHandingTheCommentToAnotherPluginsActionIsShownWhileItAsks(t *testing.T) {
-	recipient := newCommentRecipient()
-	recipient.effect = plugin.Effect{Choice: &plugin.Choice{Question: "Which one?", Options: []plugin.ChoiceOption{{Label: "first"}, {Label: "second"}}}}
-	editorWrites(t, "Looks good")
-	model := modelWithRecipient(t, newFakeProvider(), recipient)
-
-	press(t, model, append(pressToTheAddedLine(), "c", "1", "esc")...)
-
-	assertShows(t, model, "Handing to "+recipient.label+"…")
-}
-
-func TestCancellingTheChoiceKeepsTheTextForTheNextCommentOnTheLine(t *testing.T) {
+func TestCancellingTheChoiceKeepsTheTextForTheNextCommentOnTheLineOrReply(t *testing.T) {
 	provider := newFakeProvider()
 	session := editorWrites(t, "Looks good", "")
 	model := loadedBoardWith(t, provider)
@@ -331,6 +313,15 @@ func TestCancellingTheChoiceKeepsTheTextForTheNextCommentOnTheLine(t *testing.T)
 		t.Fatalf("view after cancelling:\n%s", notice)
 	}
 	assertDoesNotShow(t, model, "pending")
+
+	replySession := editorWrites(t, "Thanks", "")
+	replyModel := modelWithRecipient(t, newFakeProvider(), newCommentRecipient())
+
+	press(t, replyModel, append(postedThreadRows, "c", "esc", "c")...)
+
+	if len(replySession.opened) != 2 || replySession.opened[1] != "Thanks" {
+		t.Fatalf("the editor was opened with %q", replySession.opened)
+	}
 }
 
 func TestEditingAPendingCommentAsksNothing(t *testing.T) {
@@ -382,17 +373,6 @@ func TestChoosingAnotherPluginsActionForAReplyPassesTheThreadTarget(t *testing.T
 	assertCalls(t, provider)
 }
 
-func TestCancellingTheChoiceOfAReplyKeepsItsTextForTheNextReply(t *testing.T) {
-	session := editorWrites(t, "Thanks", "")
-	model := modelWithRecipient(t, newFakeProvider(), newCommentRecipient())
-
-	press(t, model, append(postedThreadRows, "c", "esc", "c")...)
-
-	if len(session.opened) != 2 || session.opened[1] != "Thanks" {
-		t.Fatalf("the editor was opened with %q", session.opened)
-	}
-}
-
 func TestFailedNewCommentIsOfferedAgainOnTheNextComment(t *testing.T) {
 	provider := newFakeProvider()
 	provider.fail("PostComment", errorForTests)
@@ -407,7 +387,6 @@ func TestFailedNewCommentIsOfferedAgainOnTheNextComment(t *testing.T) {
 	}
 }
 
-// gatedSend is a send that does not finish until it is released, and then fails with err.
 type gatedSend struct {
 	started chan struct{}
 	release chan struct{}
@@ -436,8 +415,6 @@ func TestAFailedSendKeepsItsCommentWhenAnEarlierSendOfAnotherCommentFinishesFirs
 	}
 	session := editorWrites(t, firstBody, secondBody, "")
 	model := modelWithRecipient(t, newFakeProvider(), recipient)
-	// Each send blocks inside its own goroutine, as a slow send does in the program, while the
-	// next comment is written. The channels hand the model from one goroutine to the next.
 	firstReturned, secondReturned := make(chan struct{}), make(chan struct{})
 	go func() {
 		defer close(firstReturned)

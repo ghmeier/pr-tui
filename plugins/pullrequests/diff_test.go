@@ -39,7 +39,6 @@ func TestParseDiffCountsChangesOnlyAfterAFilesFirstHunk(t *testing.T) {
 	}
 }
 
-// oneSidedFixtureDiff has an added file, a deleted file, and a modified one.
 const oneSidedFixtureDiff = `diff --git a/created.py b/created.py
 new file mode 100644
 index 000..111
@@ -64,21 +63,13 @@ index 111..222 100644
 +after
 `
 
-func TestParseDiffMarksAddedAndDeletedFilesAsOneSided(t *testing.T) {
+func TestParseDiffMarksOnlyAddedAndDeletedFilesAsOneSided(t *testing.T) {
 	files := parseDiff(oneSidedFixtureDiff)
 
-	created, deleted := files[0], files[1]
+	created, deleted, modified := files[0], files[1], files[2]
 
-	if !created.oneSided || !deleted.oneSided {
-		t.Fatalf("one-sided: created %v, deleted %v", created.oneSided, deleted.oneSided)
-	}
-}
-
-func TestParseDiffDoesNotMarkAModifiedFileAsOneSided(t *testing.T) {
-	modified := parseDiff(oneSidedFixtureDiff)[2]
-
-	if modified.oneSided {
-		t.Fatalf("%s should have two sides", modified.path)
+	if !created.oneSided || !deleted.oneSided || modified.oneSided {
+		t.Fatalf("one-sided: created %v, deleted %v, modified %v", created.oneSided, deleted.oneSided, modified.oneSided)
 	}
 }
 

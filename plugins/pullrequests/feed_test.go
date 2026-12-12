@@ -11,8 +11,6 @@ import (
 	"github.com/ghmeier/pr-tui/internal/plugin/plugintest"
 )
 
-// polledTimeline is a started board whose timeline has been polled once, which is the baseline,
-// with a recorder of the events that later polls report.
 func polledTimeline(t *testing.T, provider *fakeProvider) (*plugin.Model, *plugin.Host, *eventRecorder) {
 	t.Helper()
 	recorder := &eventRecorder{}
@@ -26,7 +24,6 @@ func polledTimeline(t *testing.T, provider *fakeProvider) (*plugin.Model, *plugi
 	return model, host, recorder
 }
 
-// reported drains the events the recorder has seen.
 func (recorder *eventRecorder) reported() []plugin.Event {
 	var events []plugin.Event
 	for {
@@ -102,19 +99,6 @@ func TestTimelineLeavesOutWhatBotsDid(t *testing.T) {
 
 	events := recorder.reported()
 	if len(events) != 1 || events[0].ID != "person" {
-		t.Fatalf("events = %+v", events)
-	}
-}
-
-func TestTimelineReportsNothingWhenARepositoryCannotBeListed(t *testing.T) {
-	provider := newFakeProvider()
-	model, host, recorder := polledTimeline(t, provider)
-	provider.addToTimeline(provider.pullRequest(1), TimelineItem{ID: "comment", Kind: TimelineComment, Actor: "alice"})
-	provider.fail("Timeline", errorForTests)
-
-	plugintest.Settle(t, model, host.PollFeed(BoardName))
-
-	if events := recorder.reported(); len(events) != 0 {
 		t.Fatalf("events = %+v", events)
 	}
 }

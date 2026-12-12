@@ -21,9 +21,6 @@ type threadKey struct {
 	line int
 }
 
-// groupThreads keys each thread by the diff line it sits on, and a whole-file thread by line 0
-// on the new side, which no diff line has but the file row looks up. The provider reports no
-// line for a line comment whose code has since changed, so those outdated threads are left out.
 func groupThreads(comments []ReviewComment) map[threadKey][]*commentThread {
 	threads := map[threadKey][]*commentThread{}
 	byRoot := map[int64]*commentThread{}
@@ -52,7 +49,6 @@ func wholeFileThreadKey(path string) threadKey {
 
 var commentSanitizer = strings.NewReplacer("\r", "", "\x1b", "", "\t", "    ")
 
-// authorHeading is an author in bold and how long ago they wrote, with any further details after.
 func authorHeading(author string, created time.Time, details ...string) string {
 	return ui.BoldStyle.Render(author) + ui.DimStyle.Render(strings.Join(append([]string{"", ui.AgeText(created)}, details...), " · "))
 }
@@ -73,14 +69,10 @@ func (thread commentThread) render(width int) []string {
 	return lines
 }
 
-// render draws a pending comment like a thread, headed "pending" where a posted comment has its
-// author and age.
 func (draft DraftComment) render(width int) []string {
 	return draft.renderUnder("pending", width)
 }
 
-// renderOutdated draws a pending comment whose line is not in the diff any more, which says
-// where it was written so that it can be told apart.
 func (draft DraftComment) renderOutdated(width int) []string {
 	place := fmt.Sprintf("%s:%d", draft.Path, draft.Line)
 	if draft.WholeFile {
@@ -123,15 +115,11 @@ func (row viewRow) isComment() bool {
 	return row.thread != nil || row.draft != nil
 }
 
-// viewRow is one row of the diff pane in the current layout: a diff line, a side-by-side
-// pair (one viewRow for each line it wraps onto), or one line of a comment thread anchored to
-// the diff line above it.
 type viewRow struct {
 	left    int
 	right   int
 	thread  *commentThread
 	draft   *DraftComment
 	comment string
-	// part is which of the terminal lines of a wrapped diff row this is, counting from 0.
-	part int
+	part    int
 }

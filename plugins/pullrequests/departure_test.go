@@ -13,7 +13,6 @@ import (
 	"github.com/ghmeier/pr-tui/internal/plugin/plugintest"
 )
 
-// eventRecorder is a plugin that keeps the kinds and rows of the events it sees.
 type eventRecorder struct {
 	events chan plugin.Event
 }
@@ -33,9 +32,6 @@ func (recorder *eventRecorder) Setup(host *plugin.Host) error {
 	return nil
 }
 
-// refreshUntilLeft closes the pull request on the provider and refreshes the board until it
-// reports that the pull request left, because the board only notices a departure once its first load
-// has finished. It returns every event seen up to then.
 func (recorder *eventRecorder) refreshUntilLeft(t *testing.T, program *tea.Program, pr PullRequest) []plugin.Event {
 	t.Helper()
 	var seen []plugin.Event
@@ -55,7 +51,6 @@ func (recorder *eventRecorder) refreshUntilLeft(t *testing.T, program *tea.Progr
 	}
 }
 
-// eventOfKind waits for an event of the kind.
 func (recorder *eventRecorder) eventOfKind(t *testing.T, kind string) plugin.Event {
 	t.Helper()
 	deadline := time.After(5 * time.Second)
@@ -71,8 +66,6 @@ func (recorder *eventRecorder) eventOfKind(t *testing.T, kind string) plugin.Eve
 	}
 }
 
-// runningDepartureBoard runs the board once it shows its first load, which is the baseline that a
-// pull request later leaves.
 func runningDepartureBoard(t *testing.T, provider *fakeProvider) (*tea.Program, *eventRecorder) {
 	t.Helper()
 	recorder := &eventRecorder{}

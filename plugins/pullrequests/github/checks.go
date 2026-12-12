@@ -13,12 +13,8 @@ import (
 	"github.com/ghmeier/pr-tui/internal/shell"
 )
 
-// maximumCandidates is how many recently pushed repositories a fix offers to replace an
-// unreadable one.
 const maximumCandidates = 10
 
-// Checks is one check, because the repositories and the team can only be tested once gh is known
-// to be signed in.
 func (github *provider) Checks() []plugin.Check {
 	return []plugin.Check{{Title: "GitHub access", Run: github.checkAccess}}
 }
@@ -54,9 +50,6 @@ func signInProblem(err error) plugin.Finding {
 	}
 }
 
-// checkRepositories reads every configured repository at once. When any cannot be read, each
-// one is a problem, and the fix names repositories the login pushed to lately, so that a
-// placeholder can be replaced with a real one.
 func (github *provider) checkRepositories() []plugin.Finding {
 	failures := make([]error, len(github.repositories))
 	var group sync.WaitGroup
@@ -95,8 +88,6 @@ func (github *provider) checkRepositories() []plugin.Finding {
 	return append(unreadable, findings...)
 }
 
-// recentRepositories lists the repositories the login pushed to most recently, or nothing when
-// they cannot be listed, because they only make a fix more helpful.
 func recentRepositories() []string {
 	output, err := shell.Run("gh", "api", "user/repos?sort=pushed&per_page="+strconv.Itoa(maximumCandidates), "--jq", ".[].full_name")
 	if err != nil {
@@ -111,8 +102,6 @@ func recentRepositories() []string {
 	return names
 }
 
-// checkReviewTeams reads the team in the organization of each distinct owner of the configured
-// repositories, because the board looks for its members in every one of them.
 func (github *provider) checkReviewTeams() []plugin.Finding {
 	var owners []string
 	for _, repository := range github.repositories {

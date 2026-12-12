@@ -30,21 +30,14 @@ func TestDoubleClickingADescriptionLineCopiesThatLine(t *testing.T) {
 	shown := strings.Split(view(model), "\n")
 
 	plugintest.Click(t, model, 0, 1)
+	copiedAfterFirstClick := len(*copied)
 	plugintest.Click(t, model, 0, 1)
 
+	if copiedAfterFirstClick != 0 {
+		t.Fatalf("a single click copied %q", *copied)
+	}
 	if expected := ui.SelectedText(shown[1:2]); len(*copied) != 1 || (*copied)[0] != expected {
 		t.Fatalf("copied = %q, expected %q", *copied, expected)
-	}
-}
-
-func TestClickingADescriptionLineOnceCopiesNothing(t *testing.T) {
-	copied := plugintest.ReplaceClipboard(t, nil)
-	model := longDescriptionBoard(t)
-
-	plugintest.Click(t, model, 0, 1)
-
-	if len(*copied) != 0 {
-		t.Fatalf("copied = %q", *copied)
 	}
 }
 

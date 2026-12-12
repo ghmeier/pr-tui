@@ -21,10 +21,6 @@ func reviewStateFrom(text string) (state pullrequests.ReviewState, submitted boo
 	return pullrequests.ReviewStateNone, false
 }
 
-// Conversation merges the pull request's own comments with the text of its submitted reviews. The
-// two come from different endpoints, so they are fetched together. A review with no text, such as
-// a bare approval, has nothing to read, and a dismissed or still pending review is not part of the
-// conversation yet.
 func (github *provider) Conversation(pr pullrequests.PullRequest) ([]pullrequests.ConversationEntry, error) {
 	var comments, reviews []pullrequests.ConversationEntry
 	var commentsErr, reviewsErr error

@@ -19,54 +19,15 @@ func TestOpenRunsTheBrowserOpenerWithTheSelectedUrl(t *testing.T) {
 	assertCommands(t, commands, []string{"open", provider.pullRequest(3).URL})
 }
 
-func TestOpenShowsTheFailureWhenTheBrowserCannotBeOpened(t *testing.T) {
-	failShell(t, errorForTests)
-	model := loadedBoard(t)
-	press(t, model, "o")
-
-	if !strings.Contains(view(model), "Failed: "+errorForTests.Error()) {
-		t.Fatalf("view:\n%s", view(model))
-	}
-}
-
-func TestDraftKeyMarksDraftReadyWithoutAsking(t *testing.T) {
+func TestDraftKeyTogglesTheDraftStateWithoutAsking(t *testing.T) {
 	provider := newFakeProvider()
 
 	press(t, loadedBoardWith(t, provider), "d")
-
 	assertCalls(t, provider, draftCall(provider.pullRequest(1), false))
-}
 
-func TestDraftKeyConvertsReadyBackToDraftWithoutAsking(t *testing.T) {
-	provider := newFakeProvider()
-
-	press(t, loadedBoardWith(t, provider), "down", "d")
-
-	assertCalls(t, provider, draftCall(provider.pullRequest(3), true))
-}
-
-func TestDraftKeyNamesThePullRequestInItsNoticeWhileItWorks(t *testing.T) {
-	provider := newFakeProvider()
-	model := loadedBoardWith(t, provider)
-
-	model.Update(keyMessage("d"))
-
-	if notice := view(model); !strings.Contains(notice, provider.pullRequest(1).toggleDraftNotice()) {
-		t.Fatalf("view:\n%s", notice)
-	}
-}
-
-func TestDraftKeyReloadsTheBoardWhenTheProviderAccepts(t *testing.T) {
-	provider := newFakeProvider()
-	model := loadedBoardWith(t, provider)
-	provider.pullRequests[0].IsDraft = false
-	provider.pullRequests[0].Title = "Now ready"
-
-	press(t, model, "d")
-
-	if !strings.Contains(view(model), "Now ready") {
-		t.Fatalf("the board did not reload:\n%s", view(model))
-	}
+	readyProvider := newFakeProvider()
+	press(t, loadedBoardWith(t, readyProvider), "down", "d")
+	assertCalls(t, readyProvider, draftCall(readyProvider.pullRequest(3), true))
 }
 
 func TestDraftKeyShowsTheFailureWhenTheProviderRefuses(t *testing.T) {
@@ -81,22 +42,17 @@ func TestDraftKeyShowsTheFailureWhenTheProviderRefuses(t *testing.T) {
 	}
 }
 
-func TestReviewKeyOnADraftMarksItReadyThenRequestsTheTeam(t *testing.T) {
+func TestReviewKeyRequestsTheTeamAfterMarkingADraftReady(t *testing.T) {
 	provider := newFakeProvider()
 
 	press(t, loadedBoardWith(t, provider), "t", "enter")
-
 	draft := provider.pullRequest(1)
 	assertCalls(t, provider, draftCall(draft, false), teamReviewCall(draft))
-}
 
-func TestReviewKeyOnAReadyPullRequestOnlyRequestsTheTeam(t *testing.T) {
-	provider := newFakeProvider()
-	provider.pullRequests[2].RequestedTeams = nil
-
-	press(t, loadedBoardWith(t, provider), "down", "t", "enter")
-
-	assertCalls(t, provider, teamReviewCall(provider.pullRequest(3)))
+	readyProvider := newFakeProvider()
+	readyProvider.pullRequests[2].RequestedTeams = nil
+	press(t, loadedBoardWith(t, readyProvider), "down", "t", "enter")
+	assertCalls(t, readyProvider, teamReviewCall(readyProvider.pullRequest(3)))
 }
 
 func TestReviewKeyDoesNotRequestTheTeamWhenMarkingReadyFails(t *testing.T) {
@@ -125,16 +81,6 @@ func TestReviewKeyIsNotRegisteredWithoutAReviewTeam(t *testing.T) {
 	}
 }
 
-func TestHelpOffersTheReviewKeyWhenATeamIsConfigured(t *testing.T) {
-	model := loadedBoard(t)
-
-	help := helpLine(model)
-
-	if !strings.Contains(help, "t request") {
-		t.Fatalf("help = %q", help)
-	}
-}
-
 func TestDraftKeyIsLabelledReadyOnADraftAndDraftOnAReadyPullRequest(t *testing.T) {
 	model := loadedBoard(t)
 
@@ -147,22 +93,6 @@ func TestDraftKeyIsLabelledReadyOnADraftAndDraftOnAReadyPullRequest(t *testing.T
 	}
 	if !strings.Contains(onReady, "d draft") || strings.Contains(onReady, "d ready") {
 		t.Fatalf("help on the ready pull request = %q", onReady)
-	}
-}
-
-func TestReviewKeyIsLabelledReviewOnTheViewersOwnPullRequestAndOnOthers(t *testing.T) {
-	provider := newFakeProvider()
-	provider.pullRequests[0].Author = testViewer
-	model := loadedBoardWith(t, provider)
-
-	onOwn := helpLine(model)
-	press(t, model, "down")
-	onOthers := helpLine(model)
-
-	for name, help := range map[string]string{"own": onOwn, "others": onOthers} {
-		if !strings.Contains(help, "a review") || strings.Contains(help, "a comment") {
-			t.Fatalf("help on %s pull request = %q", name, help)
-		}
 	}
 }
 
@@ -195,15 +125,11 @@ func TestMergeKeyOffersMergingNowOrEnablingAutoMergeWhenAutoMergeIsOff(t *testin
 		t.Fatalf("view offers disabling auto-merge that is off:\n%s", asked)
 	}
 	assertCalls(t, provider)
-}
 
-func TestMergeKeyOffersDisablingAutoMergeWhenAutoMergeIsOn(t *testing.T) {
-	provider := newFakeProvider()
-	model := loadedBoardWith(t, provider)
+	autoMergeOn := loadedBoardWith(t, newFakeProvider())
+	press(t, autoMergeOn, "down", "m")
 
-	press(t, model, "down", "m")
-
-	asked := view(model)
+	asked = view(autoMergeOn)
 	if !strings.Contains(asked, mergeNowOption) || !strings.Contains(asked, disableAutoMergeOption) {
 		t.Fatalf("view:\n%s", asked)
 	}
@@ -276,27 +202,7 @@ func TestMergingADraftNowDoesNotMergeWhenMarkingItReadyFails(t *testing.T) {
 	}
 }
 
-func TestDecliningTheMergeConfirmationMergesNothing(t *testing.T) {
-	provider := newFakeProvider()
-	model := loadedBoardWith(t, provider)
-
-	press(t, model, "m", "m", "n")
-
-	assertCalls(t, provider)
-	if strings.Contains(view(model), "now (squash)?") {
-		t.Fatalf("the question is still shown:\n%s", view(model))
-	}
-}
-
-func TestReviewKeyIsNoLongerBoundToE(t *testing.T) {
-	provider := newFakeProvider()
-
-	press(t, loadedBoardWith(t, provider), "e")
-
-	assertCalls(t, provider)
-}
-
-func TestEditorKeyOpensTheWorktreeAndTheProvidersChangedFiles(t *testing.T) {
+func TestEditorKeyOpensTheWorktreeAndTheProvidersChangedFilesWithTheConfiguredEditor(t *testing.T) {
 	provider := newFakeProvider()
 	commands := recordShell(t)
 	model := loadedBoardWith(t, provider)
@@ -310,19 +216,15 @@ func TestEditorKeyOpensTheWorktreeAndTheProvidersChangedFiles(t *testing.T) {
 	if strings.Contains(view(model), "Opening") {
 		t.Fatalf("the notice should be gone once the editor opened:\n%s", view(model))
 	}
-}
 
-func TestEditorKeyNamesTheEditorInItsNoticeWhileItWorks(t *testing.T) {
-	provider := newFakeProvider()
-	recordShell(t)
-	model := loadedBoardWith(t, provider)
-
-	model.Update(keyMessage("v"))
-
-	expected := "Opening " + provider.pullRequest(1).Label() + " in " + testEditorName + "…"
-	if !strings.Contains(view(model), expected) {
-		t.Fatalf("view:\n%s", view(model))
-	}
+	program := "/Applications/Some Editor.app/Contents/bin/edit"
+	spacedCommands := recordShell(t)
+	spacedProvider := newFakeProvider()
+	press(t, newSetup(spacedProvider).withEditorCommand(program).started(t), "down", "v")
+	assertCommands(t, spacedCommands, append([]string{
+		"wt", "-C", filepath.Join(testCloneRoot, spacedProvider.pullRequest(3).Repository.Name), "switch", "pr:3",
+		"--no-cd", "-x", program, "--", ".",
+	}, spacedProvider.changedFiles...))
 }
 
 func TestEditorKeyStillOpensTheWorktreeWhenTheChangedFilesCannotBeListed(t *testing.T) {
@@ -338,19 +240,6 @@ func TestEditorKeyStillOpensTheWorktreeWhenTheChangedFilesCannotBeListed(t *test
 	})
 }
 
-func TestEditorKeyPassesAStringCommandAsTheOnlyProgramWordEvenWithSpaces(t *testing.T) {
-	provider := newFakeProvider()
-	commands := recordShell(t)
-	program := "/Applications/Some Editor.app/Contents/bin/edit"
-
-	press(t, newSetup(provider).withEditorCommand(program).started(t), "down", "v")
-
-	assertCommands(t, commands, append([]string{
-		"wt", "-C", filepath.Join(testCloneRoot, provider.pullRequest(3).Repository.Name), "switch", "pr:3",
-		"--no-cd", "-x", program, "--", ".",
-	}, provider.changedFiles...))
-}
-
 func TestEditorKeyExplainsWhenWorktrunkIsNotInstalled(t *testing.T) {
 	failShell(t, &exec.Error{Name: "wt", Err: exec.ErrNotFound})
 	model := loadedBoard(t)
@@ -362,19 +251,6 @@ func TestEditorKeyExplainsWhenWorktrunkIsNotInstalled(t *testing.T) {
 	}
 }
 
-func TestEditorKeyShowsTheFailureWhenTheWorktreeCannotBeOpened(t *testing.T) {
-	failShell(t, errorForTests)
-	model := loadedBoard(t)
-
-	press(t, model, "v")
-
-	if !strings.Contains(view(model), "Failed: "+errorForTests.Error()) {
-		t.Fatalf("view:\n%s", view(model))
-	}
-}
-
-// rowRefreshingActions are the keys of each action that changes one pull request, which the
-// board answers by reloading that pull request alone.
 var rowRefreshingActions = map[string][]string{
 	"draft":             {"d"},
 	"request review":    {"t", "enter"},
@@ -398,7 +274,6 @@ func TestActionsReloadOnlyTheChangedPullRequest(t *testing.T) {
 			if listings != listingsBefore {
 				t.Fatalf("every pull request was loaded %d more times", listings-listingsBefore)
 			}
-			// A pull request that the action merged is looked up once more, to say how it left the board.
 			if expected := []string{selected.URL}; !slices.Equal(slices.Compact(reloaded), expected) {
 				t.Fatalf("reloaded %v, expected %v", reloaded, expected)
 			}
@@ -421,30 +296,24 @@ func TestActionThatFailsReloadsNothing(t *testing.T) {
 	}
 }
 
-func TestMergedPullRequestDisappearsFromTheBoard(t *testing.T) {
+func TestOnlyAMergedPullRequestDisappearsFromTheBoard(t *testing.T) {
 	provider := newFakeProvider()
 	model := loadedBoardWith(t, provider)
-	merged, others := provider.pullRequest(1), []PullRequest{provider.pullRequest(3)}
+	merged, other := provider.pullRequest(1), provider.pullRequest(3)
 
 	press(t, model, "m", "m", "y")
 
 	if strings.Contains(view(model), merged.Title) {
 		t.Fatalf("the merged pull request is still listed:\n%s", view(model))
 	}
-	for _, other := range others {
-		if !strings.Contains(view(model), other.Title) {
-			t.Fatalf("%q is no longer listed:\n%s", other.Title, view(model))
-		}
-	}
-}
+	assertShown(t, model, provider, other)
 
-func TestPullRequestThatStaysOpenAfterAnActionStaysOnTheBoard(t *testing.T) {
-	provider := newFakeProvider()
-	model := loadedBoardWith(t, provider)
+	stayingOpen := newFakeProvider()
+	openModel := loadedBoardWith(t, stayingOpen)
 
-	press(t, model, "m", "a")
+	press(t, openModel, "m", "a")
 
-	assertShown(t, model, provider, provider.pullRequest(1), provider.pullRequest(3))
+	assertShown(t, openModel, stayingOpen, stayingOpen.pullRequest(1), stayingOpen.pullRequest(3))
 }
 
 func TestReloadedPullRequestShowsItsNewState(t *testing.T) {

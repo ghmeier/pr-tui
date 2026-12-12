@@ -8,8 +8,6 @@ import (
 	"github.com/ghmeier/pr-tui/internal/plugin"
 )
 
-// tools are what an agent can do with the board. Marking a pull request ready and merging it are
-// left out on purpose: they stay keys on the board, which are the person's to press.
 func (board *pullRequestBoard) tools() []plugin.Tool {
 	return []plugin.Tool{
 		{
@@ -38,29 +36,26 @@ type pullRequestInput struct {
 	URL string `json:"url" jsonschema:"the pull request's URL, as list_pull_requests reports it"`
 }
 
-// pullRequestSummary is one pull request in the list an agent reads.
 type pullRequestSummary struct {
-	Repository         string   `json:"repository"`
-	Number             int      `json:"number"`
-	Title              string   `json:"title"`
-	URL                string   `json:"url"`
-	Author             string   `json:"author"`
-	ViewerIsAuthor     bool     `json:"viewer_is_author"`
-	Draft              bool     `json:"draft"`
-	HeadBranch         string   `json:"head_branch"`
-	BaseBranch         string   `json:"base_branch"`
-	ReviewDecision     string   `json:"review_decision"`
-	Conflict           bool     `json:"conflict"`
-	AutoMerge          bool     `json:"auto_merge"`
-	InMergeQueue       bool     `json:"in_merge_queue"`
-	RequestedReviewers []string `json:"requested_reviewers"`
-	RequestedTeams     []string `json:"requested_teams"`
-	Tier               string   `json:"tier"`
-	// Tiers are every tier the pull request is in, which may be several or none.
-	Tiers []string `json:"tiers"`
-	// AgentsMayChange is whether [pull_requests] agent_tiers includes the pull request.
-	AgentsMayChange bool              `json:"agents_may_change"`
-	Cells           map[string]string `json:"cells"`
+	Repository         string            `json:"repository"`
+	Number             int               `json:"number"`
+	Title              string            `json:"title"`
+	URL                string            `json:"url"`
+	Author             string            `json:"author"`
+	ViewerIsAuthor     bool              `json:"viewer_is_author"`
+	Draft              bool              `json:"draft"`
+	HeadBranch         string            `json:"head_branch"`
+	BaseBranch         string            `json:"base_branch"`
+	ReviewDecision     string            `json:"review_decision"`
+	Conflict           bool              `json:"conflict"`
+	AutoMerge          bool              `json:"auto_merge"`
+	InMergeQueue       bool              `json:"in_merge_queue"`
+	RequestedReviewers []string          `json:"requested_reviewers"`
+	RequestedTeams     []string          `json:"requested_teams"`
+	Tier               string            `json:"tier"`
+	Tiers              []string          `json:"tiers"`
+	AgentsMayChange    bool              `json:"agents_may_change"`
+	Cells              map[string]string `json:"cells"`
 }
 
 func (decision ReviewDecision) String() string {
@@ -90,7 +85,6 @@ func (board *pullRequestBoard) listPullRequests(call plugin.ToolCall) plugin.Too
 	return plugin.ToolResult{Value: summaries}
 }
 
-// nonNil makes an empty list read as [] rather than null.
 func nonNil(values []string) []string {
 	if values == nil {
 		return []string{}
@@ -98,7 +92,6 @@ func nonNil(values []string) []string {
 	return values
 }
 
-// findRow is the row of the pull request on the board with the URL, or an error that names it.
 func findRow(call plugin.ToolCall, url string) (Row, error) {
 	for _, toolRow := range call.Rows(BoardName) {
 		if row := toolRow.Row.(Row); row.PullRequest.URL == url {
@@ -112,8 +105,7 @@ type conversationEntry struct {
 	Author  string    `json:"author"`
 	Body    string    `json:"body"`
 	Created time.Time `json:"created"`
-	// Review is the state of a submitted review, and empty for a plain comment.
-	Review string `json:"review,omitempty"`
+	Review  string    `json:"review,omitempty"`
 }
 
 type reviewComment struct {

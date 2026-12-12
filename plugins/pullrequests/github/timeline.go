@@ -10,10 +10,8 @@ import (
 	"github.com/ghmeier/pr-tui/plugins/pullrequests"
 )
 
-// timelineQuery asks for the last few things that happened on each open pull request. A pull
-// request's other timeline items, such as commits and labels, are left out by the item types.
-// Reviews are asked for apart from the timeline items because GitHub leaves the review that holds a
-// reply on a diff thread out of the timeline.
+// GitHub leaves the review that holds a reply on a diff thread out of the timeline, so reviews
+// are asked for apart from the timeline items.
 const timelineQuery = `
 query($owner: String!, $name: String!, $pageSize: Int!) {
   repository(owner: $owner, name: $name) {
@@ -39,8 +37,6 @@ query($owner: String!, $name: String!, $pageSize: Int!) {
 }
 `
 
-// timelineNode is one timeline item of any of the requested types. A comment has an author, and the
-// events have an actor.
 type timelineNode struct {
 	Typename          string `json:"__typename"`
 	ID                string
@@ -53,7 +49,6 @@ type timelineNode struct {
 	}
 }
 
-// item is the neutral item for the node, and false for a type that is not part of the timeline.
 func (node timelineNode) item() (pullrequests.TimelineItem, bool) {
 	item := pullrequests.TimelineItem{ID: node.ID, Time: node.CreatedAt}
 	who := node.Actor
@@ -83,7 +78,6 @@ func (node timelineNode) item() (pullrequests.TimelineItem, bool) {
 	return item, true
 }
 
-// reviewNode is one submitted or pending review of a pull request.
 type reviewNode struct {
 	ID          string
 	Author      *authorNode
@@ -95,8 +89,6 @@ type reviewNode struct {
 	}
 }
 
-// item is the neutral item for the review, and false for a review that has not been submitted: a
-// pending or dismissed review is not part of the timeline.
 func (node reviewNode) item() (pullrequests.TimelineItem, bool) {
 	state, submitted := reviewStateFrom(node.State)
 	if !submitted {
@@ -118,8 +110,6 @@ func (node reviewNode) item() (pullrequests.TimelineItem, bool) {
 	return item, true
 }
 
-// Timeline lists the last few comments, reviews, and changes of state of each open pull request,
-// which the board polls to report what happened and who did it.
 func (github *provider) Timeline(source pullrequests.Repository) ([]pullrequests.TimelineItem, error) {
 	output, err := shell.Run(
 		"gh", "api", "graphql", "-f", "query="+timelineQuery, "-f", "owner="+source.Owner, "-f", "name="+source.Name,
@@ -158,7 +148,6 @@ func (github *provider) Timeline(source pullrequests.Repository) ([]pullrequests
 				pullRequestItems = append(pullRequestItems, item)
 			}
 		}
-		// Each list is in time order but the two together are not.
 		sort.SliceStable(pullRequestItems, func(left, right int) bool {
 			return pullRequestItems[left].Time.Before(pullRequestItems[right].Time)
 		})

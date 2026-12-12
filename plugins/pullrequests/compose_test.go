@@ -11,18 +11,11 @@ import (
 	"github.com/ghmeier/pr-tui/internal/ui"
 )
 
-// ticketPlugin stands in for a plugin of another team, such as one for a story tracker. It
-// adds a Ticket column and a key to the pull request board, and has a board of its own.
 type ticketPlugin struct {
-	// ticketsByURL is the ticket of each pull request, by its URL. The column's fetch looks up
-	// the rows it is given in it.
-	ticketsByURL map[string]string
-	// linked is the pull requests that the action was run on.
-	linked []PullRequest
-	// rowSeenOnAction is the row the action was run on.
+	ticketsByURL    map[string]string
+	linked          []PullRequest
 	rowSeenOnAction Row
-	// seenOnAction is what the action read from the Ticket column of its selection.
-	seenOnAction any
+	seenOnAction    any
 }
 
 const (
@@ -35,7 +28,6 @@ func (*ticketPlugin) Name() string { return "tickets" }
 
 func (*ticketPlugin) Flags(*flag.FlagSet) {}
 
-// ticketRow is a row of the plugin's own board.
 type ticketRow struct{ id string }
 
 func (row ticketRow) Key() string { return row.id }
@@ -140,7 +132,7 @@ func TestRowsCarryTheCheckoutAndWhetherAgentsMayChangeThePullRequest(t *testing.
 	}
 }
 
-func TestAnotherPluginsActionRunsOnTheSelectedPullRequest(t *testing.T) {
+func TestAnotherPluginsActionRunsOnTheSelectedPullRequestAndLeavesTheBoardsOwnKeys(t *testing.T) {
 	provider := newFakeProvider()
 	tickets := ticketsFor(provider)
 	model := composedBoard(t, provider, tickets)
@@ -156,15 +148,10 @@ func TestAnotherPluginsActionRunsOnTheSelectedPullRequest(t *testing.T) {
 	if !strings.Contains(helpLine(model), "i link ticket") {
 		t.Fatalf("help = %q", helpLine(model))
 	}
-}
-
-func TestAnotherPluginsActionDoesNotDisturbTheBoardsOwnKeys(t *testing.T) {
-	provider := newFakeProvider()
-	model := composedBoard(t, provider, ticketsFor(provider))
 
 	press(t, model, "d")
 
-	assertCalls(t, provider, draftCall(provider.pullRequest(1), false))
+	assertCalls(t, provider, draftCall(provider.pullRequest(3), true))
 }
 
 func TestTabSwitchesToTheOtherPluginsBoardAndBack(t *testing.T) {

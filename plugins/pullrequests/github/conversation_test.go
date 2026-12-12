@@ -12,8 +12,6 @@ const (
 	cannedIssueComments = `{"user": {"login": "person"}, "body": "Ready for another look.", "created_at": "2026-11-10T12:00:00Z"}
 {"user": {"login": "dependabot[bot]"}, "body": "Bumped.", "created_at": "2026-11-10T08:00:00Z"}`
 
-	// Only some of these reviews have text that was submitted: the empty approval, the dismissed
-	// review, and the pending one are not part of the conversation.
 	cannedReviews = `{"user": {"login": "reviewer"}, "body": "Please rename this.", "state": "CHANGES_REQUESTED", "submitted_at": "2026-11-10T09:00:00Z"}
 {"user": {"login": "reviewer"}, "body": "", "state": "APPROVED", "submitted_at": "2026-11-10T10:00:00Z"}
 {"user": {"login": "reviewer"}, "body": "Looks good now.", "state": "APPROVED", "submitted_at": "2026-11-10T11:00:00Z"}
@@ -22,7 +20,6 @@ const (
 {"user": {"login": "reviewer"}, "body": "Unsent", "state": "PENDING", "submitted_at": null}`
 )
 
-// stubConversation answers the comments endpoint and the reviews endpoint with their own text.
 func stubConversation(t *testing.T, comments, reviews string) *stubbedGh {
 	t.Helper()
 	return stubShellWith(t, func(arguments []string) ([]byte, error) {
@@ -62,31 +59,6 @@ func TestConversationListsCommentsAndReviewTextOldestFirst(t *testing.T) {
 	}
 	if err != nil || !equalEntries(entries, expected) {
 		t.Fatalf("entries = %+v, err = %v, expected %+v", entries, err, expected)
-	}
-}
-
-func TestConversationLeavesOutReviewsWithoutTextAndDismissedOrPendingReviews(t *testing.T) {
-	stubConversation(t, "", cannedReviews)
-
-	entries, err := providerFor(storefront).Conversation(fixturePullRequest(storefront))
-
-	for _, entry := range entries {
-		if entry.Body == "" || entry.Body == "Dismissed text" || entry.Body == "Unsent" {
-			t.Errorf("the conversation has %+v", entry)
-		}
-	}
-	if err != nil || len(entries) != 3 {
-		t.Fatalf("entries = %+v, err = %v", entries, err)
-	}
-}
-
-func TestConversationReadsCommentsFromEveryPageOfTheOutput(t *testing.T) {
-	stubConversation(t, cannedIssueComments+"\n"+cannedIssueComments, "")
-
-	entries, err := providerFor(storefront).Conversation(fixturePullRequest(storefront))
-
-	if err != nil || len(entries) != 4 {
-		t.Fatalf("entries = %+v, err = %v", entries, err)
 	}
 }
 

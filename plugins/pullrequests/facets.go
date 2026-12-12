@@ -12,8 +12,6 @@ const (
 	bots   = "bots"
 )
 
-// facets are the repositories, selected by full name, and whether to show people's pull
-// requests or bots'. The start values come from the command line.
 func (board *pullRequestBoard) facets(selectedRepositories []string, showBots bool) []plugin.Facet {
 	var repositoryOptions []plugin.FacetOption
 	for _, source := range board.provider.Repositories() {
@@ -46,9 +44,6 @@ func (board *pullRequestBoard) facets(selectedRepositories []string, showBots bo
 	}
 }
 
-// resolveRepositories turns each --repo value, either a short name or owner/name, into the
-// full name the repositories facet uses. A short name shared by two owners is ambiguous and
-// must be spelled out.
 func resolveRepositories(available []Repository, values []string) ([]string, error) {
 	var names []string
 	for _, value := range values {

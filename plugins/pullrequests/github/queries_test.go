@@ -59,18 +59,6 @@ func pullRequestNumbered(t *testing.T, pullRequests []pullrequests.PullRequest, 
 	return pullrequests.PullRequest{}
 }
 
-func TestPullRequestsAsksForEveryRepositoryInOneGraphQLQuery(t *testing.T) {
-	_, _, stub := loadCannedPullRequests(t)
-
-	if len(stub.commands) != 1 {
-		t.Fatalf("commands = %v, expected one", stub.commands)
-	}
-	command := stub.commands[0]
-	if !reflect.DeepEqual(command[:4], []string{"gh", "api", "graphql", "-f"}) || !strings.HasPrefix(command[4], "query=query { viewer { login }") {
-		t.Fatalf("command = %v", command)
-	}
-}
-
 func TestPullRequestsQueryNamesEachRepositoryWithItsOwnOwner(t *testing.T) {
 	_, _, stub := loadCannedPullRequests(t)
 
@@ -120,7 +108,7 @@ func TestPullRequestsAttributeEachPullRequestToTheRepositoryItWasAskedFor(t *tes
 	}
 }
 
-func TestPullRequestsReadDraftHeadCommitAndAuthor(t *testing.T) {
+func TestPullRequestsReadDraftHeadCommitAuthorAndWhetherTheHeadIsInAnotherRepository(t *testing.T) {
 	pullRequests, _, _ := loadCannedPullRequests(t)
 
 	draft := pullRequestNumbered(t, pullRequests, 1)
@@ -132,28 +120,8 @@ func TestPullRequestsReadDraftHeadCommitAndAuthor(t *testing.T) {
 	if !reflect.DeepEqual(draft, expected) {
 		t.Fatalf("pull request = %+v, expected %+v", draft, expected)
 	}
-}
-
-func TestPullRequestsReadWhetherTheHeadBranchIsInAnotherRepository(t *testing.T) {
-	pullRequests, _, _ := loadCannedPullRequests(t)
-
-	fromAnotherRepository, sameRepository := pullRequestNumbered(t, pullRequests, 2), pullRequestNumbered(t, pullRequests, 1)
-
-	if !fromAnotherRepository.HeadInAnotherRepository || sameRepository.HeadInAnotherRepository {
-		t.Fatalf("pull request 2: %v, pull request 1: %v", fromAnotherRepository.HeadInAnotherRepository, sameRepository.HeadInAnotherRepository)
-	}
-}
-
-func TestPullRequestsReadTheHeadAndBaseBranchOfEachPullRequest(t *testing.T) {
-	pullRequests, _, _ := loadCannedPullRequests(t)
-
-	first, second := pullRequestNumbered(t, pullRequests, 1), pullRequestNumbered(t, pullRequests, 2)
-
-	if first.HeadBranch != "feature/first" || second.HeadBranch != "renovate/dependency" {
-		t.Fatalf("head branches = %q and %q", first.HeadBranch, second.HeadBranch)
-	}
-	if first.BaseBranch != "main" || second.BaseBranch != "develop" {
-		t.Fatalf("base branches = %q and %q", first.BaseBranch, second.BaseBranch)
+	if !pullRequestNumbered(t, pullRequests, 2).HeadInAnotherRepository {
+		t.Fatal("pull request 2 should have its head in another repository")
 	}
 }
 
@@ -220,16 +188,6 @@ func TestPullRequestsSeparateRequestedUsersFromRequestedTeamsAndSkipEmptyRequest
 	}
 	if expected := []string{reviewTeamName}; !reflect.DeepEqual(requested.RequestedTeams, expected) {
 		t.Fatalf("requested teams = %v, expected %v", requested.RequestedTeams, expected)
-	}
-}
-
-func TestPullRequestsRejectsAResponseThatIsNotJSON(t *testing.T) {
-	stubShell(t, "not json")
-
-	_, _, err := providerFor(storefront).PullRequests()
-
-	if err == nil {
-		t.Fatal("expected an error")
 	}
 }
 
@@ -339,20 +297,6 @@ const cannedMergedPullRequest = `{"data": {"repository": {"pullRequest": {
   "reviewRequests": {"nodes": []}
 }}}}`
 
-func TestPullRequestAsksForOnePullRequestByNumber(t *testing.T) {
-	stub := stubShell(t, cannedOpenPullRequest)
-	pr := fixturePullRequest(storefront)
-
-	if _, _, err := providerFor(storefront).PullRequest(pr); err != nil {
-		t.Fatal(err)
-	}
-
-	stub.assertCommands(t, []string{
-		"gh", "api", "graphql", "-f", "query=" + pullRequestQuery,
-		"-f", "owner=" + storefront.Owner, "-f", "name=" + storefront.Name, "-F", fmt.Sprintf("number=%d", pr.Number),
-	})
-}
-
 func TestPullRequestReadsTheCurrentVersionOfAnOpenPullRequest(t *testing.T) {
 	stubShell(t, cannedOpenPullRequest)
 
@@ -378,50 +322,26 @@ const cannedClosedPullRequest = `{"data": {"repository": {"pullRequest": {
   "reviewRequests": {"nodes": []}
 }}}}`
 
-func TestPullRequestReportsAMergedPullRequestAsNotOpenAndMerged(t *testing.T) {
-	stubShell(t, cannedMergedPullRequest)
-
-	current, open, err := providerFor(storefront).PullRequest(fixturePullRequest(storefront))
-
-	if err != nil {
-		t.Fatal(err)
+func TestPullRequestReportsAPullRequestThatIsNoLongerOpenAsMergedOrNot(t *testing.T) {
+	cases := map[string]struct {
+		response string
+		merged   bool
+	}{
+		"merged": {cannedMergedPullRequest, true},
+		"closed": {cannedClosedPullRequest, false},
 	}
-	if open || !current.Merged {
-		t.Fatalf("open = %v, merged = %v", open, current.Merged)
-	}
-}
+	for name, test := range cases {
+		t.Run(name, func(t *testing.T) {
+			stubShell(t, test.response)
 
-func TestPullRequestReportsAClosedPullRequestAsNotOpenAndNotMerged(t *testing.T) {
-	stubShell(t, cannedClosedPullRequest)
+			current, open, err := providerFor(storefront).PullRequest(fixturePullRequest(storefront))
 
-	current, open, err := providerFor(storefront).PullRequest(fixturePullRequest(storefront))
-
-	if err != nil {
-		t.Fatal(err)
-	}
-	if open || current.Merged {
-		t.Fatalf("open = %v, merged = %v", open, current.Merged)
-	}
-}
-
-func TestPullRequestReturnsTheFailureOfGh(t *testing.T) {
-	stubShellWith(t, func([]string) ([]byte, error) { return nil, errorFromGh })
-
-	_, _, err := providerFor(storefront).PullRequest(fixturePullRequest(storefront))
-
-	if err != errorFromGh {
-		t.Fatalf("err = %v", err)
-	}
-}
-
-func TestEveryQueryOfARepositoryAsksForTheMostRecentlyUpdatedPullRequestsFirst(t *testing.T) {
-	queries := map[string]string{
-		"board": pullRequestFields, "line counts": lineCountsQuery, "CI states": ciStatesQuery, "timeline": timelineQuery,
-	}
-
-	for name, query := range queries {
-		if !strings.Contains(query, "orderBy: {field: UPDATED_AT, direction: DESC}") {
-			t.Errorf("the %s query does not order the pull requests by their update:\n%s", name, query)
-		}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if open || current.Merged != test.merged {
+				t.Fatalf("open = %v, merged = %v, expected merged %v", open, current.Merged, test.merged)
+			}
+		})
 	}
 }

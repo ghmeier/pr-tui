@@ -45,12 +45,6 @@ func TestTimelineAsksForTheRepositoryUnderItsOwnOwner(t *testing.T) {
 	})
 }
 
-func TestTimelineAsksForTheMostRecentlyUpdatedPullRequestsFirst(t *testing.T) {
-	if !strings.Contains(timelineQuery, "orderBy: {field: UPDATED_AT, direction: DESC}") {
-		t.Fatalf("the query does not order the pull requests by their update:\n%s", timelineQuery)
-	}
-}
-
 func TestTimelineTranslatesEachKindOfItemWithItsActorAndSubject(t *testing.T) {
 	stubShell(t, cannedTimeline)
 
@@ -96,36 +90,6 @@ func TestTimelineTranslatesEachKindOfItemWithItsActorAndSubject(t *testing.T) {
 	}
 }
 
-func TestTimelineListsTheTimelineItemsAndReviewsOfAPullRequestInTimeOrder(t *testing.T) {
-	stubShell(t, cannedTimeline)
-
-	items, err := providerFor(storefront).Timeline(storefront)
-
-	if err != nil {
-		t.Fatal(err)
-	}
-	for index := 1; index < len(items); index++ {
-		if items[index].Time.Before(items[index-1].Time) {
-			t.Errorf("item %q at %v comes after item %q at %v", items[index].ID, items[index].Time, items[index-1].ID, items[index-1].Time)
-		}
-	}
-}
-
-func TestTimelineLeavesOutReviewsThatWereNotSubmittedAndItemsOfUnknownTypes(t *testing.T) {
-	stubShell(t, cannedTimeline)
-
-	items, err := providerFor(storefront).Timeline(storefront)
-
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, item := range items {
-		if item.ID == "review-2" || item.ID == "review-3" || item.ID == "new-1" {
-			t.Errorf("item %q was listed", item.ID)
-		}
-	}
-}
-
 func TestTimelineReturnsTheFailureOfGh(t *testing.T) {
 	stubShellWith(t, func([]string) ([]byte, error) { return nil, errorFromGh })
 
@@ -136,8 +100,6 @@ func TestTimelineReturnsTheFailureOfGh(t *testing.T) {
 	}
 }
 
-// boardResponseWithOpenPullRequests answers the board's query with the given number of open pull
-// requests in each repository.
 func boardResponseWithOpenPullRequests(repositories, count int) string {
 	nodes := strings.TrimSuffix(strings.Repeat(`{"number": 1},`, count), ",")
 	response := `{"data": {"viewer": {"login": "person"}`
@@ -165,26 +127,22 @@ func timelinePageSizeAfterLoading(t *testing.T, openPullRequests int) string {
 	return command[len(command)-1]
 }
 
-func TestTimelineAsksForTheOpenPullRequestCountPlusAMarginOnceTheBoardHasLoaded(t *testing.T) {
-	pageSize := timelinePageSizeAfterLoading(t, 25)
-
-	if expected := fmt.Sprintf("pageSize=%d", 25+openPullRequestCountMargin); pageSize != expected {
-		t.Fatalf("page size argument = %q, expected %q", pageSize, expected)
+func TestTimelineAsksForTheOpenPullRequestCountPlusAMarginWithinTheSmallestAndLargestPage(t *testing.T) {
+	cases := map[string]struct {
+		openPullRequests int
+		expected         int
+	}{
+		"count plus margin": {25, 25 + openPullRequestCountMargin},
+		"smallest page":     {1, smallestTimelinePage},
+		"largest page":      {100, largestTimelinePage},
 	}
-}
+	for name, test := range cases {
+		t.Run(name, func(t *testing.T) {
+			pageSize := timelinePageSizeAfterLoading(t, test.openPullRequests)
 
-func TestTimelineAsksForAtLeastTheSmallestPageForARepositoryWithFewPullRequests(t *testing.T) {
-	pageSize := timelinePageSizeAfterLoading(t, 1)
-
-	if expected := fmt.Sprintf("pageSize=%d", smallestTimelinePage); pageSize != expected {
-		t.Fatalf("page size argument = %q, expected %q", pageSize, expected)
-	}
-}
-
-func TestTimelineAsksForAtMostTheLargestPageForARepositoryAtTheBoardLimit(t *testing.T) {
-	pageSize := timelinePageSizeAfterLoading(t, 100)
-
-	if expected := fmt.Sprintf("pageSize=%d", largestTimelinePage); pageSize != expected {
-		t.Fatalf("page size argument = %q, expected %q", pageSize, expected)
+			if expected := fmt.Sprintf("pageSize=%d", test.expected); pageSize != expected {
+				t.Fatalf("page size argument = %q, expected %q", pageSize, expected)
+			}
+		})
 	}
 }

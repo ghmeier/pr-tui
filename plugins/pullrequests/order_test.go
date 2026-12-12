@@ -8,11 +8,8 @@ import (
 	"time"
 )
 
-// orderFixtureTime is the update time of a pull request that changed at that hour of the day.
 func orderFixtureTime(hour int) time.Time { return time.Date(2026, 11, 10, hour, 0, 0, 0, time.UTC) }
 
-// orderedPullRequest is a ready pull request from someone else in the storefront repository, to
-// which a test applies the changes that put it in a tier.
 func orderedPullRequest(number, hour int, change func(*PullRequest)) PullRequest {
 	pr := PullRequest{
 		Repository: storefrontRepository, Number: number, Title: fmt.Sprintf("Pull request %d", number),
@@ -25,7 +22,6 @@ func orderedPullRequest(number, hour int, change func(*PullRequest)) PullRequest
 	return pr
 }
 
-// shownTitles are the titles of the provider's pull requests in the order the board lists them.
 func shownTitles(t *testing.T, provider *fakeProvider, order ...string) []string {
 	t.Helper()
 	model := newSetup(provider).withOrder(order...).started(t)

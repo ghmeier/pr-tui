@@ -17,17 +17,11 @@ var (
 	reviewTeamStyle = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("5"))
 )
 
-// The headers are also how other plugins ask for a column's loaded data through
-// Selection.Data.
 const (
 	linesHeader = "Lines"
-	// StateColumn is the header of the column of marks, which other plugins can add their own
-	// marks to by setting Column.Within to it.
 	StateColumn = "State"
 )
 
-// awaitsReviewFrom reports whether someone else's pull request has a review requested from
-// the viewer or from the review team. Without a review team, only the viewer counts.
 func (pr PullRequest) awaitsReviewFrom(viewer, reviewTeam string) bool {
 	if pr.Author == viewer {
 		return false
@@ -35,13 +29,10 @@ func (pr PullRequest) awaitsReviewFrom(viewer, reviewTeam string) bool {
 	return slices.Contains(pr.RequestedUsers, viewer) || pr.requestsTeam(reviewTeam)
 }
 
-// requestsTeam is false for an empty reviewTeam, which means no team is configured.
 func (pr PullRequest) requestsTeam(reviewTeam string) bool {
 	return reviewTeam != "" && slices.Contains(pr.RequestedTeams, reviewTeam)
 }
 
-// headerLabel is a pull request's label for the top of a screen, followed by the same marks the
-// State column shows, which follow the board as it reloads.
 func headerLabel(pr PullRequest, selection plugin.Selection) string {
 	label := ui.BoldStyle.Render(pr.Label())
 	if marks := selection.Latest().Cell(StateColumn); len(marks) > 0 {
@@ -50,9 +41,6 @@ func headerLabel(pr PullRequest, selection plugin.Selection) string {
 	return label
 }
 
-// stateMarks summarises the pull request as emoji: review state, whether it waits on the
-// viewer, merge queue and auto-merge, merge conflicts, then CI. The data is the loaded
-// CIState, or nil while it is still loading.
 func (row Row) stateMarks(reviewTeam string, data any) string {
 	pr := row.PullRequest
 	var marks []string
@@ -119,7 +107,6 @@ func (row Row) reviewSegments(reviewTeam string) []ui.Segment {
 	return segments
 }
 
-// lineCountCellSegments draws the loaded LineCount, or a placeholder while it is loading.
 func lineCountCellSegments(data any) []ui.Segment {
 	count, loaded := data.(LineCount)
 	if !loaded {
@@ -140,8 +127,6 @@ func (pr PullRequest) age() string {
 	return ui.AgeText(pr.UpdatedAt)
 }
 
-// columns are the board's own columns. Lines and State load slowly, so each fetches one
-// repository at a time and the table shows the pull requests without waiting for them.
 func (board *pullRequestBoard) columns() []plugin.Column {
 	return []plugin.Column{
 		{Header: "Repo", MaxWidth: 20, Cell: func(row plugin.Row, _ any) []ui.Segment {
@@ -189,8 +174,6 @@ func (board *pullRequestBoard) loadCIStates(rows []plugin.Row) []plugin.Fetch {
 	return fetchPerRepository(board.provider, rows, Provider.CIStates)
 }
 
-// fetchPerRepository makes one fetch for each repository that the rows belong to, so that a slow
-// repository does not hold up the others, and so that reloading one row asks for one repository.
 func fetchPerRepository[Value any](provider Provider, rows []plugin.Row, byURL func(Provider, Repository) (map[string]Value, error)) []plugin.Fetch {
 	var sources []Repository
 	for _, row := range rows {

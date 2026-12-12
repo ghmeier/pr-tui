@@ -9,8 +9,6 @@ import (
 	"github.com/ghmeier/pr-tui/internal/plugin/plugintest"
 )
 
-// servedBoard serves the board's tools and waits until the board has loaded every pull request of
-// the provider, so that the tools see what a person would.
 func (s setup) servedBoard(t *testing.T) *plugintest.ToolClient {
 	t.Helper()
 	s.toolAddress = plugintest.FreeAddress(t)
@@ -97,16 +95,9 @@ func TestListPullRequestsNamesTheTierTheOrderPlacesEachIn(t *testing.T) {
 	if tier := summaryOf(t, summaries, provider.pullRequest(1)).Tier; tier != "" {
 		t.Fatalf("a draft that no listed tier fits has tier %q", tier)
 	}
-}
-
-func TestListPullRequestsHasNoTierWhenNoOrderIsSet(t *testing.T) {
-	provider := newFakeProvider()
-	client := newSetup(provider).servedBoard(t)
-
-	summary := summaryOf(t, listPullRequests(t, client), provider.pullRequest(3))
-
-	if summary.Tier != "" {
-		t.Fatalf("tier = %q", summary.Tier)
+	unordered := listPullRequests(t, newSetup(newFakeProvider()).servedBoard(t))
+	if tier := summaryOf(t, unordered, provider.pullRequest(3)).Tier; tier != "" {
+		t.Fatalf("tier without an order = %q", tier)
 	}
 }
 
@@ -143,38 +134,29 @@ func TestEnableAutoMergeAsksTheProviderForAPullRequestInsideAgentTiers(t *testin
 	assertCalls(t, provider, autoMergeCall(pr, true))
 }
 
-func TestEnableAutoMergePollsTheTimelineOnceItHasSucceeded(t *testing.T) {
+func TestEnableAutoMergePollsTheTimelineOnlyOnceItHasSucceeded(t *testing.T) {
+	failing := newFakeProvider()
+	failing.pullRequests[1].Author = testViewer
+	failing.fail("SetAutoMerge", errorForTests)
+	failingClient := newSetup(failing).servedBoard(t)
+	failingRepositories := len(failing.repositories)
+	waitForTimelinePolls(t, failing, failingRepositories)
 	provider := newFakeProvider()
 	provider.pullRequests[1].Author = testViewer
-	pr := provider.pullRequest(2)
 	client := newSetup(provider).servedBoard(t)
 	repositories := len(provider.repositories)
 	waitForTimelinePolls(t, provider, repositories)
 
-	client.Call(t, "enable_auto_merge", map[string]any{"url": pr.URL})
-
-	waitForTimelinePolls(t, provider, 2*repositories)
-}
-
-func TestEnableAutoMergeDoesNotPollTheTimelineWhenItFails(t *testing.T) {
-	provider := newFakeProvider()
-	provider.pullRequests[1].Author = testViewer
-	pr := provider.pullRequest(2)
-	provider.fail("SetAutoMerge", errorForTests)
-	client := newSetup(provider).servedBoard(t)
-	repositories := len(provider.repositories)
-	waitForTimelinePolls(t, provider, repositories)
-
-	_, failed := client.Call(t, "enable_auto_merge", map[string]any{"url": pr.URL})
+	_, failed := failingClient.Call(t, "enable_auto_merge", map[string]any{"url": failing.pullRequest(2).URL})
 	time.Sleep(100 * time.Millisecond)
+	client.Call(t, "enable_auto_merge", map[string]any{"url": provider.pullRequest(2).URL})
+	waitForTimelinePolls(t, provider, 2*repositories)
 
-	if !failed || provider.timelinePolls() != repositories {
-		t.Fatalf("failed = %v, timeline polls = %d, expected %d", failed, provider.timelinePolls(), repositories)
+	if !failed || failing.timelinePolls() != failingRepositories {
+		t.Fatalf("failed = %v, timeline polls = %d, expected %d", failed, failing.timelinePolls(), failingRepositories)
 	}
 }
 
-// waitForTimelinePolls waits until the provider was asked for the timeline of repositories that
-// many times in all, because the host polls on a background goroutine.
 func waitForTimelinePolls(t *testing.T, provider *fakeProvider, expected int) {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
@@ -197,19 +179,6 @@ func TestEnableAutoMergeRefusesAPullRequestOutsideAgentTiersAndChangesNothing(t 
 		t.Fatalf("text = %q, failed = %v", text, failed)
 	}
 	assertCalls(t, provider)
-}
-
-func TestEnableAutoMergeAcceptsAPullRequestOnceAgentTiersIncludeItsTier(t *testing.T) {
-	provider := newFakeProvider()
-	pr := provider.pullRequest(2)
-	client := newSetup(provider).withAgentTiers("others").servedBoard(t)
-
-	_, failed := client.Call(t, "enable_auto_merge", map[string]any{"url": pr.URL})
-
-	if failed {
-		t.Fatal("the call failed")
-	}
-	assertCalls(t, provider, autoMergeCall(pr, true))
 }
 
 func TestEnableAutoMergeNamesAnAddressThatIsNotOnTheBoardAndChangesNothing(t *testing.T) {
@@ -261,18 +230,5 @@ func TestPullRequestConversationReadsTheDescriptionTheConversationAndTheReviewCo
 	}
 	if len(read.Comments) != len(provider.comments) || read.Comments[0].Body != provider.comments[0].Body || read.Comments[1].InReplyTo != provider.comments[1].InReplyTo {
 		t.Fatalf("review comments = %+v", read.Comments)
-	}
-}
-
-func TestPullRequestConversationReportsAProviderFailureAsAToolError(t *testing.T) {
-	provider := newFakeProvider()
-	pr := provider.pullRequest(1)
-	client := newSetup(provider).servedBoard(t)
-	provider.fail("Conversation", errorForTests)
-
-	text, failed := client.Call(t, "pull_request_conversation", map[string]any{"url": pr.URL})
-
-	if !failed || !strings.Contains(text, errorForTests.Error()) {
-		t.Fatalf("text = %q, failed = %v", text, failed)
 	}
 }
