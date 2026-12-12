@@ -455,12 +455,10 @@ func (m *Model) finishLoad(index int, rows []Row, generation int) []tea.Cmd {
 	for _, row := range rows {
 		keys[row.Key()] = true
 	}
-	for column, values := range board.data {
+	for _, values := range board.data {
 		for key := range values {
 			if !keys[key] {
-				delete(values, key)
-				delete(board.dataOrigins[column], key)
-				delete(board.restoredValues[column], key)
+				board.forgetData(key)
 			}
 		}
 	}

@@ -63,20 +63,15 @@ type boardSnapshot struct {
 	columns  map[string]map[string]any
 }
 
-// savedBoardsFile holds the boards' saved state and writes it to disk. Writes run on background
-// goroutines one at a time, and each writes the latest snapshots, so the order the commands that
-// start them run in does not matter and a burst of changes is written by few of them.
+// savedBoardsFile holds the boards' saved state and writes it to disk.
 type savedBoardsFile struct {
 	path string
-	// entries are the encoded boards, as read from the file and as last written. Only a write,
-	// which holds writing, touches them after the file is opened.
-	entries map[string]savedBoard
-	writing sync.Mutex
-
+	// entries are the encoded boards, as read from the file and as last written. Only a write
+	// touches them after the file is opened.
+	entries   map[string]savedBoard
 	mutex     sync.Mutex
 	snapshots map[string]boardSnapshot
-	// unwritten is true while the snapshots hold something the file does not.
-	unwritten bool
+	writer    stateWriter
 }
 
 // openSavedBoardsFile finds the boards state file of the configuration file and reads the entries
@@ -88,6 +83,7 @@ func openSavedBoardsFile(configurationPath string) *savedBoardsFile {
 		return nil
 	}
 	file := &savedBoardsFile{path: path, entries: map[string]savedBoard{}, snapshots: map[string]boardSnapshot{}}
+	file.writer.write = file.write
 	text, err := os.ReadFile(path)
 	if err != nil {
 		return file
@@ -103,26 +99,15 @@ func openSavedBoardsFile(configurationPath string) *savedBoardsFile {
 func (file *savedBoardsFile) remember(name string, snapshot boardSnapshot) tea.Cmd {
 	file.mutex.Lock()
 	file.snapshots[name] = snapshot
-	file.unwritten = true
 	file.mutex.Unlock()
-	return func() tea.Msg {
-		file.writeIfUnwritten()
-		return nil
-	}
+	return file.writer.changed()
 }
 
-// writeIfUnwritten encodes the snapshots and writes the file, unless the file already has them.
-// It encodes without holding the lock that the update loop takes, so saving never waits for the
-// disk. An encode or write failure is ignored, because the next change writes again.
-func (file *savedBoardsFile) writeIfUnwritten() {
-	file.writing.Lock()
-	defer file.writing.Unlock()
+// write encodes the snapshots taken since the last write and writes the file. It encodes without
+// holding the lock that the update loop takes, so saving never waits for the disk. An encode or
+// write failure is ignored, because the next change writes again.
+func (file *savedBoardsFile) write() {
 	file.mutex.Lock()
-	if !file.unwritten {
-		file.mutex.Unlock()
-		return
-	}
-	file.unwritten = false
 	snapshots := maps.Clone(file.snapshots)
 	clear(file.snapshots)
 	file.mutex.Unlock()
@@ -155,14 +140,6 @@ func encodeBoard(snapshot boardSnapshot) (savedBoard, bool) {
 	return entry, true
 }
 
-// entry returns what is saved of the named board.
-func (file *savedBoardsFile) entry(name string) (savedBoard, bool) {
-	file.writing.Lock()
-	defer file.writing.Unlock()
-	entry, found := file.entries[name]
-	return entry, found
-}
-
 // rememberBoards is, with rememberFeeds, what the interactive program does that Model does not: it
 // shows the rows that boards with a Restore saved last time, and starts saving them from now on.
 func (m *Model) rememberBoards(configurationPath string) {
@@ -175,12 +152,12 @@ func (m *Model) rememberBoards(configurationPath string) {
 	}
 	// The program ends without waiting for a write that is still pending, so the last one is made
 	// here.
-	m.shutdowns = append(m.shutdowns, m.boardsFile.writeIfUnwritten)
+	m.shutdowns = append(m.shutdowns, m.boardsFile.writer.writeIfUnwritten)
 	for _, board := range m.boards {
 		if board.spec.Restore == nil {
 			continue
 		}
-		if entry, found := m.boardsFile.entry(board.spec.Name); found {
+		if entry, found := m.boardsFile.entries[board.spec.Name]; found {
 			board.restore(entry)
 		}
 	}
