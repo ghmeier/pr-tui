@@ -119,15 +119,21 @@ func (board *pullRequestBoard) loadComments(pr PullRequest, load int) tea.Cmd {
 func (board *pullRequestBoard) sendComment(selection plugin.Selection, pr PullRequest, target CommentTarget, body string) tea.Cmd {
 	return func() tea.Msg {
 		err := board.provider.PostComment(pr, target, body)
-		posted := func() tea.Msg { return commentPostedMessage{url: pr.URL, target: target, body: body, err: err} }
+		posted := commentPostedMessage{url: pr.URL, target: target, body: body, err: err}
 		if err != nil {
 			notice := "Failed: " + ui.FirstLine(err) + " · the comment began: " + ui.FirstLineOfText(body)
-			return tea.BatchMsg{selection.Run(plugin.Effect{Notice: notice}), posted}
+			return withBoardEffect(selection, plugin.Effect{Notice: notice}, posted)
 		}
-		return tea.BatchMsg{selection.Run(plugin.Effect{
+		return withBoardEffect(selection, plugin.Effect{
 			Notice: "Comment posted on " + target.label(), RefreshRow: selection.Row, After: board.pollTimelineSoon(),
-		}), posted}
+		}, posted)
 	}
+}
+
+// withBoardEffect carries out an effect on the board and also delivers the message to the screen,
+// so that the outcome is reported even when the screen that asked has been closed.
+func withBoardEffect(selection plugin.Selection, effect plugin.Effect, message tea.Msg) tea.Msg {
+	return tea.BatchMsg{selection.Run(effect), func() tea.Msg { return message }}
 }
 
 // diffScreen shows a pull request's diff, file by file, with its review comments and the
@@ -158,9 +164,6 @@ type diffScreen struct {
 	rows      []viewRow
 	rowsKey   rowsKey
 	rowsBuilt bool
-	// drawn holds the lines of the selected file as drawn, and is emptied whenever the rows are
-	// laid out again, because the width, the layout, or the file may have changed.
-	drawn renderCache
 	// dataVersion changes whenever the files or the comment threads are replaced.
 	dataVersion int
 
@@ -337,7 +340,10 @@ func (screen *diffScreen) rebuildRows() {
 		}
 	}
 	screen.rowsKey, screen.rowsBuilt = key, true
-	screen.rows, screen.drag, screen.drawn = nil, nil, renderCache{}
+	screen.rows, screen.drag = nil, nil
+	if file, found := screen.selectedFile(); found {
+		file.drawn.forget()
+	}
 	defer func() {
 		if keptLine >= 0 {
 			screen.diffCursor = screen.rowForLine(keptLine)
@@ -528,13 +534,13 @@ func (screen *diffScreen) renderDiffRow(index, width int) string {
 	case row.isComment():
 		return ansi.Truncate("  "+row.comment, width, "…")
 	case !screen.showsSplit():
-		return partOf(file.renderWholeLine(row.left, width, &screen.drawn), row.part)
+		return partOf(file.renderWholeLine(row.left, width), row.part)
 	}
 	separator := splitSeparator
 	if index == screen.diffCursor && screen.cursorIsOnNewSide(index) {
 		separator = " " + ui.CursorMarker + " "
 	}
-	return partOf(file.renderSplitRow(splitRow{row.left, row.right}, width, separator, &screen.drawn), row.part)
+	return partOf(file.renderSplitRow(splitRow{row.left, row.right}, width, separator), row.part)
 }
 
 func partOf(lines []string, part int) string {

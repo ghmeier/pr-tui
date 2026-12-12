@@ -113,7 +113,7 @@ func TestSplitViewPadsEveryWrappedLineOfARowToTheFullWidth(t *testing.T) {
 	file := screen.files[0]
 	pair := file.splitRows[pairRowIndex]
 
-	lines := file.renderSplitRow(pair, screen.diffWidth(), " │ ", nil)
+	lines := file.renderSplitRow(pair, screen.diffWidth(), " │ ")
 
 	if len(lines) < 2 {
 		t.Fatalf("the fixture should wrap, got %d lines", len(lines))
@@ -131,7 +131,7 @@ func TestSplitViewShowsEachLineNumberOnTheFirstWrappedLineOnly(t *testing.T) {
 	pair := file.splitRows[pairRowIndex]
 	left, right := file.lines[pair.left], file.lines[pair.right]
 
-	lines := file.renderSplitRow(pair, screen.diffWidth(), " │ ", nil)
+	lines := file.renderSplitRow(pair, screen.diffWidth(), " │ ")
 
 	first := ansi.Strip(lines[0])
 	if !strings.Contains(first, fmt.Sprintf("%d ", left.oldNumber)) || !strings.Contains(first, fmt.Sprintf("%d ", right.newNumber)) {
@@ -358,5 +358,19 @@ func TestDiffScreenShowsTheAnswerToTheLatestCommentLoad(t *testing.T) {
 
 	if len(screen.threads) != 1 {
 		t.Fatalf("threads = %v", screen.threads)
+	}
+}
+
+func TestDiffScreenLeavesAConversationCommentToTheDescriptionScreen(t *testing.T) {
+	screen := wrappingScreen(wrapDiff(), false, 50, 30)
+
+	_, onConversation := screen.Update(commentPostedMessage{target: CommentTarget{Conversation: true}})
+	_, onLine := screen.Update(commentPostedMessage{target: CommentTarget{Path: "wrapped.txt", Line: 1}})
+
+	if onConversation != nil {
+		t.Fatal("the diff screen reacted to a conversation comment")
+	}
+	if onLine == nil {
+		t.Fatal("the diff screen did not reload the comments after a line comment")
 	}
 }

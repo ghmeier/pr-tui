@@ -87,7 +87,7 @@ func TestSplitViewPutsRemovedLineBesideItsReplacement(t *testing.T) {
 
 	rows := []string{}
 	for _, row := range file.splitRows[5:] {
-		rows = append(rows, strings.Join(strings.Fields(strings.Join(file.renderSplitRow(row, 60, " │ ", nil), "\n")), " "))
+		rows = append(rows, strings.Join(strings.Fields(strings.Join(file.renderSplitRow(row, 60, " │ "), "\n")), " "))
 	}
 
 	expected := []string{"1 unchanged │ 1 unchanged", "2 -removed │ 2 +added", "│ 3 +added again"}

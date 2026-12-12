@@ -54,13 +54,11 @@ func (board *pullRequestBoard) updateDescription(selection plugin.Selection, des
 	pr := pullRequestOf(selection)
 	return func() tea.Msg {
 		err := board.provider.SaveDescription(pr, description)
-		saved := func() tea.Msg {
-			return descriptionSavedMessage{pullRequest: pr, description: description, err: err}
-		}
+		saved := descriptionSavedMessage{pullRequest: pr, description: description, err: err}
 		if err == nil {
-			return saved()
+			return saved
 		}
-		return tea.BatchMsg{selection.Run(plugin.Effect{Notice: "Failed: " + ui.FirstLine(err)}), saved}
+		return withBoardEffect(selection, plugin.Effect{Notice: "Failed: " + ui.FirstLine(err)}, saved)
 	}
 }
 
