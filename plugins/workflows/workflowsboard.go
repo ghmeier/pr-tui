@@ -84,9 +84,10 @@ func loadWorkflows(provider Provider, configured section) ([]plugin.Row, error) 
 	return rowsOf(workflows, func(workflow Workflow) plugin.Row { return WorkflowRow{Workflow: workflow} }), nil
 }
 
-// fetchLastRuns makes one fetch for each repository, so that a slow repository leaves only its
-// own cells loading. A fetch asks for the repository's recent runs once, which answers for most
-// workflows, and asks for the latest run of only the workflows that had none among them.
+// fetchLastRuns makes two fetches for each repository, so that a slow repository leaves only its
+// own cells loading. The first delivers the workflows that the repository's recent runs answer,
+// which is most of them. The second looks up the latest run of each workflow that had none among
+// them, which takes longer, so that those lookups do not hold back the first fetch's cells.
 func fetchLastRuns(provider Provider, fallbacks *latestRunFallbacks, rows []plugin.Row) []plugin.Fetch {
 	var repositories []Repository
 	rowsByRepository := map[Repository][]plugin.Row{}
@@ -97,19 +98,38 @@ func fetchLastRuns(provider Provider, fallbacks *latestRunFallbacks, rows []plug
 		}
 		rowsByRepository[repository] = append(rowsByRepository[repository], row)
 	}
-	fetches := make([]plugin.Fetch, len(repositories))
-	for index, repository := range repositories {
-		fetches[index] = func() (map[string]any, error) {
-			return lastRunsOf(provider, fallbacks, repository, rowsByRepository[repository])
-		}
+	var fetches []plugin.Fetch
+	for _, repository := range repositories {
+		// Both fetches need the recent runs, and the provider is asked once for them.
+		recent := sync.OnceValues(func() (map[string]Run, error) { return provider.LatestRuns(repository) })
+		repositoryRows := rowsByRepository[repository]
+		fetches = append(fetches,
+			func() (map[string]any, error) { return lastRunsFromRecentRuns(recent, repositoryRows) },
+			func() (map[string]any, error) { return lastRunsFromLookups(recent, fallbacks, repositoryRows) },
+		)
 	}
 	return fetches
 }
 
-// lastRunsOf loads the last run of the rows' workflows, which all belong to the repository. A
-// workflow whose own lookup fails is left out, so that it alone stays unloaded.
-func lastRunsOf(provider Provider, fallbacks *latestRunFallbacks, repository Repository, rows []plugin.Row) (map[string]any, error) {
-	recent, err := provider.LatestRuns(repository)
+// lastRunsFromRecentRuns loads the last run of the rows' workflows that the recent runs include.
+func lastRunsFromRecentRuns(recent func() (map[string]Run, error), rows []plugin.Row) (map[string]any, error) {
+	runs, err := recent()
+	if err != nil {
+		return nil, err
+	}
+	values := map[string]any{}
+	for _, row := range rows {
+		if run, found := runs[row.(WorkflowRow).Workflow.File]; found {
+			values[row.Key()] = lastRun{run: run, exists: true}
+		}
+	}
+	return values, nil
+}
+
+// lastRunsFromLookups loads the last run of the rows' workflows that the recent runs do not
+// include. A workflow whose own lookup fails is left out, so that it alone stays unloaded.
+func lastRunsFromLookups(recent func() (map[string]Run, error), fallbacks *latestRunFallbacks, rows []plugin.Row) (map[string]any, error) {
+	runs, err := recent()
 	if err != nil {
 		return nil, err
 	}
@@ -118,8 +138,7 @@ func lastRunsOf(provider Provider, fallbacks *latestRunFallbacks, repository Rep
 	var group sync.WaitGroup
 	for index, row := range rows {
 		workflow := row.(WorkflowRow).Workflow
-		if run, found := recent[workflow.File]; found {
-			latest[index], answered[index] = lastRun{run: run, exists: true}, true
+		if _, found := runs[workflow.File]; found {
 			continue
 		}
 		group.Go(func() { latest[index], answered[index] = fallbacks.latestRun(workflow) })
@@ -152,7 +171,7 @@ const latestRunAnswerLifetime = time.Hour
 
 // concurrentLatestRunLookups bounds the lookups of workflows that are missing from the recent
 // runs, because each one is a request and a repository can have many such workflows.
-const concurrentLatestRunLookups = 4
+const concurrentLatestRunLookups = 8
 
 type latestRunAnswer struct {
 	latest   lastRun

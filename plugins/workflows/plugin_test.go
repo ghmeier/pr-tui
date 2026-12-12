@@ -719,3 +719,48 @@ func TestFacetOfAMergeQueueSectionNarrowsByRepository(t *testing.T) {
 
 	assertShows(t, model, "Repository", "acme/storefront", "acme/billing")
 }
+
+// heldLatestRuns holds every LatestRun lookup until release is closed.
+type heldLatestRuns struct {
+	Provider
+	release chan struct{}
+}
+
+func (held *heldLatestRuns) LatestRun(workflow Workflow) (Run, bool, error) {
+	<-held.release
+	return held.Provider.LatestRun(workflow)
+}
+
+func TestLastRunColumnDeliversTheWorkflowsOfRecentRunsWithoutWaitingForTheOthersLookups(t *testing.T) {
+	fake := newFakeProvider()
+	checks := fake.workflows[storefrontRepository][1]
+	deploy := fake.workflows[storefrontRepository][0]
+	fake.outsideRecentRuns[latestRunKey(checks)] = true
+	held := &heldLatestRuns{Provider: fake, release: make(chan struct{})}
+	rows := []plugin.Row{WorkflowRow{Workflow: deploy}, WorkflowRow{Workflow: checks}}
+	board := workflowsBoard(held, section{title: "All", repositories: []Repository{storefrontRepository}})
+	fetches := board.Columns[3].Load(rows)
+
+	if len(fetches) != 2 {
+		t.Fatalf("the column made %d fetches, expected the recent runs and the lookups", len(fetches))
+	}
+	fromRecentRuns, err := fetches[0]()
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, delivered := fromRecentRuns[WorkflowRow{Workflow: deploy}.Key()]; !delivered || len(fromRecentRuns) != 1 {
+		t.Fatalf("the first fetch delivered %v, expected only the deploy workflow", fromRecentRuns)
+	}
+	close(held.release)
+	fromLookups, err := fetches[1]()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, delivered := fromLookups[WorkflowRow{Workflow: checks}.Key()]; !delivered || len(fromLookups) != 1 {
+		t.Fatalf("the second fetch delivered %v, expected only the checks workflow", fromLookups)
+	}
+	if lookups := fake.recentRunRepositories(); len(lookups) != 1 {
+		t.Fatalf("recent runs were asked for %d times by the two fetches, expected once", len(lookups))
+	}
+}
