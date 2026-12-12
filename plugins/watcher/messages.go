@@ -25,7 +25,7 @@ func messageAction(loop *turnLoop, prefill func(row plugin.Row) string) plugin.A
 						return selection.Run(plugin.Effect{Notice: "Nothing sent"})
 					}
 					loop.sendMessage(text)
-					return selection.Run(plugin.Effect{Notice: sentNotice(loop)})
+					return selection.Run(plugin.Effect{Notice: sentNotice(loop), Then: wakeChat})
 				},
 			}}
 		},
@@ -48,6 +48,7 @@ func commentAction(loop *turnLoop) plugin.Action {
 			text := comment.Message()
 			return plugin.Effect{
 				Notice: sentNotice(loop),
+				After:  wakeChat,
 				Command: func() error {
 					loop.sendMessage(text)
 					return nil

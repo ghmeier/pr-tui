@@ -117,9 +117,9 @@ func newTurnLoop(provider Provider, maxTurnsPerHour int, ignoredEvents []ignored
 	}
 }
 
-// receive queues the events worth waking for. The goroutine starts with the first of them, so a
-// program that never gets an event never runs it.
-func (loop *turnLoop) receive(events []plugin.Event) {
+// receive queues the events worth waking for and reports whether it queued any. The goroutine
+// starts with the first of them, so a program that never gets an event never runs it.
+func (loop *turnLoop) receive(events []plugin.Event) bool {
 	var interesting []plugin.Event
 	for _, event := range events {
 		if loop.isInteresting(event) && (loop.inScope == nil || loop.inScope(event)) {
@@ -127,7 +127,7 @@ func (loop *turnLoop) receive(events []plugin.Event) {
 		}
 	}
 	if len(interesting) == 0 {
-		return
+		return false
 	}
 	loop.mutex.Lock()
 	loop.queued = append(loop.queued, interesting...)
@@ -139,6 +139,7 @@ func (loop *turnLoop) receive(events []plugin.Event) {
 	loop.receivedEvents += len(interesting)
 	loop.mutex.Unlock()
 	loop.signal(loop.wake)
+	return true
 }
 
 // sendMessage queues text from the person. It starts a turn without waiting for the quiet period
@@ -194,6 +195,14 @@ func (loop *turnLoop) currentVersion() int {
 	loop.mutex.Lock()
 	defer loop.mutex.Unlock()
 	return loop.version
+}
+
+// hasWork says whether the chat has something to watch for: a turn that is running, or events and
+// messages that a turn will take, which only happens while waking is not paused.
+func (loop *turnLoop) hasWork() bool {
+	loop.mutex.Lock()
+	defer loop.mutex.Unlock()
+	return loop.working || (!loop.paused && (len(loop.queued) > 0 || len(loop.messages) > 0))
 }
 
 // pauseState says whether waking is paused, and since when.
