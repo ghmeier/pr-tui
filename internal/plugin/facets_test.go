@@ -10,6 +10,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/ghmeier/pr-tui/internal/plugin/plugintest"
+	"github.com/ghmeier/pr-tui/internal/ui"
 )
 
 func boardWithFacets(rows []Row, facets ...Facet) Board {
@@ -500,5 +501,49 @@ func TestABoardMayTakeAMultipleFacetsOptionsFromItsRows(t *testing.T) {
 
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+// boardWithManyFacetOptions is a grocery board whose one facet has more options than a short
+// terminal has lines.
+func boardWithManyFacetOptions(optionCount int) (Board, []string) {
+	var options []FacetOption
+	var labels []string
+	for number := range optionCount {
+		label := fmt.Sprintf("choice-%02d", number)
+		options = append(options, FacetOption{Value: label, Label: label})
+		labels = append(labels, label)
+	}
+	board := groceryBoard(newRowSource(groceries()...))
+	board.Facets = []Facet{{Title: "Many", Options: options, Value: func(row Row) string { return row.(fakeRow).group }}}
+	return board, labels
+}
+
+func TestFilterMenuTallerThanTheTerminalStaysWithinTheTerminalHeight(t *testing.T) {
+	board, _ := boardWithManyFacetOptions(40)
+	model := modelForBoard(t, board)
+	plugintest.Resize(t, model, 100, 20)
+
+	plugintest.Press(t, model, "f")
+	opened := len(lines(model))
+	plugintest.Press(t, model, slices.Repeat([]string{"down"}, 30)...)
+	scrolled := len(lines(model))
+
+	if opened > model.height || scrolled > model.height {
+		t.Fatalf("the view has %d and then %d lines in a terminal of %d", opened, scrolled, model.height)
+	}
+}
+
+func TestFilterMenuTallerThanTheTerminalShowsTheOptionUnderTheCursor(t *testing.T) {
+	board, labels := boardWithManyFacetOptions(40)
+	model := modelForBoard(t, board)
+	plugintest.Resize(t, model, 100, 20)
+
+	plugintest.Press(t, model, "f")
+	plugintest.Press(t, model, slices.Repeat([]string{"down"}, 30)...)
+
+	marked := slices.IndexFunc(lines(model), func(line string) bool { return strings.Contains(line, ansi.Strip(ui.CursorMarker)) })
+	if marked < 0 || !strings.Contains(lines(model)[marked], labels[30]) {
+		t.Fatalf("the cursor is not on %q:\n%s", labels[30], screenText(model))
 	}
 }

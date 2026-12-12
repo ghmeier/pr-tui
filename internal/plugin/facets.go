@@ -149,8 +149,12 @@ func optionAt(facets []facetState, position int) (facetState, FacetOption, bool)
 	return facetState{}, FacetOption{}, false
 }
 
-func filterMenu(facets []facetState, cursor int) string {
+// filterMenu draws the facets with their options and the position of the cursor. It takes at most
+// the given number of lines, border included. When the options do not fit, the ones around the
+// cursor are shown, as in a menu choice, and the rest scroll into view.
+func filterMenu(facets []facetState, cursor int, height int) string {
 	lines := []string{ui.BoldStyle.Render("Filters")}
+	cursorLine := 0
 	position := 0
 	for _, state := range facets {
 		title := ui.BoldStyle.Render(state.facet.Title)
@@ -162,6 +166,7 @@ func filterMenu(facets []facetState, cursor int) string {
 			marker, key := " ", " "
 			if position == cursor {
 				marker = ui.CursorMarker
+				cursorLine = len(lines)
 			}
 			if position < numberKeyCount {
 				key = ui.KeyStyle.Render(strconv.Itoa(position + 1))
@@ -170,8 +175,13 @@ func filterMenu(facets []facetState, cursor int) string {
 			position++
 		}
 	}
-	lines = append(lines, "", "  "+ui.HelpLine("↑/↓", "move", "space", "toggle", "esc", "close"))
-	return ui.MenuStyle.Render(strings.Join(lines, "\n"))
+	footer := []string{"", "  " + ui.HelpLine("↑/↓", "move", "space", "toggle", "esc", "close")}
+	room := max(height-ui.MenuStyle.GetVerticalFrameSize()-len(footer), 1)
+	if len(lines) > room {
+		first := max(min(cursorLine-room/2, len(lines)-room), 0)
+		lines = lines[first : first+room]
+	}
+	return ui.MenuStyle.Render(strings.Join(append(lines, footer...), "\n"))
 }
 
 // handleFilterKey changes the selection for a key of the filter menu and reports whether the

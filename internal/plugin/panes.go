@@ -72,7 +72,11 @@ func (m *Model) aboveLines(tabIndex int) []string {
 		sections = append(sections, facetSummary(m.boards[boards[0]].facets))
 	}
 	if m.mode == filterMode && tabIndex == m.currentTab() {
-		sections = append(sections, filterMenu(m.current().facets, m.current().menuCursor))
+		shown := 0
+		for _, section := range sections {
+			shown += strings.Count(section, "\n") + 1
+		}
+		sections = append(sections, filterMenu(m.current().facets, m.current().menuCursor, m.height-linesBelowPanes-shown-m.minimumBoardLines(tabIndex)))
 	}
 	if m.menuOpen() && len(m.screens) == 0 && tabIndex == m.currentTab() {
 		sections = append(sections, m.menuView())
@@ -82,6 +86,20 @@ func (m *Model) aboveLines(tabIndex int) []string {
 		lines = append(lines, strings.Split(section, "\n")...)
 	}
 	return lines
+}
+
+// minimumBoardLines are the lines the boards of a tab need at the least, which a menu above them
+// leaves free: a header and a row for each grid row of panes, and the title and summary of each
+// pane when the tab has several boards.
+func (m *Model) minimumBoardLines(tabIndex int) int {
+	boards := len(m.tabs[tabIndex].boards)
+	columns := min(boards, max(1, m.width/minimumPaneWidth))
+	gridRows := (boards + columns - 1) / columns
+	perPane := 2
+	if boards > 1 {
+		perPane += 2
+	}
+	return gridRows * perPane
 }
 
 // panesOf lays the boards of a tab out in a grid of rows and columns that fills the space
