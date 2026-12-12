@@ -292,6 +292,25 @@ func TestStatusLineShowsTheCurrentDelayOfABusyAndAQuietBoard(t *testing.T) {
 	}
 }
 
+func TestStatusLineSaysRefreshingWhileALoadAfterTheFirstIsInFlight(t *testing.T) {
+	source := newRowSource(groceries()...)
+	model := modelForBoard(t, groceryBoard(source))
+	updated := statusLine(model)
+
+	_, command := model.Update(plugintest.KeyMessage("r"))
+
+	status := statusLine(model)
+	if !strings.Contains(status, "refreshing…") || strings.Contains(status, "updated") {
+		t.Fatalf("status line = %q while loading, was %q", status, updated)
+	}
+
+	plugintest.Settle(t, model, command)
+
+	if status := statusLine(model); !strings.Contains(status, "updated") || strings.Contains(status, "refreshing…") {
+		t.Fatalf("status line = %q after the load landed", status)
+	}
+}
+
 func TestRefreshAskedForWhileTheBoardLoadsStartsOneMoreLoadWhenItFinishes(t *testing.T) {
 	source := newRowSource(groceries()...)
 	model := modelForBoard(t, groceryBoard(source))
