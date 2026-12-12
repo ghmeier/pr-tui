@@ -401,3 +401,20 @@ func TestPromptSaysHowManyEventsWereDroppedOnlyWhenSomeWere(t *testing.T) {
 		t.Fatalf("prompt = %q", withoutDropped)
 	}
 }
+
+func TestPromptGivesTheDateOfAnEventFromAnotherDayOnly(t *testing.T) {
+	fixture := newHarness(t, 30)
+	sameDay := replyEvent("a reply from today.")
+	sameDay.Time = fixture.start.Add(-time.Minute)
+	earlier := replyEvent("a reply from the day before.")
+	earlier.Time = fixture.start.Add(-24 * time.Hour)
+
+	prompt := promptFor(fixture.start, []plugin.Event{sameDay, earlier}, nil, 0)
+
+	if expected := sameDay.Time.Local().Format("15:04:05") + " " + sameDay.Kind; !strings.Contains(prompt, "\n"+expected) {
+		t.Fatalf("prompt lacks the time alone for the same-day event %q:\n%s", expected, prompt)
+	}
+	if expected := earlier.Time.Local().Format("2006-01-02 15:04:05") + " " + earlier.Kind; !strings.Contains(prompt, "\n"+expected) {
+		t.Fatalf("prompt lacks the date for the earlier event %q:\n%s", expected, prompt)
+	}
+}

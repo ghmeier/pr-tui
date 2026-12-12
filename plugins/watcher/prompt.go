@@ -67,7 +67,7 @@ func promptFor(now time.Time, events []plugin.Event, messages []string, droppedE
 		prompt.WriteString("These events happened on the board:\n\n")
 	}
 	for _, event := range events {
-		fmt.Fprintf(&prompt, "%s %s %s\n", event.Time.Local().Format("15:04:05"), event.Kind, event.Summary)
+		fmt.Fprintf(&prompt, "%s %s %s\n", eventTime(event.Time, now), event.Kind, event.Summary)
 		if detail := strings.TrimSpace(event.Detail); detail != "" {
 			for _, line := range strings.Split(detail, "\n") {
 				fmt.Fprintf(&prompt, "    %s\n", line)
@@ -76,4 +76,14 @@ func promptFor(now time.Time, events []plugin.Event, messages []string, droppedE
 	}
 	prompt.WriteString("\nUse the prs tools to look closer before acting.\n")
 	return prompt.String()
+}
+
+// eventTime formats when an event happened. An event from another day than the prompt's time, such
+// as one that appeared while prs was closed, also gives its date.
+func eventTime(at, now time.Time) string {
+	const dateLayout = "2006-01-02"
+	if at.Local().Format(dateLayout) == now.Local().Format(dateLayout) {
+		return at.Local().Format("15:04:05")
+	}
+	return at.Local().Format(dateLayout + " 15:04:05")
 }
