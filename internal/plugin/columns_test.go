@@ -243,8 +243,8 @@ func TestColumnValueFromAnOlderLoadDoesNotReplaceOneFromANewerLoad(t *testing.T)
 	model := modelForBoard(t, boardWithStock(rows, func([]Row) []Fetch { return nil }))
 	column := len(model.current().spec.Columns) - 1
 
-	plugintest.Send(t, model, columnLoadedMessage{board: 0, generation: 5, column: column, values: map[string]any{rows[0].Key(): "newer"}})
-	plugintest.Send(t, model, columnLoadedMessage{board: 0, generation: 4, column: column, values: map[string]any{rows[0].Key(): "older"}})
+	plugintest.Send(t, model, columnLoadedMessage{board: 0, origin: fetchOrigin{generation: 5}, column: column, values: map[string]any{rows[0].Key(): "newer"}})
+	plugintest.Send(t, model, columnLoadedMessage{board: 0, origin: fetchOrigin{generation: 4}, column: column, values: map[string]any{rows[0].Key(): "older"}})
 
 	if stockCell(model, 0) != "newer" {
 		t.Fatalf("cell = %q", stockCell(model, 0))
@@ -256,8 +256,36 @@ func TestColumnValueFromANewerLoadReplacesOneFromAnOlderLoad(t *testing.T) {
 	model := modelForBoard(t, boardWithStock(rows, func([]Row) []Fetch { return nil }))
 	column := len(model.current().spec.Columns) - 1
 
-	plugintest.Send(t, model, columnLoadedMessage{board: 0, generation: 4, column: column, values: map[string]any{rows[0].Key(): "older"}})
-	plugintest.Send(t, model, columnLoadedMessage{board: 0, generation: 5, column: column, values: map[string]any{rows[0].Key(): "newer"}})
+	plugintest.Send(t, model, columnLoadedMessage{board: 0, origin: fetchOrigin{generation: 4}, column: column, values: map[string]any{rows[0].Key(): "older"}})
+	plugintest.Send(t, model, columnLoadedMessage{board: 0, origin: fetchOrigin{generation: 5}, column: column, values: map[string]any{rows[0].Key(): "newer"}})
+
+	if stockCell(model, 0) != "newer" {
+		t.Fatalf("cell = %q", stockCell(model, 0))
+	}
+}
+
+func TestColumnValueFromAnEarlierFetchOfTheSameLoadDoesNotReplaceOneFromALaterFetch(t *testing.T) {
+	rows := groceries()
+	model := modelForBoard(t, boardWithStock(rows, func([]Row) []Fetch { return nil }))
+	column := len(model.current().spec.Columns) - 1
+	load := model.current().loadGeneration
+
+	plugintest.Send(t, model, columnLoadedMessage{board: 0, origin: fetchOrigin{generation: load, sequence: 20}, column: column, values: map[string]any{rows[0].Key(): "newer"}})
+	plugintest.Send(t, model, columnLoadedMessage{board: 0, origin: fetchOrigin{generation: load, sequence: 10}, column: column, values: map[string]any{rows[0].Key(): "older"}})
+
+	if stockCell(model, 0) != "newer" {
+		t.Fatalf("cell = %q", stockCell(model, 0))
+	}
+}
+
+func TestColumnValueFromALaterFetchReplacesOneFromAnEarlierFetchOfTheSameLoad(t *testing.T) {
+	rows := groceries()
+	model := modelForBoard(t, boardWithStock(rows, func([]Row) []Fetch { return nil }))
+	column := len(model.current().spec.Columns) - 1
+	load := model.current().loadGeneration
+
+	plugintest.Send(t, model, columnLoadedMessage{board: 0, origin: fetchOrigin{generation: load, sequence: 10}, column: column, values: map[string]any{rows[0].Key(): "older"}})
+	plugintest.Send(t, model, columnLoadedMessage{board: 0, origin: fetchOrigin{generation: load, sequence: 20}, column: column, values: map[string]any{rows[0].Key(): "newer"}})
 
 	if stockCell(model, 0) != "newer" {
 		t.Fatalf("cell = %q", stockCell(model, 0))
@@ -269,8 +297,8 @@ func TestColumnValueOfAnotherRowIsKeptWhenOneRowHasANewerValue(t *testing.T) {
 	model := modelForBoard(t, boardWithStock(rows, func([]Row) []Fetch { return nil }))
 	column := len(model.current().spec.Columns) - 1
 
-	plugintest.Send(t, model, columnLoadedMessage{board: 0, generation: 5, column: column, values: map[string]any{rows[0].Key(): "newer"}})
-	plugintest.Send(t, model, columnLoadedMessage{board: 0, generation: 4, column: column, values: map[string]any{rows[0].Key(): "older", rows[1].Key(): "only value"}})
+	plugintest.Send(t, model, columnLoadedMessage{board: 0, origin: fetchOrigin{generation: 5}, column: column, values: map[string]any{rows[0].Key(): "newer"}})
+	plugintest.Send(t, model, columnLoadedMessage{board: 0, origin: fetchOrigin{generation: 4}, column: column, values: map[string]any{rows[0].Key(): "older", rows[1].Key(): "only value"}})
 
 	if stockCell(model, 0) != "newer" || stockCell(model, 1) != "only value" {
 		t.Fatalf("cells = %q, %q", stockCell(model, 0), stockCell(model, 1))

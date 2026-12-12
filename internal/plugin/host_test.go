@@ -465,3 +465,27 @@ func TestShutdownRunsTheFunctionsPluginsRegisteredInOrder(t *testing.T) {
 		t.Fatalf("order = %v", order)
 	}
 }
+
+func TestInteractiveModelRejectsAConfigurationWithoutBoardsAndNamesTheFileOnce(t *testing.T) {
+	host, err := buildHost(t, `plugins = []`)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = host.InteractiveModel()
+
+	assertRejectedNamingTheFileOnce(t, err, "no enabled plugin adds a board")
+}
+
+func TestInteractiveModelIsBuiltWhenAnEnabledPluginAddsABoard(t *testing.T) {
+	host, err := buildHost(t, `plugins = ["fake"]`, boardPlugin("fake", groceryBoard(newRowSource(groceries()...))))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	model, err := host.InteractiveModel()
+
+	if err != nil || model == nil {
+		t.Fatalf("model = %v, err = %v", model, err)
+	}
+}

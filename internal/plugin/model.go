@@ -33,11 +33,11 @@ type (
 		err        error
 	}
 	columnLoadedMessage struct {
-		board      int
-		generation int
-		column     int
-		values     map[string]any
-		err        error
+		board  int
+		origin fetchOrigin
+		column int
+		values map[string]any
+		err    error
 	}
 	// effectMessage asks the host to carry out an effect for a board, as an action's effect
 	// would be.
@@ -161,15 +161,15 @@ func (host *Host) Model() *Model {
 	model := &Model{refreshInterval: host.file.RefreshInterval, now: time.Now, width: 120, height: 30, textCommand: host.file.Editor.TextCommand, events: host.events, tools: newToolHub(host), shutdowns: host.shutdowns}
 	for index, spec := range host.boards {
 		next := &boardState{
-			spec:            spec,
-			owner:           host.boardOwners[index],
-			index:           index,
-			data:            make([]map[string]any, len(spec.Columns)),
-			dataGenerations: make([]map[string]int, len(spec.Columns)),
+			spec:        spec,
+			owner:       host.boardOwners[index],
+			index:       index,
+			data:        make([]map[string]any, len(spec.Columns)),
+			dataOrigins: make([]map[string]fetchOrigin, len(spec.Columns)),
 		}
 		for column := range next.data {
 			next.data[column] = map[string]any{}
-			next.dataGenerations[column] = map[string]int{}
+			next.dataOrigins[column] = map[string]fetchOrigin{}
 		}
 		for _, facet := range spec.Facets {
 			next.facets = append(next.facets, newFacetState(facet))
@@ -182,6 +182,15 @@ func (host *Host) Model() *Model {
 	}
 	host.model = model
 	return model
+}
+
+// InteractiveModel builds the model for the interactive program, which has nothing to show without
+// a board, so it is an error when no enabled plugin registered one.
+func (host *Host) InteractiveModel() (*Model, error) {
+	if len(host.boards) == 0 {
+		return nil, fmt.Errorf("%s: no enabled plugin adds a board; add one to plugins", host.path)
+	}
+	return host.Model(), nil
 }
 
 // tabFor finds the tab the board at the given index belongs in, adding the board to it. A
@@ -407,9 +416,11 @@ func (m *Model) fetchCommands(index int, rows []Row, generation int) []tea.Cmd {
 			continue
 		}
 		for _, fetch := range column.Load(slices.Clone(rows)) {
+			board.fetchesStarted++
+			origin := fetchOrigin{generation: generation, sequence: board.fetchesStarted}
 			commands = append(commands, func() tea.Msg {
 				values, err := fetch()
-				return columnLoadedMessage{board: index, generation: generation, column: columnIndex, values: values, err: err}
+				return columnLoadedMessage{board: index, origin: origin, column: columnIndex, values: values, err: err}
 			})
 		}
 	}
@@ -419,7 +430,7 @@ func (m *Model) fetchCommands(index int, rows []Row, generation int) []tea.Cmd {
 // finishLoad shows freshly loaded rows and returns the commands that fetch their column data.
 func (m *Model) finishLoad(index int, rows []Row, generation int) []tea.Cmd {
 	board := m.boards[index]
-	board.notice = ""
+	board.clearNotice()
 	events := board.changesOfLoad(board.loaded, rows, m.now())
 	board.baselined = true
 	board.loaded = rows
@@ -434,7 +445,7 @@ func (m *Model) finishLoad(index int, rows []Row, generation int) []tea.Cmd {
 		for key := range values {
 			if !keys[key] {
 				delete(values, key)
-				delete(board.dataGenerations[column], key)
+				delete(board.dataOrigins[column], key)
 			}
 		}
 	}
@@ -612,9 +623,7 @@ func (m *Model) dismissNotice() {
 	if top := len(m.screens) - 1; top >= 0 {
 		index = m.screenBoards[top]
 	}
-	if board := m.boards[index]; board.running == 0 && board.notice != writingNotice {
-		board.notice = ""
-	}
+	m.boards[index].clearNotice()
 }
 
 // finishCommand shows the outcome of a command that an effect started, and starts the reload
@@ -634,9 +643,11 @@ func (m *Model) finishCommand(message commandFinishedMessage) tea.Cmd {
 }
 
 // reloadAfterEffect reloads the row when there is one and the board can reload a single row,
-// and otherwise the whole board.
+// and otherwise the whole board. A board that is loading gets a whole-board load after the running
+// one instead, because that load read its rows before the effect and would otherwise replace the
+// reloaded row with the old one.
 func (m *Model) reloadAfterEffect(index int, row Row, keepNotice bool) tea.Cmd {
-	if row != nil && m.boards[index].spec.Reload != nil {
+	if row != nil && m.boards[index].spec.Reload != nil && !m.boards[index].loading {
 		return m.reloadRow(index, row, keepNotice)
 	}
 	return m.requestLoad(index)

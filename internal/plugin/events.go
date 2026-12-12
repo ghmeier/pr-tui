@@ -171,11 +171,11 @@ func (board *boardState) changesOfRow(previous, current Row, now time.Time) []Ev
 	return board.completed(board.spec.Changes(previous, current), now)
 }
 
-// storeColumnValues keeps the values a fetch delivered, unless a newer load's are already kept, and
+// storeColumnValues keeps the values a fetch delivered, unless those of a newer fetch are already kept, and
 // returns what the column's Changes reports for the rows that had a value before. A row's first
 // value only sets the baseline.
 func (board *boardState) storeColumnValues(message columnLoadedMessage, now time.Time) []Event {
-	generations := board.dataGenerations[message.column]
+	origins := board.dataOrigins[message.column]
 	column := board.spec.Columns[message.column]
 	keys := make([]string, 0, len(message.values))
 	for key := range message.values {
@@ -184,13 +184,13 @@ func (board *boardState) storeColumnValues(message columnLoadedMessage, now time
 	slices.Sort(keys)
 	var events []Event
 	for _, key := range keys {
-		if stored, found := generations[key]; found && message.generation < stored {
+		if stored, found := origins[key]; found && message.origin.olderThan(stored) {
 			continue
 		}
 		previous, hadPrevious := board.data[message.column][key]
 		current := message.values[key]
 		board.data[message.column][key] = current
-		generations[key] = message.generation
+		origins[key] = message.origin
 		if !hadPrevious || column.Changes == nil {
 			continue
 		}
