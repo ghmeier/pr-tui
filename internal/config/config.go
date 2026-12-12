@@ -103,7 +103,7 @@ func ResolvePath(flagValue string) (string, error) {
 }
 
 // StateDirectory is the directory where prs keeps what it remembers between runs: the events
-// database and the state of the feeds. It is prs inside $XDG_STATE_HOME, or inside
+// database, the state of the feeds, and the rows the boards showed last time. It is prs inside $XDG_STATE_HOME, or inside
 // ~/.local/state when that is not set. It is not created.
 func StateDirectory() (string, error) {
 	stateHome := os.Getenv("XDG_STATE_HOME")

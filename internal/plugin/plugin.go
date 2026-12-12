@@ -78,6 +78,15 @@ type Column struct {
 	// refreshes. Load itself runs on the update loop and must return quickly without
 	// blocking; the work belongs in the fetches it returns.
 	Load func(rows []Row) []Fetch
+	// Restore is optional, and is used only on a board that has a Restore of its own. A column
+	// that sets it has its values saved and restored with the board's rows: the interactive program
+	// writes the values the fetches delivered, as JSON keyed by row, and the next run shows them
+	// until a fetch delivers a newer one. Restore decodes the saved bytes; set it to
+	// RestoreValues with the type of the values, which must encode and decode through
+	// encoding/json. Values that fail to decode are ignored. A restored value is not what Changes
+	// compares the first fetched value with, so that fetch sets the baseline as it would after
+	// a start without one.
+	Restore func(saved []byte) (map[string]any, error)
 	// Within, when set, is the header of another column on the same board. This column is then
 	// not drawn as a column of its own: its cell is drawn at the end of that column's cell, after
 	// a space, and it loads and delivers data like any other column, so Selection.Data still
@@ -507,6 +516,15 @@ type Board struct {
 	// load that worked, and says that the refresh failed. A load that returns an error and no
 	// rows leaves the rows already shown in place.
 	Load func() ([]Row, error)
+	// Restore is optional. A board that sets it has its rows saved and restored: the interactive
+	// program writes the rows of each load that succeeded to the state directory, as JSON, and
+	// the next run shows them as soon as it starts, until the first load replaces them. Restore
+	// decodes the saved bytes; set it to RestoreRows with the board's row type, which must encode
+	// and decode through encoding/json, so its fields that matter are exported. Rows that fail
+	// to decode, as rows saved by an older version may, are ignored and the board starts empty.
+	// Actions run on restored rows like on any other. Restored rows are not what Changes
+	// compares the first load with, so the first load still reports nothing.
+	Restore func(saved []byte) ([]Row, error)
 	// Reload is optional. It returns the current version of one row, or nil when the row no
 	// longer belongs on the board. It runs on a background goroutine, and it is what an
 	// Effect.RefreshRow uses instead of Load.

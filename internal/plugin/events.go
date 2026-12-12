@@ -173,7 +173,7 @@ func (board *boardState) changesOfRow(previous, current Row, now time.Time) []Ev
 
 // storeColumnValues keeps the values a fetch delivered, unless those of a newer fetch are already kept, and
 // returns what the column's Changes reports for the rows that had a value before. A row's first
-// value only sets the baseline.
+// value only sets the baseline, and a value restored from the last session is not a value before.
 func (board *boardState) storeColumnValues(message columnLoadedMessage, now time.Time) []Event {
 	origins := board.dataOrigins[message.column]
 	column := board.spec.Columns[message.column]
@@ -188,9 +188,11 @@ func (board *boardState) storeColumnValues(message columnLoadedMessage, now time
 			continue
 		}
 		previous, hadPrevious := board.data[message.column][key]
+		hadPrevious = hadPrevious && !board.restoredValues[message.column][key]
 		current := message.values[key]
 		board.data[message.column][key] = current
 		origins[key] = message.origin
+		delete(board.restoredValues[message.column], key)
 		if !hadPrevious || column.Changes == nil {
 			continue
 		}

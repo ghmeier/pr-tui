@@ -15,18 +15,29 @@ import (
 	"github.com/ghmeier/pr-tui/internal/config"
 )
 
-// stateDirectory is where the host keeps what feeds remember between runs. Tests replace it.
+// stateDirectory is where the host keeps what feeds and boards remember between runs. Tests replace it.
 var stateDirectory = config.StateDirectory
 
-// feedStateFileName names the state file of a configuration file. Each configuration has its own, so
-// that two configurations with feeds of the same name do not read or overwrite each other's records.
-func feedStateFileName(configurationPath string) string {
+// stateFileName names the state file of a kind in a configuration file. Each configuration has its
+// own, so that two configurations with feeds or boards of the same name do not read or overwrite
+// each other's records.
+func stateFileName(kind, configurationPath string) string {
 	absolute, err := filepath.Abs(configurationPath)
 	if err != nil {
 		absolute = configurationPath
 	}
 	digest := sha256.Sum256([]byte(absolute))
-	return "feeds-" + hex.EncodeToString(digest[:])[:12] + ".json"
+	return kind + "-" + hex.EncodeToString(digest[:])[:12] + ".json"
+}
+
+// stateFilePath is where the state file of a kind in a configuration file lives. It fails when the
+// state directory is unknown.
+func stateFilePath(kind, configurationPath string) (string, error) {
+	directory, err := stateDirectory()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(directory, stateFileName(kind, configurationPath)), nil
 }
 
 // feedRecord is what is remembered of one feed: when its last successful poll started, and the
@@ -55,11 +66,11 @@ type feedStateFile struct {
 // state directory is unknown, and a file without records when the file is missing or cannot be
 // understood, so a feed without a record starts as if it had never run.
 func openFeedStateFile(configurationPath string) *feedStateFile {
-	directory, err := stateDirectory()
+	path, err := stateFilePath("feeds", configurationPath)
 	if err != nil {
 		return nil
 	}
-	file := &feedStateFile{path: filepath.Join(directory, feedStateFileName(configurationPath)), records: map[string]feedRecord{}}
+	file := &feedStateFile{path: path, records: map[string]feedRecord{}}
 	text, err := os.ReadFile(file.path)
 	if err != nil {
 		return file
@@ -138,7 +149,7 @@ func (file *feedStateFile) writeIfUnwritten() {
 
 // writeAtomically replaces the file in one step, so a program that stops half way through leaves
 // the old content and not a torn file.
-func writeAtomically(path string, document feedStateDocument) error {
+func writeAtomically(path string, document any) error {
 	text, err := json.Marshal(document)
 	if err != nil {
 		return err

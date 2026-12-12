@@ -1,0 +1,322 @@
+package plugin
+
+import (
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/ghmeier/pr-tui/internal/plugin/plugintest"
+	"github.com/ghmeier/pr-tui/internal/ui"
+)
+
+// savedRow is a row that survives being saved, which fakeRow does not because its fields are
+// not exported.
+type savedRow struct {
+	ID   string
+	Name string
+}
+
+func (row savedRow) Key() string { return row.ID }
+
+func savedRowNames(rows ...Row) []string {
+	var names []string
+	for _, row := range rows {
+		names = append(names, row.(savedRow).Name)
+	}
+	return names
+}
+
+func savedGroceries() []Row {
+	return []Row{savedRow{ID: "apple-key", Name: "apple"}, savedRow{ID: "broccoli-key", Name: "broccoli"}, savedRow{ID: "cherry-key", Name: "cherry"}}
+}
+
+// restorableBoard is a board that saves its rows and the values of its stock column.
+func restorableBoard(source *rowSource, stock map[string]any) Board {
+	return Board{
+		Name:    "saved",
+		Title:   "Saved",
+		RowNoun: "groceries",
+		Load:    source.load,
+		Restore: RestoreRows[savedRow],
+		Changes: announceChanges,
+		Columns: []Column{
+			{Header: "Name", Flexible: true, Cell: func(row Row, _ any) []ui.Segment { return plainCell(row.(savedRow).Name) }},
+			func() Column {
+				column := stockColumn(func([]Row) []Fetch { return []Fetch{stockFor(stock)} })
+				column.Restore = RestoreValues[string]
+				column.Changes = func(row Row, previous, current any) []Event {
+					if previous == current {
+						return nil
+					}
+					return []Event{{RowKey: row.Key(), Kind: "restocked"}}
+				}
+				return column
+			}(),
+		},
+	}
+}
+
+// savedSession is an interactive model of the saved board, as one run of the program has it.
+type savedSession struct {
+	model    *Model
+	recorder *eventRecorder
+}
+
+// beginSession builds the interactive model of a run that started at the given time, without
+// loading anything.
+func beginSession(t *testing.T, board Board, at time.Time) savedSession {
+	t.Helper()
+	recorder := &eventRecorder{}
+	plugin := fakePlugin{name: "fake", setup: func(host *Host) error {
+		host.AddBoard(board)
+		host.Subscribe(recorder.receive)
+		return nil
+	}}
+	host, err := buildHostAt(t, testConfigurationPath, `plugins = ["fake"]`+"\n", plugin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	model, err := host.InteractiveModel()
+	if err != nil {
+		t.Fatal(err)
+	}
+	model.now = func() time.Time { return at }
+	return savedSession{model: model, recorder: recorder}
+}
+
+// finishedSession is a run that loaded the board and then ended, leaving its state behind.
+func finishedSession(t *testing.T, board Board, at time.Time) {
+	t.Helper()
+	session := beginSession(t, board, at)
+	plugintest.Start(t, session.model)
+	session.model.Shutdown()
+}
+
+func savedBoardsPath(directory string) string {
+	return filepath.Join(directory, stateFileName("boards", testConfigurationPath))
+}
+
+var firstRunTime = time.Date(2026, 3, 10, 9, 0, 0, 0, time.UTC)
+
+func TestRestoredRowsAreShownBeforeTheFirstLoadLandsWithASavedAndRefreshingStatus(t *testing.T) {
+	useStateDirectory(t)
+	saved := savedGroceries()
+	finishedSession(t, restorableBoard(newRowSource(saved...), map[string]any{}), firstRunTime)
+	session := beginSession(t, restorableBoard(newRowSource(saved...), map[string]any{}), restartTime)
+
+	session.model.RefreshAll()
+
+	if names := savedRowNames(session.model.current().rows...); !slices.Equal(names, savedRowNames(saved...)) {
+		t.Fatalf("rows = %v, expected %v", names, savedRowNames(saved...))
+	}
+	if status := statusLine(session.model); !strings.Contains(status, "saved "+firstRunTime.Format("15:04")+" · refreshing…") {
+		t.Fatalf("status line = %q", status)
+	}
+}
+
+func TestStatusLineAddsTheDateWhenTheRestoredRowsWereSavedOnAnotherDay(t *testing.T) {
+	useStateDirectory(t)
+	finishedSession(t, restorableBoard(newRowSource(savedGroceries()...), map[string]any{}), firstRunTime)
+	session := beginSession(t, restorableBoard(newRowSource(savedGroceries()...), map[string]any{}), firstRunTime.AddDate(0, 0, 3))
+
+	session.model.RefreshAll()
+
+	if status := statusLine(session.model); !strings.Contains(status, "saved "+firstRunTime.Format("Jan 2 15:04")) {
+		t.Fatalf("status line = %q", status)
+	}
+}
+
+func TestStatusLineIsTheUsualOneOnceTheFirstLoadHasLanded(t *testing.T) {
+	useStateDirectory(t)
+	finishedSession(t, restorableBoard(newRowSource(savedGroceries()...), map[string]any{}), firstRunTime)
+	session := beginSession(t, restorableBoard(newRowSource(savedGroceries()...), map[string]any{}), restartTime)
+
+	plugintest.Start(t, session.model)
+
+	status := statusLine(session.model)
+	if !strings.Contains(status, "updated "+restartTime.Format("15:04")) || strings.Contains(status, "saved") {
+		t.Fatalf("status line = %q", status)
+	}
+}
+
+func TestRestoredColumnValuesAreShownBeforeTheFirstLoadLands(t *testing.T) {
+	useStateDirectory(t)
+	saved := savedGroceries()
+	stock := map[string]any{saved[0].Key(): "12 left"}
+	finishedSession(t, restorableBoard(newRowSource(saved...), stock), firstRunTime)
+	session := beginSession(t, restorableBoard(newRowSource(saved...), stock), restartTime)
+
+	session.model.RefreshAll()
+
+	if shown := stockCell(session.model, 0); shown != stock[saved[0].Key()] {
+		t.Fatalf("stock cell = %q, expected %q", shown, stock[saved[0].Key()])
+	}
+}
+
+func TestFirstLoadAfterARestoreReportsNoChangeEventsForRows(t *testing.T) {
+	useStateDirectory(t)
+	saved := savedGroceries()
+	finishedSession(t, restorableBoard(newRowSource(saved...), map[string]any{}), firstRunTime)
+	changed := []Row{saved[0], savedRow{ID: saved[1].Key(), Name: "purple broccoli"}, savedRow{ID: "date-key", Name: "date"}}
+	session := beginSession(t, restorableBoard(newRowSource(changed...), map[string]any{}), restartTime)
+
+	plugintest.Start(t, session.model)
+
+	if len(session.recorder.batches) != 0 {
+		t.Fatalf("events = %v", session.recorder.batches)
+	}
+}
+
+func TestFirstLoadAfterARestoreReportsNoChangeEventsForColumnValues(t *testing.T) {
+	useStateDirectory(t)
+	saved := savedGroceries()
+	finishedSession(t, restorableBoard(newRowSource(saved...), map[string]any{saved[0].Key(): "12 left"}), firstRunTime)
+	session := beginSession(t, restorableBoard(newRowSource(saved...), map[string]any{saved[0].Key(): "3 left"}), restartTime)
+
+	plugintest.Start(t, session.model)
+
+	if len(session.recorder.batches) != 0 {
+		t.Fatalf("events = %v", session.recorder.batches)
+	}
+}
+
+func TestColumnValueFetchedAfterTheFirstLoadAfterARestoreIsReportedWhenItChanges(t *testing.T) {
+	useStateDirectory(t)
+	saved := savedGroceries()
+	stock := map[string]any{saved[0].Key(): "12 left"}
+	finishedSession(t, restorableBoard(newRowSource(saved...), stock), firstRunTime)
+	session := beginSession(t, restorableBoard(newRowSource(saved...), stock), restartTime)
+	plugintest.Start(t, session.model)
+	stock[saved[0].Key()] = "3 left"
+
+	plugintest.Press(t, session.model, "r")
+
+	if kinds := session.recorder.kinds(); !slices.Equal(kinds, []string{"restocked"}) {
+		t.Fatalf("kinds = %v", kinds)
+	}
+}
+
+func TestFirstLoadReplacesRestoredRowsAndKeepsTheCursorOnTheSameKey(t *testing.T) {
+	useStateDirectory(t)
+	saved := savedGroceries()
+	finishedSession(t, restorableBoard(newRowSource(saved...), map[string]any{}), firstRunTime)
+	fresh := []Row{savedRow{ID: "date-key", Name: "date"}, saved[2], saved[1]}
+	session := beginSession(t, restorableBoard(newRowSource(fresh...), map[string]any{}), restartTime)
+	loading := session.model.RefreshAll()
+	plugintest.Press(t, session.model, "down")
+
+	plugintest.Settle(t, session.model, loading)
+
+	row, _ := session.model.current().selected()
+	if names := savedRowNames(session.model.current().rows...); !slices.Equal(names, savedRowNames(fresh...)) {
+		t.Fatalf("rows = %v, expected %v", names, savedRowNames(fresh...))
+	}
+	if row.Key() != saved[1].Key() {
+		t.Fatalf("selected = %q, expected %q", row.Key(), saved[1].Key())
+	}
+}
+
+func TestFailedFirstLoadWithoutRowsKeepsTheRestoredRowsAndShowsTheFailure(t *testing.T) {
+	useStateDirectory(t)
+	saved := savedGroceries()
+	finishedSession(t, restorableBoard(newRowSource(saved...), map[string]any{}), firstRunTime)
+	source := newRowSource()
+	source.fail(errorForTests)
+	session := beginSession(t, restorableBoard(source, map[string]any{}), restartTime)
+
+	plugintest.Start(t, session.model)
+
+	if names := savedRowNames(session.model.current().rows...); !slices.Equal(names, savedRowNames(saved...)) {
+		t.Fatalf("rows = %v, expected %v", names, savedRowNames(saved...))
+	}
+	if status := statusLine(session.model); !strings.Contains(status, "Refresh failed") {
+		t.Fatalf("status line = %q", status)
+	}
+}
+
+func TestSavedEntryThatFailsToDecodeIsSkippedAndTheBoardShowsLoading(t *testing.T) {
+	directory := useStateDirectory(t)
+	document := savedBoardsDocument{Boards: map[string]savedBoard{"saved": {LoadedAt: firstRunTime, Rows: json.RawMessage(`"not rows"`)}}}
+	if err := writeAtomically(savedBoardsPath(directory), document); err != nil {
+		t.Fatal(err)
+	}
+	session := beginSession(t, restorableBoard(newRowSource(savedGroceries()...), map[string]any{}), restartTime)
+
+	session.model.RefreshAll()
+
+	if len(session.model.current().rows) != 0 || !strings.Contains(statusLine(session.model), "Loading…") {
+		t.Fatalf("rows = %v, status line = %q", session.model.current().rows, statusLine(session.model))
+	}
+}
+
+func TestLoadWithAnErrorDoesNotSaveItsRows(t *testing.T) {
+	directory := useStateDirectory(t)
+	source := newRowSource(savedGroceries()...)
+	source.fail(errors.New("one repository failed"))
+
+	finishedSession(t, restorableBoard(source, map[string]any{}), firstRunTime)
+
+	if _, err := os.Stat(savedBoardsPath(directory)); !os.IsNotExist(err) {
+		t.Fatalf("stat error = %v, expected the file to be missing", err)
+	}
+}
+
+func TestSuccessfulLoadSavesTheRowsAndTheirLoadTime(t *testing.T) {
+	directory := useStateDirectory(t)
+	saved := savedGroceries()
+
+	finishedSession(t, restorableBoard(newRowSource(saved...), map[string]any{saved[0].Key(): "12 left"}), firstRunTime)
+
+	text, err := os.ReadFile(savedBoardsPath(directory))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var document savedBoardsDocument
+	if err := json.Unmarshal(text, &document); err != nil {
+		t.Fatal(err)
+	}
+	entry := document.Boards["saved"]
+	if !entry.LoadedAt.Equal(firstRunTime) || len(entry.Rows) == 0 || len(entry.Columns["Stock"]) == 0 {
+		t.Fatalf("saved entry = %+v", entry)
+	}
+}
+
+func TestModelDoesNotShowRowsThatAnEarlierRunSaved(t *testing.T) {
+	useStateDirectory(t)
+	finishedSession(t, restorableBoard(newRowSource(savedGroceries()...), map[string]any{}), firstRunTime)
+	host, err := buildHost(t, `plugins = ["fake"]`+"\n", boardPlugin("fake", restorableBoard(newRowSource(savedGroceries()...), map[string]any{})))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	model := host.Model()
+
+	if len(model.current().rows) != 0 {
+		t.Fatalf("rows = %v", model.current().rows)
+	}
+}
+
+func TestModelAndPrintOnceDoNotWriteTheStateDirectory(t *testing.T) {
+	directory := useStateDirectory(t)
+	plugin := boardPlugin("fake", restorableBoard(newRowSource(savedGroceries()...), map[string]any{}))
+	host, err := buildHost(t, `plugins = ["fake"]`+"\n", plugin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	model := host.Model()
+
+	plugintest.Start(t, model)
+	model.Shutdown()
+	if err := host.PrintOnce(&strings.Builder{}, 100); err != nil {
+		t.Fatal(err)
+	}
+
+	if entries, _ := os.ReadDir(directory); len(entries) != 0 {
+		t.Fatalf("state directory has %d files", len(entries))
+	}
+}

@@ -40,6 +40,9 @@ type boardState struct {
 	// dataOrigins holds which fetch each value in data came from, so that a value from an older
 	// load, or from an earlier fetch of the same load, never replaces a newer one.
 	dataOrigins []map[string]fetchOrigin
+	// restoredValues holds, for each column, the keys whose value in data was restored from the
+	// last session and not yet fetched, so that the first fetched value for a key is a baseline.
+	restoredValues []map[string]bool
 	// fetchesStarted counts the column fetches started, which orders the fetches of one load and
 	// of the row reloads that follow it.
 	fetchesStarted int
@@ -50,6 +53,12 @@ type boardState struct {
 	facets         []facetState
 	menuCursor     int
 	loadedAt       time.Time
+	// restoredAt is when the rows restored from the last session were loaded, or zero when none
+	// were restored. It matters only until the first load lands.
+	restoredAt time.Time
+	// loadedWhole is true while the rows shown came from a load that did not fail. A board that
+	// shows the rows of a partial load is not saved, so that they are not restored as the whole.
+	loadedWhole bool
 	// loading is true from the start of a load until the newest load's result arrives, so that
 	// a timer never starts a second load alongside it.
 	loading bool
@@ -199,6 +208,7 @@ func (board *boardState) forgetData(key string) {
 	for column, values := range board.data {
 		delete(values, key)
 		delete(board.dataOrigins[column], key)
+		delete(board.restoredValues[column], key)
 	}
 }
 
