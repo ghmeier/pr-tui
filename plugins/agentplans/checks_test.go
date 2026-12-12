@@ -53,13 +53,34 @@ func TestChecksWarnWhenAplIsOlderThanTheStatusCommandNeeds(t *testing.T) {
 	findings := runAplChecks()
 
 	last := findings[len(findings)-1]
-	if last.Severity != plugin.Warning || !strings.Contains(last.Text, "0.8.3") || !strings.Contains(last.Fix, minimumStatusVersion.String()) {
+	if last.Severity != plugin.Warning || !strings.Contains(last.Text, "0.8.3") || !strings.Contains(last.Fix, minimumNotesVersion.String()) {
 		t.Fatalf("findings = %+v", findings)
 	}
 }
 
+func TestChecksWarnThatNotesAreNotShownForAplBetweenTheStatusAndNotesVersions(t *testing.T) {
+	stubApl(t, true, "0.10.4", nil)
+
+	findings := runAplChecks()
+
+	last := findings[len(findings)-1]
+	if last.Severity != plugin.Warning || !strings.Contains(last.Text, "notes") || !strings.Contains(last.Fix, minimumNotesVersion.String()) {
+		t.Fatalf("findings = %+v", findings)
+	}
+}
+
+func TestChecksPassForAplThatShowsNotes(t *testing.T) {
+	stubApl(t, true, "0.11.0", nil)
+
+	for _, finding := range runAplChecks() {
+		if finding.Severity != plugin.Passed {
+			t.Fatalf("finding = %+v", finding)
+		}
+	}
+}
+
 func TestChecksPassForAVersionThatComparesAboveTheMinimumByNumberAndNotByText(t *testing.T) {
-	stubApl(t, true, "apl 0.10.0", nil)
+	stubApl(t, true, "apl 0.12.0", nil)
 
 	findings := runAplChecks()
 

@@ -255,7 +255,9 @@ changes the selected document's status, from the board or from the document: it 
 line which of the statuses its type allows to set (press the key shown, the first free letter of the status such as `d` for draft, or `esc` to
 cancel) and runs
 `apl set <document> --status <status>` in the document's checkout. That needs apl 0.9.0 or later;
-the rest of the board works with older versions. When `pull_requests` is on too, its board gets a
+the rest of the board works with older versions. On a terminal at least 100 columns wide the
+document also shows its notes, the newest first, in a panel on the right (`apl log <document> -m
+"…"` records one, which needs apl 0.11.0 or later); the wheel over the panel scrolls the notes. When `pull_requests` is on too, its board gets a
 `Plan` column with the title of the document linked to each pull request's branch with `apl link
 <document> --branch <name>`, and `+N` when more documents are linked.
 

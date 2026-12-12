@@ -1,6 +1,7 @@
 package agentplans
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -11,6 +12,8 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/ghmeier/pr-tui/internal/plugin"
 	"github.com/ghmeier/pr-tui/internal/plugin/plugintest"
@@ -239,11 +242,11 @@ func TestDocumentScreenStatusLineShowsWhichLinesAreOnScreen(t *testing.T) {
 
 func TestDocumentScreenWheelDownScrollsByOneNotch(t *testing.T) {
 	model, _ := openedDocument(t, longDocument())
-	top := screenLines(model)
+	top := documentColumn(screenLines(model))
 
 	plugintest.Mouse(t, model, tea.MouseButtonWheelDown, tea.MouseActionPress)
 
-	if screenLines(model)[1] != top[1+ui.WheelNotchLines] {
+	if documentColumn(screenLines(model))[1] != top[1+ui.WheelNotchLines] {
 		t.Fatalf("wheel down did not move by a notch:\n%s", strings.Join(screenLines(model), "\n"))
 	}
 }
@@ -353,5 +356,170 @@ func TestOpeningInTheEditorNamesTheFileAndTheEditorInItsNotice(t *testing.T) {
 
 	if expected := "Opening plan/a.md in Test Editor…"; effect.Notice != expected {
 		t.Fatalf("notice = %q, expected %q", effect.Notice, expected)
+	}
+}
+
+const (
+	wideScreen   = 160
+	narrowScreen = notesShownFrom - 1
+)
+
+// openedDocumentWithNotes opens the framed document at the width, with apl printing the notes, or
+// failing with the error.
+func openedDocumentWithNotes(t *testing.T, width int, notes string, notesError error) *plugin.Model {
+	t.Helper()
+	apl := installFakeApl(t, false)
+	apl.notes, apl.notesError = notes, notesError
+	checkout := apl.newCheckout(t, "storefront", framedDoc())
+	model := startedModel(t, checkout)
+	plugintest.Resize(t, model, width, 40)
+	plugintest.Press(t, model, "enter")
+	return model
+}
+
+func TestDocumentScreenShowsTheNotesBesideTheDocumentNewestFirst(t *testing.T) {
+	model := openedDocumentWithNotes(t, wideScreen, cannedNotes, nil)
+
+	shown := strings.Join(screenLines(model), "\n")
+
+	newest := strings.Index(shown, "Step one landed in #12")
+	oldest := strings.Index(shown, "Second line of the note")
+	if lineWith(model, "Notes") == "" || newest < 0 || oldest < newest {
+		t.Fatalf("notes are missing or out of order:\n%s", shown)
+	}
+	for _, expected := range []string{"Garret Meier", "Avery Quinn", "First line of the note"} {
+		if !strings.Contains(shown, expected) {
+			t.Fatalf("%q is missing:\n%s", expected, shown)
+		}
+	}
+	if line := lineWith(model, "Framed heading"); !strings.Contains(line, "│") || !strings.Contains(line, "Notes") {
+		t.Fatalf("the heading line = %q, expected the document, the rule, and the panel title", line)
+	}
+}
+
+func TestDocumentScreenShowsNoNotesPanelOnANarrowScreen(t *testing.T) {
+	model := openedDocumentWithNotes(t, narrowScreen, cannedNotes, nil)
+
+	shown := strings.Join(screenLines(model), "\n")
+
+	if lineWith(model, "Framed heading") == "" || strings.Contains(shown, "Step one landed in #12") || strings.Contains(shown, "│") {
+		t.Fatalf("screen:\n%s", shown)
+	}
+}
+
+func TestDocumentScreenSaysSoWhenThereAreNoNotes(t *testing.T) {
+	model := openedDocumentWithNotes(t, wideScreen, "", nil)
+
+	if lineWith(model, "No notes yet.") == "" {
+		t.Fatalf("screen:\n%s", strings.Join(screenLines(model), "\n"))
+	}
+}
+
+func TestDocumentScreenShowsLoadingInTheNotesPanelUntilTheNotesArrive(t *testing.T) {
+	selection := plugin.Selection{Row: Row{Repository: "storefront", Doc: Doc{File: "plan/a.md"}}}
+	screen := newDocumentScreen(settings{}, selection)
+	screen.show("The body text.")
+	screen.loading = false
+
+	view := ansi.Strip(screen.View(wideScreen, 20))
+	screen.Update(notesLoadedMessage{key: screen.row.Key()})
+	loaded := ansi.Strip(screen.View(wideScreen, 20))
+
+	if !strings.Contains(view, "Notes") || !strings.Contains(view, "Loading…") || strings.Contains(loaded, "Loading…") {
+		t.Fatalf("while loading:\n%s\nafter loading:\n%s", view, loaded)
+	}
+}
+
+func TestDocumentScreenReportsAFailureToLoadNotesWithoutReplacingTheDocument(t *testing.T) {
+	model := openedDocumentWithNotes(t, wideScreen, "", errors.New("apl log exploded\nsecond line"))
+
+	shown := strings.Join(screenLines(model), "\n")
+
+	if !strings.Contains(shown, "Notes failed to load: apl log exploded") || strings.Contains(shown, "second line") {
+		t.Fatalf("screen:\n%s", shown)
+	}
+	if lineWith(model, "Framed heading") == "" || lineWith(model, "Failed:") != "" || lineWith(model, "failed to load.") != "" {
+		t.Fatalf("the document was disturbed:\n%s", shown)
+	}
+}
+
+func TestNotesLoadedMessageForAnotherDocumentLeavesTheNotesAlone(t *testing.T) {
+	model := openedDocumentWithNotes(t, wideScreen, cannedNotes, nil)
+
+	plugintest.Send(t, model, notesLoadedMessage{key: "storefront/plan/other.md", notes: []Note{{Author: "Intruder", Text: "Intruding note"}}})
+
+	if lineWith(model, "Intruding note") != "" || lineWith(model, "Step one landed in #12") == "" {
+		t.Fatalf("screen:\n%s", strings.Join(screenLines(model), "\n"))
+	}
+}
+
+// documentColumn is what each line shows left of the rule that separates the document from its notes.
+func documentColumn(lines []string) []string {
+	column := make([]string, len(lines))
+	for index, line := range lines {
+		column[index], _, _ = strings.Cut(line, "│")
+	}
+	return column
+}
+
+func manyNotes() string {
+	var entries []string
+	for number := 1; number <= 60; number++ {
+		entries = append(entries, fmt.Sprintf(`{"hash":"%040d","date":"2026-12-11T10:00:00-08:00","author":"Author","doc":"plan/long.md","text":"Note number %03d"}`, number, number))
+	}
+	return `{"entries":[` + strings.Join(entries, ",") + `],"total":60}`
+}
+
+func TestDocumentScreenWheelOverTheNotesScrollsThemAndNotTheDocument(t *testing.T) {
+	apl := installFakeApl(t, false)
+	apl.notes = manyNotes()
+	model := startedModel(t, apl.newCheckout(t, "storefront", longDocument()))
+	plugintest.Press(t, model, "enter")
+	top := screenLines(model)
+
+	plugintest.Send(t, model, tea.MouseMsg{X: wideScreen - 5, Y: 5, Button: tea.MouseButtonWheelDown, Action: tea.MouseActionPress})
+
+	after := screenLines(model)
+	if lineWith(model, "Note number 001") != "" {
+		t.Fatalf("the notes did not move:\n%s", strings.Join(after, "\n"))
+	}
+	if !reflect.DeepEqual(documentColumn(after[1:]), documentColumn(top[1:])) {
+		t.Fatalf("the document scrolled:\n%s", strings.Join(after, "\n"))
+	}
+}
+
+func TestDocumentScreenWheelOverTheDocumentLeavesTheNotesAlone(t *testing.T) {
+	apl := installFakeApl(t, false)
+	apl.notes = manyNotes()
+	model := startedModel(t, apl.newCheckout(t, "storefront", longDocument()))
+	plugintest.Press(t, model, "enter")
+
+	plugintest.Send(t, model, tea.MouseMsg{X: 5, Y: 5, Button: tea.MouseButtonWheelDown, Action: tea.MouseActionPress})
+
+	if lineWith(model, "Note number 001") == "" {
+		t.Fatalf("the notes scrolled:\n%s", strings.Join(screenLines(model), "\n"))
+	}
+}
+
+func TestDocumentScreenWrapsTheMarkdownToTheDocumentColumnWhenTheScreenGrowsWide(t *testing.T) {
+	apl := installFakeApl(t, false)
+	model := startedModel(t, apl.newCheckout(t, "storefront", doc{file: "plan/wide.md", kind: "plan", title: "Wide", updated: "2026-11-12", body: strings.Repeat("word ", 60) + "\n"}))
+	plugintest.Resize(t, model, narrowScreen, 40)
+	plugintest.Press(t, model, "enter")
+
+	plugintest.Resize(t, model, wideScreen, 40)
+
+	wrapped := 0
+	for _, line := range screenLines(model) {
+		if !strings.Contains(line, "word") {
+			continue
+		}
+		wrapped++
+		if before, _, _ := strings.Cut(line, "│"); lipgloss.Width(before) != wideScreen*2/3 {
+			t.Fatalf("the document column is %d wide: %q", lipgloss.Width(before), line)
+		}
+	}
+	if wrapped < 2 {
+		t.Fatalf("the paragraph is on %d lines:\n%s", wrapped, strings.Join(screenLines(model), "\n"))
 	}
 }

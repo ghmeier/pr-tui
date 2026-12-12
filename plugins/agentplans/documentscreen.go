@@ -5,6 +5,8 @@ import (
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/ghmeier/pr-tui/internal/plugin"
 	"github.com/ghmeier/pr-tui/internal/ui"
@@ -17,10 +19,24 @@ const (
 	watchKey   = "C"
 )
 
+// notesShownFrom is the narrowest screen that has room for the notes beside the document, and
+// notesLimit is how many of a document's newest notes are read.
+const (
+	notesShownFrom = 100
+	notesLimit     = 50
+	notesRule      = "│"
+)
+
 type documentLoadedMessage struct {
 	key  string
 	body string
 	err  error
+}
+
+type notesLoadedMessage struct {
+	key   string
+	notes []Note
+	err   error
 }
 
 // documentScreen shows a document's text as rendered markdown.
@@ -38,20 +54,40 @@ type documentScreen struct {
 	loading       bool
 	viewport      ui.Viewport
 	mouse         ui.LineMouse
+	// notes are the document's notes, newest first, once they have loaded. They scroll on their own.
+	notes         []Note
+	notesError    error
+	notesLoading  bool
+	notesViewport ui.Viewport
 }
 
 func newDocumentScreen(settings settings, selection plugin.Selection) *documentScreen {
 	return &documentScreen{
-		settings: settings, row: selection.Row.(Row), selection: selection, width: 120, height: 30, loading: true,
+		settings: settings, row: selection.Row.(Row), selection: selection, width: 120, height: 30, loading: true, notesLoading: true,
 	}
 }
 
 func (screen *documentScreen) Init() tea.Cmd {
 	row := screen.row
-	return func() tea.Msg {
+	loadDocument := func() tea.Msg {
 		body, err := os.ReadFile(row.Path)
 		return documentLoadedMessage{key: row.Key(), body: string(body), err: err}
 	}
+	loadNotes := func() tea.Msg {
+		notes, err := notesIn(row.Checkout, row.Doc.File, notesLimit)
+		return notesLoadedMessage{key: row.Key(), notes: notes, err: err}
+	}
+	return tea.Batch(loadDocument, loadNotes)
+}
+
+// splitWidths are the widths of the document column and the notes panel, with the rule between
+// them. The panel is zero on a screen too narrow to show it.
+func (screen *documentScreen) splitWidths() (documentWidth, notesWidth int) {
+	if screen.width < notesShownFrom {
+		return screen.width, 0
+	}
+	documentWidth = screen.width * 2 / 3
+	return documentWidth, screen.width - documentWidth - lipgloss.Width(notesRule)
 }
 
 func (screen *documentScreen) rows() int {
@@ -60,11 +96,12 @@ func (screen *documentScreen) rows() int {
 
 func (screen *documentScreen) show(body string) {
 	screen.body = body
-	screen.lines = ui.RenderMarkdown(body, screen.width)
+	documentWidth, _ := screen.splitWidths()
+	screen.lines = ui.RenderMarkdown(body, documentWidth)
 	if len(screen.lines) == 0 {
 		screen.lines = []string{ui.DimStyle.Render("This document is empty.")}
 	}
-	screen.renderedWidth = screen.width
+	screen.renderedWidth = documentWidth
 	screen.mouse.Selection.Clear()
 }
 
@@ -88,6 +125,10 @@ func (screen *documentScreen) update(message tea.Msg) (plugin.Screen, tea.Cmd) {
 			return screen, screen.selection.Run(plugin.Effect{Notice: "Failed: " + ui.FirstLine(message.err)})
 		}
 		screen.show(withoutFrontMatter(message.body))
+	case notesLoadedMessage:
+		if message.key == screen.row.Key() {
+			screen.notes, screen.notesError, screen.notesLoading = message.notes, message.err, false
+		}
 	case tea.MouseMsg:
 		return screen, screen.handleMouse(message)
 	case tea.KeyMsg:
@@ -96,8 +137,20 @@ func (screen *documentScreen) update(message tea.Msg) (plugin.Screen, tea.Cmd) {
 	return screen, nil
 }
 
-// handleMouse scrolls with the wheel, and selects and copies lines with the left button.
+// handleMouse scrolls with the wheel, and selects and copies lines with the left button. Over the
+// notes panel the wheel scrolls the notes and nothing is selected, though a drag that began in
+// the document keeps going and ends there.
 func (screen *documentScreen) handleMouse(event tea.MouseMsg) tea.Cmd {
+	if documentWidth, notesWidth := screen.splitWidths(); notesWidth > 0 && event.X >= documentWidth {
+		if scrolled := ui.WheelScroll(event); scrolled != 0 {
+			screen.notesViewport.Offset += scrolled
+			screen.notesViewport.Clamp(len(screen.noteLines(notesWidth)), screen.rows())
+			return nil
+		}
+		if event.Button == tea.MouseButtonLeft && event.Action == tea.MouseActionPress {
+			return nil
+		}
+	}
 	lines := screen.lines
 	if screen.loading {
 		lines = nil
@@ -130,19 +183,62 @@ func (screen *documentScreen) handleKey(key string) (plugin.Screen, tea.Cmd) {
 	return screen, nil
 }
 
-// View adopts the size it is drawn at, and wraps the markdown again when the width changed.
+// View adopts the size it is drawn at, and wraps the markdown again when the width of its column
+// changed.
 func (screen *documentScreen) View(width, height int) string {
 	screen.width, screen.height = width, height
-	if !screen.loading && screen.body != "" && screen.renderedWidth != width {
+	documentWidth, notesWidth := screen.splitWidths()
+	if !screen.loading && screen.body != "" && screen.renderedWidth != documentWidth {
 		screen.show(screen.body)
 	}
 	header := ui.BoldStyle.Render(screen.row.Repository+" "+screen.row.Doc.File) + "  " + screen.row.Doc.Title
 	body := []string{ui.DimStyle.Render("Loading…")}
 	if !screen.loading {
 		body = screen.viewport.Visible(screen.lines, screen.rows())
-		body = screen.mouse.Selection.Highlighted(body, screen.viewport.Offset, width)
+		body = screen.mouse.Selection.Highlighted(body, screen.viewport.Offset, documentWidth)
 	}
-	return strings.Join(append([]string{header}, body...), "\n")
+	if notesWidth == 0 {
+		return strings.Join(append([]string{header}, body...), "\n")
+	}
+	notes := screen.notesViewport.Visible(screen.noteLines(notesWidth), screen.rows())
+	rule := ui.DimStyle.Render(notesRule)
+	lines := []string{header}
+	for row := 0; row < screen.rows(); row++ {
+		var documentLine, noteLine string
+		if row < len(body) {
+			documentLine = body[row]
+		}
+		if row < len(notes) {
+			noteLine = notes[row]
+		}
+		lines = append(lines, ui.Fit(documentLine, documentWidth)+rule+noteLine)
+	}
+	return strings.Join(lines, "\n")
+}
+
+// noteLines draws the notes panel at the width: its title, then each note's date and author over
+// its text, or what stands in for the notes while there are none to show.
+func (screen *documentScreen) noteLines(width int) []string {
+	lines := []string{ui.BoldStyle.Render("Notes")}
+	switch {
+	case screen.notesLoading:
+		return append(lines, ui.DimStyle.Render("Loading…"))
+	case screen.notesError != nil:
+		failure := ansi.Wrap("Notes failed to load: "+ui.FirstLine(screen.notesError), width, "")
+		for _, line := range strings.Split(failure, "\n") {
+			lines = append(lines, ui.DimStyle.Render(line))
+		}
+		return lines
+	case len(screen.notes) == 0:
+		return append(lines, ui.DimStyle.Render("No notes yet."))
+	}
+	for _, note := range screen.notes {
+		heading := note.Written.Local().Format("2006-01-02 15:04") + "  " + note.Author
+		lines = append(lines, ui.DimStyle.Render(ansi.Truncate(heading, width, "…")))
+		lines = append(lines, strings.Split(ansi.Wrap(note.Text, width, ""), "\n")...)
+		lines = append(lines, "")
+	}
+	return lines
 }
 
 func (screen *documentScreen) Status() string {
