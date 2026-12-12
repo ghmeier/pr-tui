@@ -353,3 +353,40 @@ func TestFeedsOfTwoConfigurationFilesKeepSeparateRecords(t *testing.T) {
 		t.Fatalf("second record = %+v", second)
 	}
 }
+
+func TestFeedSavesAnEventDeliveredByAPollWithAnErrorEvenWhenLaterPollsAreQuiet(t *testing.T) {
+	savedPoll := restartTime.Add(-3 * time.Hour)
+	delivered := timedEvent("delivered", savedPoll.Add(time.Hour))
+	source := &feedSource{events: []Event{delivered}}
+	source.fail(os.ErrDeadlineExceeded)
+	model, host, _ := restartedFeedModel(t, source, map[string]feedRecord{"comments": {LastPollStart: savedPoll}})
+	plugintest.Settle(t, model, host.PollFeed("comments"))
+	source.fail(nil)
+	plugintest.Settle(t, model, host.PollFeed("comments"))
+
+	restarted, restartedHost, recorder := persistentFeedModel(t, &feedSource{events: []Event{delivered}})
+	restarted.now = func() time.Time { return restartTime.Add(time.Hour) }
+	plugintest.Settle(t, restarted, restartedHost.PollFeed("comments"))
+
+	if got := deliveredIDs(recorder); len(got) != 0 {
+		t.Fatalf("delivered after the restart = %v", got)
+	}
+}
+
+func TestFeedKeepsTheStartOfTheLastSuccessfulPollWhenAPollWithAnErrorSavesWhatItSaw(t *testing.T) {
+	directory := useStateDirectory(t)
+	savedPoll := restartTime.Add(-3 * time.Hour)
+	writeFeedState(t, directory, map[string]feedRecord{"comments": {LastPollStart: savedPoll}})
+	listed := timedEvent("listed", savedPoll.Add(time.Hour))
+	source := &feedSource{events: []Event{listed}}
+	source.fail(os.ErrDeadlineExceeded)
+	model, host, _ := persistentFeedModel(t, source)
+	model.now = func() time.Time { return restartTime }
+
+	plugintest.Settle(t, model, host.PollFeed("comments"))
+
+	record := readFeedState(t, directory)["comments"]
+	if !record.LastPollStart.Equal(savedPoll) || !slices.Equal(record.Seen, []string{listed.ID}) {
+		t.Fatalf("record = %+v, expected the older start and %q", record, listed.ID)
+	}
+}

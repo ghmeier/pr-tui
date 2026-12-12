@@ -85,7 +85,8 @@ type feedState struct {
 	// restored is true from the start of a feed that has a saved record until its first poll
 	// finishes. That poll delivers what happened while prs was closed.
 	restored bool
-	// lastPollStart is when the saved record's last successful poll started.
+	// lastPollStart is when the last successful poll started, from the saved record until a poll of
+	// this run succeeds. It is zero for a feed that has not had one.
 	lastPollStart time.Time
 	// baselineStart is when the poll that became the baseline started. Events dated before it are
 	// not delivered.
@@ -216,7 +217,10 @@ func (m *Model) feedPolled(message feedPolledMessage) tea.Cmd {
 	feed.seen.trim(polled)
 	feed.baselined = true
 	feed.restored = catchingUp && !catchUpFinished
-	return tea.Batch(m.deliver(stampTimes(fresh, m.now())), m.rememberFeed(feed, started, message.err == nil, sawNewID), next)
+	if message.err == nil {
+		feed.lastPollStart = started
+	}
+	return tea.Batch(m.deliver(stampTimes(fresh, m.now())), m.rememberFeed(feed, message.err == nil, sawNewID), next)
 }
 
 // catchUpStart is the earliest time of an event that the first poll after a restart delivers: just
@@ -229,18 +233,19 @@ func (m *Model) catchUpStart(feed *feedState) time.Time {
 	return earliest
 }
 
-// rememberFeed saves what the feed has seen, after a poll that finished without an error and either
-// listed an event it had not seen or is the first record of the feed. A poll that changed nothing
-// writes nothing, so a quiet feed does not touch the disk, and the older start time it leaves is
-// harmless because events it has already seen are never delivered twice.
-func (m *Model) rememberFeed(feed *feedState, started time.Time, succeeded, sawNewID bool) tea.Cmd {
-	if m.feedFile == nil || !succeeded {
+// rememberFeed saves what the feed has seen after a poll that listed an event it had not seen, and
+// after the first successful poll of a feed with no record. The saved start time is that of the last
+// successful poll, so a poll with an error saves the IDs it delivered without moving it. A poll that
+// changed nothing writes nothing, so a quiet feed does not touch the disk, and the older start time
+// it leaves is harmless because events it has already seen are never delivered twice.
+func (m *Model) rememberFeed(feed *feedState, succeeded, sawNewID bool) tea.Cmd {
+	if m.feedFile == nil || feed.lastPollStart.IsZero() {
 		return nil
 	}
-	if m.feedFile.has(feed.spec.Name) && !sawNewID {
+	if !sawNewID && (!succeeded || m.feedFile.has(feed.spec.Name)) {
 		return nil
 	}
-	return m.feedFile.remember(feed.spec.Name, feedRecord{LastPollStart: started, Seen: slices.Clone(feed.seen.order)})
+	return m.feedFile.remember(feed.spec.Name, feedRecord{LastPollStart: feed.lastPollStart, Seen: slices.Clone(feed.seen.order)})
 }
 
 // reportFeedFailure shows a failed poll on every board of the plugin that added the feed, except
