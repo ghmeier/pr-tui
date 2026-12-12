@@ -285,3 +285,21 @@ func TestPrintOnceNeitherReadsNorWritesTheFeedState(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestFeedKeepsCatchingUpAfterAPollThatListedEventsWithAnError(t *testing.T) {
+	savedPoll := restartTime.Add(-3 * time.Hour)
+	fromHealthyRepository := timedEvent("healthy", savedPoll.Add(time.Hour))
+	fromFailedRepository := timedEvent("failed", savedPoll.Add(2*time.Hour))
+	source := &feedSource{events: []Event{fromHealthyRepository}}
+	source.fail(os.ErrDeadlineExceeded)
+	model, host, recorder := restartedFeedModel(t, source, map[string]feedRecord{"comments": {LastPollStart: savedPoll}})
+	plugintest.Settle(t, model, host.PollFeed("comments"))
+	source.fail(nil)
+	source.set(fromHealthyRepository, fromFailedRepository)
+
+	plugintest.Settle(t, model, host.PollFeed("comments"))
+
+	if got := deliveredIDs(recorder); !slices.Equal(got, []string{fromHealthyRepository.ID, fromFailedRepository.ID}) {
+		t.Fatalf("delivered = %v, expected each event once", got)
+	}
+}

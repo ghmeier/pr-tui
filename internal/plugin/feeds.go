@@ -187,7 +187,10 @@ func (m *Model) feedPolled(message feedPolledMessage) tea.Cmd {
 	}
 	catchingUp := feed.restored
 	firstEver := !feed.baselined && !feed.restored
-	if catchingUp || firstEver {
+	// A poll with an error may lack the events of the source that failed, so the catch-up goes on
+	// with the next poll, using the same earliest time.
+	catchUpFinished := catchingUp && message.err == nil
+	if catchUpFinished || firstEver {
 		feed.baselineStart = started
 	}
 	earliest := feed.baselineStart.Add(-startMargin)
@@ -212,7 +215,7 @@ func (m *Model) feedPolled(message feedPolledMessage) tea.Cmd {
 	}
 	feed.seen.trim(polled)
 	feed.baselined = true
-	feed.restored = false
+	feed.restored = catchingUp && !catchUpFinished
 	return tea.Batch(m.deliver(stampTimes(fresh, m.now())), m.rememberFeed(feed, started, message.err == nil, sawNewID), next)
 }
 
