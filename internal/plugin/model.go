@@ -24,8 +24,6 @@ const (
 )
 
 type (
-	// The generation of a load orders it among the loads of its board, so that a result that
-	// arrives after a newer one can be recognised and dropped.
 	loadedMessage struct {
 		board      int
 		generation int
@@ -39,20 +37,16 @@ type (
 		values map[string]any
 		err    error
 	}
-	// effectMessage asks the host to carry out an effect for a board, as an action's effect
-	// would be.
 	effectMessage struct {
 		board  int
 		effect Effect
 	}
-	// actionMessage asks the host to run a board's action as if its key was pressed on the row.
 	actionMessage struct {
 		board    int
 		rowKey   string
 		fallback Row
 		key      string
 	}
-	// offerMessage asks the host to run a board's action that takes a value, for that value.
 	offerMessage struct {
 		board  int
 		rowKey string
@@ -60,112 +54,71 @@ type (
 		value  any
 	}
 	commandFinishedMessage struct {
-		board   int
-		err     error
-		refresh bool
-		// refreshRow is the row to reload when the command succeeds, or nil.
-		refreshRow Row
-		// successNotice is shown when the command succeeds without a refresh.
+		board         int
+		err           error
+		refresh       bool
+		refreshRow    Row
 		successNotice string
-		// after is started when the command succeeds.
-		after tea.Cmd
-		// offered is the value of the offered action that the command came from, or nil.
-		offered any
+		after         tea.Cmd
+		offered       any
 	}
-	// rowReloadedMessage carries the reloaded version of one row, or nil in row when the row no
-	// longer belongs on the board. The generation is the board's load generation when the
-	// reload started.
 	rowReloadedMessage struct {
 		board      int
 		generation int
 		key        string
 		row        Row
 		err        error
-		// keepNotice is set when no command was running for the reload, so there is no
-		// in-progress notice to clear and the effect's own notice stays.
 		keepNotice bool
 	}
-	// refreshTickMessage is the refresh timer of one board going off. It is ignored when the
-	// board has started a newer timer since.
 	refreshTickMessage struct {
 		board      int
 		generation int
 	}
 )
 
-// question is an effect that asks a choice or a confirmation, with the board it is for and the
-// value of the offered action it came from, if any.
 type question struct {
 	board   int
 	effect  Effect
 	offered any
 }
 
-// tab is a group of boards drawn side by side, with the one that has the focus.
 type tab struct {
 	title   string
 	boards  []int
 	focused int
 }
 
-// Model is the root Bubble Tea model: the boards with their tabs, and the screens above them.
 type Model struct {
-	boards []*boardState
-	tabs   []tab
-	// active is the board with the focus, which also says which tab is shown.
-	active  int
-	screens []Screen
-	// screenBoards is the board each open screen was opened for, parallel to screens.
+	boards          []*boardState
+	tabs            []tab
+	active          int
+	screens         []Screen
 	screenBoards    []int
 	refreshInterval time.Duration
-	// startTimer returns a command that delivers the board's refresh tick after the delay. It is
-	// nil until Init sets it, so a model that is only driven by messages in a test starts no real
-	// timers. Tests that watch the timers set it themselves before Init.
-	startTimer func(board, generation int, delay time.Duration) tea.Cmd
-	// feeds are the polled event sources, and startFeedTimer is to them what startTimer is to the
-	// boards.
-	feeds          []*feedState
-	startFeedTimer func(feed, generation int, delay time.Duration) tea.Cmd
-	// feedFile is where the feeds' records are saved. It is nil unless rememberFeeds switched it on
-	// and there is a state directory.
-	feedFile *feedStateFile
-	// boardsFile is where the rows of the boards that can restore them are saved. It is nil unless
-	// rememberBoards switched it on and there is a state directory.
-	boardsFile *savedBoardsFile
-	// now is the clock that decides how old a board's data is. Tests replace it.
-	now      func() time.Time
-	width    int
-	height   int
-	mode     mode
-	question string
-	// asked is the question that is open, whether it is a confirmation or a choice.
-	asked question
-	// waiting are the questions that arrived while another one was open, in the order they
-	// arrived. Each is asked once the open one has been answered.
-	waiting []question
-	choice  *Choice
-	// choiceTyped and choiceCursor are the text typed into a menu choice and the position of its
-	// cursor among the options that match it.
-	choiceTyped  string
-	choiceCursor int
-	// clicks recognises a double click on a cell.
-	clicks ui.Clicks
-	// textCommand is the command that writes text beside prs. Empty means RunEditor.
-	textCommand []string
-	events      *eventHub
-	tools       *toolHub
-	shutdowns   []func()
-	// serving is true once ServeTools has a server running, which is when calls can arrive.
-	serving bool
-	// toolNotice says why the tools are not served when they were meant to be, and stays on the
-	// status line because it is a mistake in the configuration or the machine.
-	toolNotice string
+	startTimer      func(board, generation int, delay time.Duration) tea.Cmd
+	feeds           []*feedState
+	startFeedTimer  func(feed, generation int, delay time.Duration) tea.Cmd
+	feedFile        *feedStateFile
+	boardsFile      *savedBoardsFile
+	now             func() time.Time
+	width           int
+	height          int
+	mode            mode
+	question        string
+	asked           question
+	waiting         []question
+	choice          *Choice
+	choiceTyped     string
+	choiceCursor    int
+	clicks          ui.Clicks
+	textCommand     []string
+	events          *eventHub
+	tools           *toolHub
+	shutdowns       []func()
+	serving         bool
+	toolNotice      string
 }
 
-// Model builds the interactive program for the boards the plugins registered. It neither reads
-// nor writes the state that feeds and boards keep between runs, which only InteractiveModel
-// switches on, so that printing once and driving a model from a test leave the state directory
-// alone.
 func (host *Host) Model() *Model {
 	model := &Model{refreshInterval: host.file.RefreshInterval, now: time.Now, width: 120, height: 30, textCommand: host.file.Editor.TextCommand, events: host.events, tools: newToolHub(host), shutdowns: host.shutdowns}
 	for index, spec := range host.boards {
@@ -195,8 +148,6 @@ func (host *Host) Model() *Model {
 	return model
 }
 
-// InteractiveModel builds the model for the interactive program, which has nothing to show without
-// a board, so it is an error when no enabled plugin registered one.
 func (host *Host) InteractiveModel() (*Model, error) {
 	if len(host.boards) == 0 {
 		return nil, fmt.Errorf("%s: no enabled plugin adds a board; add one to plugins", host.path)
@@ -207,9 +158,6 @@ func (host *Host) InteractiveModel() (*Model, error) {
 	return model, nil
 }
 
-// tabFor finds the tab the board at the given index belongs in, adding the board to it. A
-// board that names a tab joins the first tab with that title, and any other board gets a tab of
-// its own.
 func (m *Model) tabFor(spec Board, index int) int {
 	if spec.Tab != "" {
 		for position := range m.tabs {
@@ -232,13 +180,11 @@ func (m *Model) currentTab() int {
 	return m.current().tab
 }
 
-// focus gives a board the focus, and its tab remembers that.
 func (m *Model) focus(index int) {
 	m.active = index
 	m.tabs[m.boards[index].tab].focused = index
 }
 
-// moveFocus moves the focus to the neighbouring board of the same tab, and stops at the ends.
 func (m *Model) moveFocus(step int) {
 	boards := m.tabs[m.currentTab()].boards
 	next := slices.Index(boards, m.active) + step
@@ -247,8 +193,6 @@ func (m *Model) moveFocus(step int) {
 	}
 }
 
-// switchTab shows the next or previous tab, wrapping around, with the board that had its focus.
-// The boards of the tab catch up on what they missed while it was hidden.
 func (m *Model) switchTab(step int) tea.Cmd {
 	next := (m.currentTab() + step + len(m.tabs)) % len(m.tabs)
 	m.active = m.tabs[next].focused
@@ -259,8 +203,6 @@ func (m *Model) switchTab(step int) tea.Cmd {
 	return tea.Batch(commands...)
 }
 
-// startScreens makes the screen of each screen pane of the tab that has none yet, and returns the
-// commands that start them. A screen is made once, the first time its tab is shown.
 func (m *Model) startScreens(tabIndex int) tea.Cmd {
 	var commands []tea.Cmd
 	for _, index := range m.tabs[tabIndex].boards {
@@ -274,15 +216,12 @@ func (m *Model) startScreens(tabIndex int) tea.Cmd {
 	return tea.Batch(commands...)
 }
 
-// Shutdown runs the functions that plugins registered with Host.OnShutdown. Call it once, on the
-// goroutine that ran the program, after the interface has ended.
 func (m *Model) Shutdown() {
 	for _, shutdown := range m.shutdowns {
 		shutdown()
 	}
 }
 
-// Init loads every board. Each board then schedules its own next load when its load finishes.
 func (m *Model) Init() tea.Cmd {
 	if m.startTimer == nil {
 		m.startTimer = startRefreshTimer
@@ -290,8 +229,6 @@ func (m *Model) Init() tea.Cmd {
 	if m.startFeedTimer == nil {
 		m.startFeedTimer = startFeedTimer
 	}
-	// Without subscribers nothing would handle what the listener returns, and a model that is driven
-	// only by its commands, as in a test, would wait on it forever.
 	commands := append([]tea.Cmd{m.RefreshAll()}, m.pollAllFeeds()...)
 	if len(m.events.handlers) > 0 {
 		commands = append(commands, m.listenForEvents())
@@ -302,7 +239,6 @@ func (m *Model) Init() tea.Cmd {
 	return tea.Batch(commands...)
 }
 
-// RefreshAll reloads every board, and makes the screens of the tab that is shown.
 func (m *Model) RefreshAll() tea.Cmd {
 	commands := make([]tea.Cmd, len(m.boards), len(m.boards)+1)
 	for index := range m.boards {
@@ -312,11 +248,8 @@ func (m *Model) RefreshAll() tea.Cmd {
 	return tea.Batch(commands...)
 }
 
-// timerSeries numbers the timers of one board or feed. Only the newest one counts, so a board or
-// feed never has two timers that matter.
 type timerSeries struct{ newest int }
 
-// restart makes every earlier timer out of date and returns the generation of the new one.
 func (series *timerSeries) restart() int {
 	series.newest++
 	return series.newest
@@ -328,9 +261,6 @@ func startRefreshTimer(board, generation int, delay time.Duration) tea.Cmd {
 	return tea.Tick(delay, func(time.Time) tea.Msg { return refreshTickMessage{board: board, generation: generation} })
 }
 
-// delayOf is how long the board waits after a load before the next one. A board that is quick
-// only while something is in progress is quick only then, and a board that is not on screen
-// waits at least the configured interval.
 func (m *Model) delayOf(board *boardState) time.Duration {
 	delay := m.refreshInterval
 	if board.spec.RefreshInterval > 0 && (board.spec.Busy == nil || board.spec.Busy(board.rows)) {
@@ -342,8 +272,6 @@ func (m *Model) delayOf(board *boardState) time.Duration {
 	return delay
 }
 
-// ageOf is how long ago the board's newest load finished. A board that has not finished one
-// is as old as can be.
 func (m *Model) ageOf(board *boardState) time.Duration {
 	if board.finishedAt.IsZero() {
 		return math.MaxInt64
@@ -351,8 +279,6 @@ func (m *Model) ageOf(board *boardState) time.Duration {
 	return m.now().Sub(board.finishedAt)
 }
 
-// scheduleRefresh starts the board's next timer, which makes any earlier timer of the board
-// out of date.
 func (m *Model) scheduleRefresh(index int, delay time.Duration) tea.Cmd {
 	if m.startTimer == nil {
 		return nil
@@ -361,7 +287,6 @@ func (m *Model) scheduleRefresh(index int, delay time.Duration) tea.Cmd {
 	return m.startTimer(index, board.timers.restart(), delay)
 }
 
-// refreshDue handles a board's timer going off. A timer that has been replaced does nothing.
 func (m *Model) refreshDue(message refreshTickMessage) tea.Cmd {
 	if !m.boards[message.board].timers.isNewest(message.generation) {
 		return nil
@@ -369,8 +294,6 @@ func (m *Model) refreshDue(message refreshTickMessage) tea.Cmd {
 	return m.loadWhenDue(message.board)
 }
 
-// loadWhenDue loads the board if its data is older than its delay, and otherwise waits out the
-// rest of the delay. A board that is loading does nothing.
 func (m *Model) loadWhenDue(index int) tea.Cmd {
 	board := m.boards[index]
 	if board.loading || board.spec.Screen != nil {
@@ -382,9 +305,6 @@ func (m *Model) loadWhenDue(index int) tea.Cmd {
 	return m.load(index)
 }
 
-// requestLoad loads the board, unless a load is running, in which case it asks for one more when
-// that load finishes. So a board never has two loads at once, and what was asked for after the
-// running load started is still fetched.
 func (m *Model) requestLoad(index int) tea.Cmd {
 	board := m.boards[index]
 	if board.loading {
@@ -409,7 +329,6 @@ func (m *Model) load(index int) tea.Cmd {
 	}
 }
 
-// reloadRow reloads one row of a board in the background.
 func (m *Model) reloadRow(index int, row Row, keepNotice bool) tea.Cmd {
 	generation := m.boards[index].loadGeneration
 	reload := m.boards[index].spec.Reload
@@ -419,9 +338,6 @@ func (m *Model) reloadRow(index int, row Row, keepNotice bool) tea.Cmd {
 	}
 }
 
-// fetchCommands starts every column fetch of a board for the given rows, which came from the
-// load of the given generation. The rows given to a column are a copy, because the fetches run
-// while the board goes on changing.
 func (m *Model) fetchCommands(index int, rows []Row, generation int) []tea.Cmd {
 	board := m.boards[index]
 	var commands []tea.Cmd
@@ -441,7 +357,6 @@ func (m *Model) fetchCommands(index int, rows []Row, generation int) []tea.Cmd {
 	return commands
 }
 
-// finishLoad shows freshly loaded rows and returns the commands that fetch their column data.
 func (m *Model) finishLoad(index int, rows []Row, generation int) []tea.Cmd {
 	board := m.boards[index]
 	board.clearNotice()
@@ -450,7 +365,6 @@ func (m *Model) finishLoad(index int, rows []Row, generation int) []tea.Cmd {
 	board.loaded = rows
 	board.rowsGeneration = generation
 	board.loadedAt = m.now()
-	// Values for rows that are gone would only pile up.
 	keys := map[string]bool{}
 	for _, row := range rows {
 		keys[row.Key()] = true
@@ -470,15 +384,12 @@ func (m *Model) finishLoad(index int, rows []Row, generation int) []tea.Cmd {
 	return commands
 }
 
-// finishRowReload shows the reloaded version of one row, or drops the row when it no longer
-// belongs on the board, and returns the commands that fetch the row's column data again.
 func (m *Model) finishRowReload(message rowReloadedMessage) []tea.Cmd {
 	board := m.boards[message.board]
 	position := slices.IndexFunc(board.loaded, func(row Row) bool { return row.Key() == message.key })
 	if position < 0 {
 		return nil
 	}
-	// The slice is copied because the previous load handed it over and may still share it.
 	board.loaded = slices.Clone(board.loaded)
 	events := board.changesOfRow(board.loaded[position], message.row, m.now())
 	if message.row == nil {
@@ -542,8 +453,6 @@ func (m *Model) update(message tea.Msg) tea.Cmd {
 	case loadedMessage:
 		board := m.boards[message.board]
 		commands := m.applyLoaded(message)
-		// Only the newest load schedules the next one, so that a result overtaken by a newer
-		// load does not start a second timer.
 		if message.generation == board.loadGeneration {
 			board.loading = false
 			board.finishedAt = m.now()
@@ -609,7 +518,6 @@ func (m *Model) update(message tea.Msg) tea.Cmd {
 		}
 		m.dismissNotice()
 		if len(m.screens) > 0 {
-			// A screen may use q itself, so an answer gets every key but ctrl+c, q included.
 			if m.asking() {
 				return m.handleAnswerKey(message.String())
 			}
@@ -625,9 +533,6 @@ func (m *Model) update(message tea.Msg) tea.Cmd {
 	return nil
 }
 
-// dismissNotice clears the notice of the board that a key press reaches, because the person has
-// had the chance to read it. A board with a command running keeps its notice, which says that the
-// command is still working, and so does a pending answer's board, whose notice is hidden anyway.
 func (m *Model) dismissNotice() {
 	if m.asking() {
 		return
@@ -639,8 +544,6 @@ func (m *Model) dismissNotice() {
 	m.boards[index].clearNotice()
 }
 
-// finishCommand shows the outcome of a command that an effect started, and starts the reload
-// the effect asked for when the command succeeded.
 func (m *Model) finishCommand(message commandFinishedMessage) tea.Cmd {
 	board := m.boards[message.board]
 	board.running--
@@ -655,10 +558,6 @@ func (m *Model) finishCommand(message commandFinishedMessage) tea.Cmd {
 	return message.after
 }
 
-// reloadAfterEffect reloads the row when there is one and the board can reload a single row,
-// and otherwise the whole board. A board that is loading gets a whole-board load after the running
-// one instead, because that load read its rows before the effect and would otherwise replace the
-// reloaded row with the old one.
 func (m *Model) reloadAfterEffect(index int, row Row, keepNotice bool) tea.Cmd {
 	if row != nil && m.boards[index].spec.Reload != nil && !m.boards[index].loading {
 		return m.reloadRow(index, row, keepNotice)
@@ -666,9 +565,6 @@ func (m *Model) reloadAfterEffect(index int, row Row, keepNotice bool) tea.Cmd {
 	return m.requestLoad(index)
 }
 
-// applyLoaded shows a load's rows, or its failure, unless a newer load's rows are already
-// shown, and returns the commands that fetch the rows' column data. A load that fails but still
-// returns rows shows them like any load, and then says it failed.
 func (m *Model) applyLoaded(message loadedMessage) []tea.Cmd {
 	board := m.boards[message.board]
 	if message.generation < board.rowsGeneration {
@@ -699,11 +595,6 @@ func (m *Model) updateTopScreen(message tea.Msg) tea.Cmd {
 	return command
 }
 
-// handleScreenPaneKey routes a key while a screen pane has the focus. The screen gets every key
-// except the ones that switch tabs and ctrl+c. While the screen is not typing, the keys that move
-// the focus between panes and quit are the host's, as on a table; a typing screen gets them
-// because it may type with them. An answer to a pending question gets every key instead, as it
-// does over a full screen.
 func (m *Model) handleScreenPaneKey(message tea.KeyMsg) tea.Cmd {
 	key := message.String()
 	if m.asking() {
@@ -730,14 +621,11 @@ func (m *Model) handleScreenPaneKey(message tea.KeyMsg) tea.Cmd {
 	return m.updatePaneScreen(m.active, message)
 }
 
-// screenTyping is whether a screen is taking text.
 func screenTyping(screen Screen) bool {
 	typing, canType := screen.(Typing)
 	return canType && typing.Typing()
 }
 
-// updatePaneScreen gives a key or mouse event to a board's screen pane. A screen that answers with
-// nil stays in place, and the focus moves on to the next pane of the tab, wrapping around.
 func (m *Model) updatePaneScreen(index int, message tea.Msg) tea.Cmd {
 	board := m.boards[index]
 	next, command := board.screen.Update(message)
@@ -750,9 +638,6 @@ func (m *Model) updatePaneScreen(index int, message tea.Msg) tea.Cmd {
 	return command
 }
 
-// updateEveryScreen delivers a message to each open screen, topmost first, because a message
-// from a screen's background command may arrive after other screens were opened above it. Screen
-// panes get it too, whether or not their tab is shown, and stay in place whatever they answer.
 func (m *Model) updateEveryScreen(message tea.Msg) tea.Cmd {
 	var commands []tea.Cmd
 	for _, board := range m.boards {
@@ -778,9 +663,6 @@ func (m *Model) updateEveryScreen(message tea.Msg) tea.Cmd {
 	return tea.Batch(commands...)
 }
 
-// handleKey routes a key on the boards. Unlike on a screen, q quits here even while a question
-// or status line choice is pending, because only a screen can have a use for q of its own. A menu
-// choice takes q to type it.
 func (m *Model) handleKey(key string) tea.Cmd {
 	if key == "q" && !m.menuOpen() {
 		return tea.Quit
@@ -835,7 +717,6 @@ func (m *Model) runAction(key string) tea.Cmd {
 	return m.runBoardAction(m.active, selection, key)
 }
 
-// runActionWithoutRow runs the board's action with the key that may run on an empty board.
 func (m *Model) runActionWithoutRow(key string) tea.Cmd {
 	for _, action := range m.current().spec.Actions {
 		if action.WithoutRow && action.Takes == "" && action.Key == key {
@@ -845,12 +726,10 @@ func (m *Model) runActionWithoutRow(key string) tea.Cmd {
 	return nil
 }
 
-// selectionWithoutRow is the selection of a board for something that is not about one of its rows.
 func (m *Model) selectionWithoutRow(index int) Selection {
 	return Selection{Data: func(string) any { return nil }, boardIndex: index}
 }
 
-// runBoardAction runs the board's action with the key on the selection, if it has one.
 func (m *Model) runBoardAction(index int, selection Selection, key string) tea.Cmd {
 	for _, action := range m.boards[index].spec.Actions {
 		if _, applies := action.LabelOf(selection); action.Takes == "" && action.Key == key && applies {
@@ -860,8 +739,6 @@ func (m *Model) runBoardAction(index int, selection Selection, key string) tea.C
 	return nil
 }
 
-// runBoardOffer runs the board's action that takes a value and has the label, if it applies to
-// the selection, and otherwise says that it no longer does.
 func (m *Model) runBoardOffer(index int, selection Selection, label string, value any) tea.Cmd {
 	selection.Value = value
 	for _, action := range selection.actions {
@@ -873,14 +750,10 @@ func (m *Model) runBoardOffer(index int, selection Selection, label string, valu
 	return nil
 }
 
-// asking says whether a confirmation or a choice is waiting for an answer.
 func (m *Model) asking() bool {
 	return m.mode == confirmMode || m.mode == choiceMode
 }
 
-// applyEffect asks the effect's choice or question first, if it has one, and otherwise carries
-// it out. A question that arrives while another is open waits its turn, because replacing the
-// open one would lose whatever its answer was going to do.
 func (m *Model) applyEffect(asked question) tea.Cmd {
 	if asked.effect.Choice == nil && asked.effect.Confirm == "" {
 		return m.execute(asked)
@@ -893,7 +766,6 @@ func (m *Model) applyEffect(asked question) tea.Cmd {
 	return nil
 }
 
-// ask opens the effect's choice or, when it has none, its confirmation.
 func (m *Model) ask(asked question) {
 	m.asked = asked
 	if asked.effect.Choice != nil {
@@ -904,16 +776,12 @@ func (m *Model) ask(asked question) {
 	m.mode, m.question = confirmMode, asked.effect.Confirm
 }
 
-// answered carries out the effect that an answer to a question led to, and then asks the next
-// waiting question unless the effect asked a question of its own, which comes first because it
-// belongs to the answer just given.
 func (m *Model) answered(asked question) tea.Cmd {
 	command := m.applyEffect(asked)
 	m.askNextWaiting()
 	return command
 }
 
-// askNextWaiting opens the oldest waiting question when nothing is open.
 func (m *Model) askNextWaiting() {
 	if m.asking() || len(m.waiting) == 0 {
 		return
@@ -923,8 +791,6 @@ func (m *Model) askNextWaiting() {
 	m.ask(next)
 }
 
-// startCommand counts a command as running on a board until its finished message arrives. The
-// message given is completed with the board and the command's error.
 func (m *Model) startCommand(index int, run func() error, finished commandFinishedMessage) tea.Cmd {
 	m.boards[index].running++
 	return func() tea.Msg {
@@ -934,14 +800,11 @@ func (m *Model) startCommand(index int, run func() error, finished commandFinish
 	}
 }
 
-// copyToClipboard writes the text to the clipboard on a background command, and shows the notice
-// when that succeeds.
 func (m *Model) copyToClipboard(index int, text, successNotice string, offered any) tea.Cmd {
 	return m.startCommand(index, func() error { return shell.WriteClipboard(text) },
 		commandFinishedMessage{successNotice: successNotice, offered: offered})
 }
 
-// copiedNotice names a copied text when it is one line, and otherwise how many lines it has.
 func copiedNotice(text string) string {
 	if lineCount := strings.Count(text, "\n") + 1; lineCount > 1 {
 		return fmt.Sprintf("Copied %d lines", lineCount)
@@ -949,8 +812,6 @@ func copiedNotice(text string) string {
 	return "Copied " + text
 }
 
-// execute carries out an effect, with its confirmation already answered. The commands it starts
-// finish with the offered value, when the effect came from an offered action.
 func (m *Model) execute(asked question) tea.Cmd {
 	index, effect, offered := asked.board, asked.effect, asked.offered
 	var commands []tea.Cmd
@@ -988,7 +849,6 @@ func (m *Model) execute(asked question) tea.Cmd {
 	return tea.Batch(commands...)
 }
 
-// handleAnswerKey gives a key to the pending confirmation or choice.
 func (m *Model) handleAnswerKey(key string) tea.Cmd {
 	if m.mode == choiceMode {
 		return m.handleChoiceKey(key)

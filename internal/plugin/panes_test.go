@@ -12,14 +12,12 @@ import (
 
 const sectionsTab = "Sections"
 
-// sectionBoard is a groceries board that shares the sections tab with the other section boards.
 func sectionBoard(name, title string, source *rowSource) Board {
 	board := groceryBoard(source)
 	board.Name, board.Title, board.RowNoun, board.Tab = name, title, name+" items", sectionsTab
 	return board
 }
 
-// boardsPlugin registers every given board from one plugin.
 func boardsPlugin(boards ...Board) fakePlugin {
 	return fakePlugin{name: "sections", setup: func(host *Host) error {
 		for _, board := range boards {
@@ -29,7 +27,6 @@ func boardsPlugin(boards ...Board) fakePlugin {
 	}}
 }
 
-// threeSections is a model with the boards fresh, frozen, and canned in one tab.
 func threeSections(t *testing.T, width, height int) *Model {
 	t.Helper()
 	model := modelFor(t, boardsPlugin(
@@ -41,7 +38,6 @@ func threeSections(t *testing.T, width, height int) *Model {
 	return model
 }
 
-// soloBoard is a groceries board that is a tab of its own.
 func soloBoard() Board {
 	board := groceryBoard(newRowSource(groceries()...))
 	board.Name, board.Title = "solo", "Solo"
@@ -280,17 +276,12 @@ func TestEveryBoardTitleIsOnTheFirstPaneLine(t *testing.T) {
 	}
 }
 
-func TestViewWithSidePanesFillsTheHeightOfTheTerminal(t *testing.T) {
-	model := threeSections(t, 200, 50)
+func TestViewWithSidePanesFillsTheHeightAndEveryLineIsAsWideAsTheTerminal(t *testing.T) {
+	model := threeSections(t, 200, 40)
 
 	if len(lines(model)) != model.height {
 		t.Fatalf("the view has %d lines, expected %d", len(lines(model)), model.height)
 	}
-}
-
-func TestEveryLineOfAViewWithSidePanesIsAsWideAsTheTerminal(t *testing.T) {
-	model := threeSections(t, 200, 40)
-
 	for index, line := range lines(model)[:len(lines(model))-2] {
 		if width := len([]rune(line)); width != model.width {
 			t.Fatalf("line %d is %d columns wide: %q", index, width, line)
@@ -331,7 +322,6 @@ func TestFilterMenuOpensForTheFocusedBoardAndShrinksThePanes(t *testing.T) {
 	}
 }
 
-// paneCellPosition is where a cell of a board's pane is drawn.
 func paneCellPosition(model *Model, boardIndex, rowIndex, column int) (x, y int) {
 	shown, board := model.paneOf(boardIndex), model.boards[boardIndex]
 	x = shown.x

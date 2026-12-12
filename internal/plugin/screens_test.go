@@ -13,8 +13,6 @@ import (
 	"github.com/ghmeier/pr-tui/internal/ui"
 )
 
-// boardOpeningScreen is a board whose action on "x" opens the screen and keeps the selection
-// it was given, so that the screen can run effects for it.
 func boardOpeningScreen(selection *Selection, screen Screen) Board {
 	board := groceryBoard(newRowSource(groceries()...))
 	board.Actions = []Action{{Key: "x", Run: func(given Selection) Effect {
@@ -24,7 +22,6 @@ func boardOpeningScreen(selection *Selection, screen Screen) Board {
 	return board
 }
 
-// modelWithScreen opens the screen from an action on "x".
 func modelWithScreen(t *testing.T, screen Screen) *Model {
 	t.Helper()
 	model := modelForBoard(t, boardWithEffect(func(fakeRow) Effect { return Effect{Screen: screen} }))
@@ -45,31 +42,24 @@ func TestScreenShowsInPlaceOfTheBoardAndIsPassedTheWindowSize(t *testing.T) {
 
 func TestScreenGetsEveryKeyIncludingTheBoardsAndTheQuitKey(t *testing.T) {
 	screen := &fakeScreen{title: "details"}
-	model := modelWithScreen(t, screen)
+	source := newRowSource(groceries()...)
+	var selection Selection
+	board := boardOpeningScreen(&selection, screen)
+	board.Load = source.load
+	model := modelForBoard(t, board)
+	plugintest.Press(t, model, "x")
+	loadsBefore := source.loadCount()
 
 	plugintest.Press(t, model, "q", "j", "f", "r")
 
 	if !reflect.DeepEqual(screen.receivedKeys(), []string{"q", "j", "f", "r"}) {
 		t.Fatalf("the screen received %v", screen.receivedKeys())
 	}
+	if source.loadCount() != loadsBefore || model.current().cursor != 0 {
+		t.Fatalf("the board saw the keys: reloads = %d, cursor = %d", source.loadCount()-loadsBefore, model.current().cursor)
+	}
 	if plugintest.Quits(model, "q") {
 		t.Fatalf("q should go to the screen, not quit")
-	}
-}
-
-func TestBoardDoesNotSeeKeysWhileAScreenIsOpen(t *testing.T) {
-	source := newRowSource(groceries()...)
-	board := groceryBoard(source)
-	board.Actions = []Action{{Key: "x", Run: func(Selection) Effect { return Effect{Screen: &fakeScreen{title: "details"}} }}}
-	model := modelForBoard(t, board)
-	plugintest.Press(t, model, "x")
-	before := source.loadCount()
-
-	plugintest.Press(t, model, "r", "down")
-
-	cursor := model.current().cursor
-	if source.loadCount() != before || cursor != 0 {
-		t.Fatalf("reloads = %d, cursor = %d", source.loadCount()-before, cursor)
 	}
 }
 
@@ -135,7 +125,6 @@ func commandFinishedMessages(screen *fakeScreen) []CommandFinished {
 	return finished
 }
 
-// screenRunningACommand opens a screen whose key "c" runs the command through its selection.
 func screenRunningACommand(t *testing.T, command func() error) (*Model, *fakeScreen) {
 	t.Helper()
 	var selection Selection
@@ -148,34 +137,25 @@ func screenRunningACommand(t *testing.T, command func() error) (*Model, *fakeScr
 	return model, screen
 }
 
-func TestOpenScreenIsToldWhenACommandSucceeds(t *testing.T) {
-	model, screen := screenRunningACommand(t, func() error { return nil })
-
-	plugintest.Press(t, model, "c")
-
-	if finished := commandFinishedMessages(screen); len(finished) != 1 || finished[0].Err != nil {
-		t.Fatalf("the screen was told %+v", finished)
-	}
-}
-
-func TestOpenScreenIsToldWhyACommandFailed(t *testing.T) {
+func TestOpenScreenIsToldWhenACommandFinishesAndWhyItFailed(t *testing.T) {
 	failure := errors.New("cannot do that")
-	model, screen := screenRunningACommand(t, func() error { return failure })
+	cases := map[string]error{"succeeds": nil, "fails": failure}
 
-	plugintest.Press(t, model, "c")
+	for name, result := range cases {
+		t.Run(name, func(t *testing.T) {
+			model, screen := screenRunningACommand(t, func() error { return result })
 
-	if finished := commandFinishedMessages(screen); len(finished) != 1 || finished[0].Err != failure {
-		t.Fatalf("the screen was told %+v", finished)
-	}
-}
+			plugintest.Press(t, model, "j")
+			beforeFinishing := commandFinishedMessages(screen)
+			plugintest.Press(t, model, "c")
 
-func TestScreenIsNotToldOfACommandThatHasNotFinished(t *testing.T) {
-	model, screen := screenRunningACommand(t, func() error { return nil })
-
-	plugintest.Press(t, model, "j")
-
-	if finished := commandFinishedMessages(screen); len(finished) != 0 {
-		t.Fatalf("the screen was told %+v", finished)
+			if len(beforeFinishing) != 0 {
+				t.Fatalf("the screen was told %+v before the command ran", beforeFinishing)
+			}
+			if finished := commandFinishedMessages(screen); len(finished) != 1 || finished[0].Err != result {
+				t.Fatalf("the screen was told %+v", finished)
+			}
+		})
 	}
 }
 
@@ -194,8 +174,6 @@ func TestOpenedScreenRunsItsInit(t *testing.T) {
 	}
 }
 
-// orderedScreen reports to a shared list, in the order screens are updated, that it received
-// a message.
 type orderedScreen struct {
 	fakeScreen
 	order *[]string
@@ -236,7 +214,6 @@ func TestScreenBelowTheTopOneClosesItselfWhenItsOwnMessageArrives(t *testing.T) 
 
 type bottomClosesMessage struct{}
 
-// closingOnMessageScreen closes itself when it receives bottomClosesMessage.
 type closingOnMessageScreen struct{}
 
 func (*closingOnMessageScreen) Init() tea.Cmd { return nil }
@@ -318,8 +295,6 @@ func TestNoticeRunFromAScreensCommandAppearsOnTheScreensBoardAfterSwitchingTabs(
 	}
 }
 
-// modelWithScreenRunning opens a screen from the action on "x" that runs the effect when "g"
-// is pressed.
 func modelWithScreenRunning(t *testing.T, source *rowSource, effect Effect) *Model {
 	t.Helper()
 	var selection Selection
@@ -341,28 +316,20 @@ func TestScreenCanRunAnEffectThatAsksFirstAndThenRunsItsCommandAndRefreshes(t *t
 	model := modelWithScreenRunning(t, source, Effect{Confirm: question, Command: count.command, Refresh: true})
 	loadsBefore := source.loadCount()
 
+	plugintest.Press(t, model, "g", "n")
+	ranWhenDeclined, reloadedWhenDeclined := count.runs, source.loadCount()-loadsBefore
 	plugintest.Press(t, model, "g")
 	asked := statusLine(model)
 	ranBeforeAnswer := count.runs
 	plugintest.Press(t, model, "y")
 
+	if ranWhenDeclined != 0 || reloadedWhenDeclined != 0 {
+		t.Fatalf("command runs = %d, reloads = %d after declining", ranWhenDeclined, reloadedWhenDeclined)
+	}
 	if !strings.Contains(asked, question) || ranBeforeAnswer != 0 {
 		t.Fatalf("status = %q, command runs before the answer = %d", asked, ranBeforeAnswer)
 	}
 	if count.runs != 1 || source.loadCount() != loadsBefore+1 {
-		t.Fatalf("command runs = %d, reloads = %d", count.runs, source.loadCount()-loadsBefore)
-	}
-}
-
-func TestScreenEffectThatIsDeclinedRunsNothing(t *testing.T) {
-	source := newRowSource(groceries()...)
-	count := &counter{}
-	model := modelWithScreenRunning(t, source, Effect{Confirm: "Really?", Command: count.command, Refresh: true})
-	loadsBefore := source.loadCount()
-
-	plugintest.Press(t, model, "g", "n")
-
-	if count.runs != 0 || source.loadCount() != loadsBefore {
 		t.Fatalf("command runs = %d, reloads = %d", count.runs, source.loadCount()-loadsBefore)
 	}
 }
@@ -378,8 +345,6 @@ func TestScreenEffectCommandFailureShowsFailedOnTheScreensStatusLine(t *testing.
 	}
 }
 
-// screenRunningAction is a screen that runs the board's action with the key whenever it
-// receives "g".
 func screenRunningAction(selection *Selection, key string) *fakeScreen {
 	screen := &fakeScreen{title: "details"}
 	screen.onKey = func(pressed string) (Screen, tea.Cmd, bool) {
@@ -388,8 +353,6 @@ func screenRunningAction(selection *Selection, key string) *fakeScreen {
 	return screen
 }
 
-// modelWithScreenRunningAction opens, from the action on "x", a screen whose "g" runs the
-// board's action on "t", which returns the effect built for the row it ran on.
 func modelWithScreenRunningAction(t *testing.T, source *rowSource, effect func(row fakeRow) Effect) (*Model, *fakeScreen) {
 	t.Helper()
 	var selection Selection
@@ -480,29 +443,21 @@ func TestQuestionFromRunActionShowsBeneathTheScreenAndYCarriesItOut(t *testing.T
 		return Effect{Confirm: question, Command: count.command}
 	})
 
+	plugintest.Press(t, model, "g", "n")
+	ranWhenDeclined, screensWhenDeclined := count.runs, len(model.screens)
 	plugintest.Press(t, model, "g")
 	asked := lines(model)
 	ranBeforeAnswer := count.runs
 	plugintest.Press(t, model, "y")
 
+	if ranWhenDeclined != 0 || screensWhenDeclined != 1 {
+		t.Fatalf("command runs = %d, screens = %d after declining", ranWhenDeclined, screensWhenDeclined)
+	}
 	if asked[0] != "screen "+screen.title || !strings.Contains(asked[len(asked)-2], question) || ranBeforeAnswer != 0 {
 		t.Fatalf("view while asking = %q, command runs before the answer = %d", asked, ranBeforeAnswer)
 	}
 	if count.runs != 1 || len(model.screens) != 1 {
 		t.Fatalf("command runs = %d, screens = %d", count.runs, len(model.screens))
-	}
-}
-
-func TestQuestionFromRunActionDeclinedWithNRunsNothingAndLeavesTheScreenOpen(t *testing.T) {
-	count := &counter{}
-	model, screen := modelWithScreenRunningAction(t, newRowSource(groceries()...), func(fakeRow) Effect {
-		return Effect{Confirm: "Really?", Command: count.command}
-	})
-
-	plugintest.Press(t, model, "g", "n")
-
-	if count.runs != 0 || len(model.screens) != 1 || lines(model)[0] != "screen "+screen.title {
-		t.Fatalf("command runs = %d, view = %q", count.runs, screenText(model))
 	}
 }
 

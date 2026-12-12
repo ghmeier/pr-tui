@@ -1,14 +1,13 @@
 package plugin
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/ghmeier/pr-tui/internal/plugin/plugintest"
 )
 
-// labelledBoard has an action whose label depends on the row, which is empty for vegetables, and
-// an action without a label function.
 func labelledBoard(source *rowSource, ran *[]string) Board {
 	board := groceryBoard(source)
 	board.Actions = []Action{
@@ -42,26 +41,20 @@ func TestAnEmptyLabelForHidesTheActionAndItsKeyDoesNothing(t *testing.T) {
 	var ran []string
 	model := modelForBoard(t, labelledBoard(newRowSource(groceries()...), &ran))
 
+	plugintest.Press(t, model, "y")
+	ranOnApplyingRow := slices.Clone(ran)
 	plugintest.Press(t, model, "down")
 	hidden := helpLine(model)
 	plugintest.Press(t, model, "y")
 
+	if !slices.Equal(ranOnApplyingRow, []string{"y"}) {
+		t.Fatalf("ran = %v on a row the action applies to", ranOnApplyingRow)
+	}
 	if strings.Contains(hidden, "y ") {
 		t.Fatalf("help = %q", hidden)
 	}
-	if len(ran) != 0 {
+	if !slices.Equal(ran, ranOnApplyingRow) {
 		t.Fatalf("the action ran for a row it does not apply to: %v", ran)
-	}
-}
-
-func TestAnActionWithLabelForRunsOnARowItAppliesTo(t *testing.T) {
-	var ran []string
-	model := modelForBoard(t, labelledBoard(newRowSource(groceries()...), &ran))
-
-	plugintest.Press(t, model, "y")
-
-	if len(ran) != 1 || ran[0] != "y" {
-		t.Fatalf("ran = %v", ran)
 	}
 }
 
@@ -98,7 +91,6 @@ func TestSelectionRunActionDoesNothingForAnActionThatDoesNotApply(t *testing.T) 
 	}
 }
 
-// appliesBoard has an action on "y" that applies only to fruit, and records when it runs.
 func appliesBoard(ran *[]string) Board {
 	board := groceryBoard(newRowSource(groceries()...))
 	board.Actions = []Action{{
@@ -109,28 +101,22 @@ func appliesBoard(ran *[]string) Board {
 	return board
 }
 
-func TestAKeyedActionWhoseAppliesIsFalseIsHiddenAndItsKeyDoesNothing(t *testing.T) {
-	var ran []string
-	model := modelForBoard(t, appliesBoard(&ran))
-
-	plugintest.Press(t, model, "down")
-	hidden := helpLine(model)
-	plugintest.Press(t, model, "y")
-
-	if strings.Contains(hidden, "y eat") || len(ran) != 0 {
-		t.Fatalf("help = %q, ran = %v", hidden, ran)
-	}
-}
-
-func TestAKeyedActionWhoseAppliesIsTrueIsShownAndRuns(t *testing.T) {
+func TestAKeyedActionIsShownAndRunsOnlyWhereItsAppliesIsTrue(t *testing.T) {
 	var ran []string
 	model := modelForBoard(t, appliesBoard(&ran))
 
 	shown := helpLine(model)
 	plugintest.Press(t, model, "y")
+	ranOnApplyingRow := len(ran)
+	plugintest.Press(t, model, "down")
+	hidden := helpLine(model)
+	plugintest.Press(t, model, "y")
 
-	if !strings.Contains(shown, "y eat") || len(ran) != 1 {
-		t.Fatalf("help = %q, ran = %v", shown, ran)
+	if !strings.Contains(shown, "y eat") || ranOnApplyingRow != 1 {
+		t.Fatalf("help = %q, ran = %d times on a row the action applies to", shown, ranOnApplyingRow)
+	}
+	if strings.Contains(hidden, "y eat") || len(ran) != 1 {
+		t.Fatalf("help = %q, ran = %v", hidden, ran)
 	}
 }
 
@@ -148,8 +134,6 @@ func TestLabelOfAppliesOnlyToActionsWithoutLabelForOrAppliesWhenThereIsNoRow(t *
 	}
 }
 
-// boardCapturingSelection has an action on "x" that keeps the selection it ran on and reloads the
-// row, and an action on "z" that only keeps the selection.
 func boardCapturingSelection(source *rowSource, reload *reloader, captured *Selection) Board {
 	board := boardRefreshingRow(source, reload, succeeds)
 	board.Actions = append(board.Actions,

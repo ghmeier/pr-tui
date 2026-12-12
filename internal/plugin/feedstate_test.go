@@ -15,7 +15,6 @@ import (
 
 var restartTime = time.Date(2026, 3, 10, 12, 0, 0, 0, time.UTC)
 
-// useStateDirectory points the host at a directory the test owns and returns it.
 func useStateDirectory(t *testing.T) string {
 	t.Helper()
 	directory := t.TempDir()
@@ -23,7 +22,6 @@ func useStateDirectory(t *testing.T) string {
 	return directory
 }
 
-// useStateDirectoryAt points the host at the given directory for the rest of the test.
 func useStateDirectoryAt(t *testing.T, directory string) {
 	t.Helper()
 	previous := stateDirectory
@@ -31,10 +29,8 @@ func useStateDirectoryAt(t *testing.T, directory string) {
 	t.Cleanup(func() { stateDirectory = previous })
 }
 
-// testConfigurationPath is the path the host of a test was built with.
 const testConfigurationPath = "config.toml"
 
-// feedStatePath is where the host saves the feeds of the configuration file at the given path.
 func feedStatePath(directory string) string {
 	return feedStatePathFor(directory, testConfigurationPath)
 }
@@ -77,8 +73,6 @@ func readFeedStateFor(t *testing.T, path string) map[string]feedRecord {
 	return document.Feeds
 }
 
-// persistentFeedModel is a feedModel that, like the interactive program, reads and writes the
-// state directory.
 func persistentFeedModel(t *testing.T, source *feedSource) (*Model, *Host, *eventRecorder) {
 	t.Helper()
 	return persistentFeedModelFor(t, testConfigurationPath, source)
@@ -100,8 +94,6 @@ func persistentFeedModelFor(t *testing.T, configurationPath string, source *feed
 	return model, host, recorder
 }
 
-// restartedFeedModel is a feed model built after the saved records were written, with the clock
-// at restartTime.
 func restartedFeedModel(t *testing.T, source *feedSource, records map[string]feedRecord) (*Model, *Host, *eventRecorder) {
 	t.Helper()
 	directory := useStateDirectory(t)
@@ -214,11 +206,18 @@ func TestFeedWithAMalformedStateFileBaselinesAsWithoutARecord(t *testing.T) {
 func TestFeedSavesWhatItSawAndTheStartOfThePoll(t *testing.T) {
 	directory := useStateDirectory(t)
 	source := &feedSource{events: []Event{commentEvent("first"), commentEvent("second")}}
+	source.fail(os.ErrDeadlineExceeded)
 	model, host, _ := persistentFeedModel(t, source)
 	model.now = func() time.Time { return restartTime }
 
 	plugintest.Settle(t, model, host.PollFeed("comments"))
+	_, statErr := os.Stat(feedStatePath(directory))
+	source.fail(nil)
+	plugintest.Settle(t, model, host.PollFeed("comments"))
 
+	if !os.IsNotExist(statErr) {
+		t.Fatalf("stat error = %v after a failed poll, expected no file", statErr)
+	}
 	record := readFeedState(t, directory)["comments"]
 	if !record.LastPollStart.Equal(restartTime) || !slices.Equal(record.Seen, []string{"first", "second"}) {
 		t.Fatalf("record = %+v", record)
@@ -260,19 +259,6 @@ func TestFeedDoesNotWriteAfterAPollThatChangedNothing(t *testing.T) {
 
 	if _, err := os.Stat(feedStatePath(directory)); !os.IsNotExist(err) {
 		t.Fatalf("stat error = %v, expected the file to stay missing", err)
-	}
-}
-
-func TestFeedDoesNotWriteAfterAFailedPoll(t *testing.T) {
-	directory := useStateDirectory(t)
-	source := &feedSource{}
-	source.fail(os.ErrDeadlineExceeded)
-	model, host, _ := persistentFeedModel(t, source)
-
-	plugintest.Settle(t, model, host.PollFeed("comments"))
-
-	if _, err := os.Stat(feedStatePath(directory)); !os.IsNotExist(err) {
-		t.Fatalf("stat error = %v, expected no file", err)
 	}
 }
 
@@ -403,23 +389,17 @@ func TestShutdownWritesTheFeedStateThatWasNotWrittenYet(t *testing.T) {
 
 	model.Shutdown()
 
-	if record := readFeedState(t, directory)["comments"]; !slices.Equal(record.Seen, []string{listed.ID}) {
-		t.Fatalf("record = %+v", record)
-	}
-}
-
-func TestShutdownDoesNotWriteFeedStateThatIsAlreadyWritten(t *testing.T) {
-	directory := useStateDirectory(t)
-	model, host, _ := persistentFeedModel(t, &feedSource{events: []Event{commentEvent("listed")}})
-	plugintest.Settle(t, model, host.PollFeed("comments"))
+	record := readFeedState(t, directory)["comments"]
 	if err := os.Remove(feedStatePath(directory)); err != nil {
 		t.Fatal(err)
 	}
-
 	model.Shutdown()
 
+	if !slices.Equal(record.Seen, []string{listed.ID}) {
+		t.Fatalf("record = %+v", record)
+	}
 	if _, err := os.Stat(feedStatePath(directory)); !os.IsNotExist(err) {
-		t.Fatalf("stat error = %v, expected the file to stay missing", err)
+		t.Fatalf("stat error = %v, expected state that is already written to stay unwritten", err)
 	}
 }
 

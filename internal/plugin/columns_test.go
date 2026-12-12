@@ -9,19 +9,16 @@ import (
 	"github.com/ghmeier/pr-tui/internal/ui"
 )
 
-// stockFor delivers the given stock for rows by key.
 func stockFor(values map[string]any) Fetch {
 	return func() (map[string]any, error) { return values, nil }
 }
 
-// boardWithStock is a board whose Stock column fetches what the function returns.
 func boardWithStock(rows []Row, load func(rows []Row) []Fetch) Board {
 	board := groceryBoard(newRowSource(rows...))
 	board.Columns = append(board.Columns, stockColumn(load))
 	return board
 }
 
-// stockCell is the text of the last column of the visible row at the index.
 func stockCell(model *Model, index int) string {
 	board := model.current()
 	return ui.PlainText(board.cells()[index][len(board.spec.Columns)-1])
@@ -50,16 +47,8 @@ func TestCellGetsNoDataUntilAFetchHasDeliveredAValueForTheRow(t *testing.T) {
 	if waiting != "…" || stockCell(model, 0) != "12 left" {
 		t.Fatalf("cell before the fetch = %q, after = %q", waiting, stockCell(model, 0))
 	}
-}
-
-func TestOnlyTheRowsAFetchDeliveredHaveData(t *testing.T) {
-	rows := groceries()
-	model := modelForBoard(t, boardWithStock(rows, func([]Row) []Fetch {
-		return []Fetch{stockFor(map[string]any{rows[1].Key(): "none"})}
-	}))
-
-	if stockCell(model, 1) != "none" || stockCell(model, 0) != "…" || stockCell(model, 2) != "…" {
-		t.Fatalf("cells = %q, %q, %q", stockCell(model, 0), stockCell(model, 1), stockCell(model, 2))
+	if stockCell(model, 1) != "…" || stockCell(model, 2) != "…" {
+		t.Fatalf("cells of the rows the fetch did not deliver = %q, %q", stockCell(model, 1), stockCell(model, 2))
 	}
 }
 
@@ -106,7 +95,6 @@ func TestFetchErrorLeavesThoseCellsUnloadedAndKeepsTheOthers(t *testing.T) {
 	}
 }
 
-// switchableStock delivers a value for the first row only while it is switched on.
 type switchableStock struct {
 	mutex sync.Mutex
 	on    bool
@@ -191,7 +179,6 @@ func TestLoadIsGivenTheRowsOfTheRefresh(t *testing.T) {
 	}
 }
 
-// actionReadingStock is an action that records the Stock data of its selection.
 func actionReadingStock(seen *any) Action {
 	return Action{Key: "x", Run: func(selection Selection) Effect {
 		*seen = selection.Data("Stock")
@@ -204,26 +191,9 @@ func TestSelectionDataIsTheLoadedValueOfAnotherColumnForTheSelectedRow(t *testin
 	board := boardWithStock(rows, func([]Row) []Fetch {
 		return []Fetch{stockFor(map[string]any{rows[0].Key(): "12 left"})}
 	})
-	var seen any
-	board.Actions = []Action{actionReadingStock(&seen)}
-	model := modelForBoard(t, board)
-
-	plugintest.Press(t, model, "x")
-
-	if seen != "12 left" {
-		t.Fatalf("data of the Stock column = %v", seen)
-	}
-}
-
-func TestSelectionDataIsNilForAColumnNotLoadedForTheSelectedRowOrNotOnTheBoard(t *testing.T) {
-	rows := groceries()
-	board := boardWithStock(rows, func([]Row) []Fetch {
-		return []Fetch{stockFor(map[string]any{rows[1].Key(): "none"})}
-	})
-	var unloaded any = "unset"
-	var unknown any = "unset"
+	var seen, unknown any
 	board.Actions = []Action{
-		actionReadingStock(&unloaded),
+		actionReadingStock(&seen),
 		{Key: "y", Run: func(selection Selection) Effect {
 			unknown = selection.Data("No such column")
 			return Effect{}
@@ -232,9 +202,14 @@ func TestSelectionDataIsNilForAColumnNotLoadedForTheSelectedRowOrNotOnTheBoard(t
 	model := modelForBoard(t, board)
 
 	plugintest.Press(t, model, "x", "y")
+	loaded := seen
+	plugintest.Press(t, model, "j", "x")
 
-	if unloaded != nil || unknown != nil {
-		t.Fatalf("unloaded = %v, unknown = %v", unloaded, unknown)
+	if loaded != "12 left" {
+		t.Fatalf("data of the Stock column = %v", loaded)
+	}
+	if seen != nil || unknown != nil {
+		t.Fatalf("unloaded = %v, unknown = %v", seen, unknown)
 	}
 }
 
@@ -243,24 +218,13 @@ func TestColumnValueFromAnOlderLoadDoesNotReplaceOneFromANewerLoad(t *testing.T)
 	model := modelForBoard(t, boardWithStock(rows, func([]Row) []Fetch { return nil }))
 	column := len(model.current().spec.Columns) - 1
 
+	plugintest.Send(t, model, columnLoadedMessage{board: 0, origin: fetchOrigin{generation: 4}, column: column, values: map[string]any{rows[0].Key(): "oldest"}})
 	plugintest.Send(t, model, columnLoadedMessage{board: 0, origin: fetchOrigin{generation: 5}, column: column, values: map[string]any{rows[0].Key(): "newer"}})
+	replaced := stockCell(model, 0)
 	plugintest.Send(t, model, columnLoadedMessage{board: 0, origin: fetchOrigin{generation: 4}, column: column, values: map[string]any{rows[0].Key(): "older"}})
 
-	if stockCell(model, 0) != "newer" {
-		t.Fatalf("cell = %q", stockCell(model, 0))
-	}
-}
-
-func TestColumnValueFromANewerLoadReplacesOneFromAnOlderLoad(t *testing.T) {
-	rows := groceries()
-	model := modelForBoard(t, boardWithStock(rows, func([]Row) []Fetch { return nil }))
-	column := len(model.current().spec.Columns) - 1
-
-	plugintest.Send(t, model, columnLoadedMessage{board: 0, origin: fetchOrigin{generation: 4}, column: column, values: map[string]any{rows[0].Key(): "older"}})
-	plugintest.Send(t, model, columnLoadedMessage{board: 0, origin: fetchOrigin{generation: 5}, column: column, values: map[string]any{rows[0].Key(): "newer"}})
-
-	if stockCell(model, 0) != "newer" {
-		t.Fatalf("cell = %q", stockCell(model, 0))
+	if replaced != "newer" || stockCell(model, 0) != "newer" {
+		t.Fatalf("cell after the newer load = %q, after the older load arrived late = %q", replaced, stockCell(model, 0))
 	}
 }
 
@@ -270,25 +234,13 @@ func TestColumnValueFromAnEarlierFetchOfTheSameLoadDoesNotReplaceOneFromALaterFe
 	column := len(model.current().spec.Columns) - 1
 	load := model.current().loadGeneration
 
+	plugintest.Send(t, model, columnLoadedMessage{board: 0, origin: fetchOrigin{generation: load, sequence: 10}, column: column, values: map[string]any{rows[0].Key(): "oldest"}})
 	plugintest.Send(t, model, columnLoadedMessage{board: 0, origin: fetchOrigin{generation: load, sequence: 20}, column: column, values: map[string]any{rows[0].Key(): "newer"}})
+	replaced := stockCell(model, 0)
 	plugintest.Send(t, model, columnLoadedMessage{board: 0, origin: fetchOrigin{generation: load, sequence: 10}, column: column, values: map[string]any{rows[0].Key(): "older"}})
 
-	if stockCell(model, 0) != "newer" {
-		t.Fatalf("cell = %q", stockCell(model, 0))
-	}
-}
-
-func TestColumnValueFromALaterFetchReplacesOneFromAnEarlierFetchOfTheSameLoad(t *testing.T) {
-	rows := groceries()
-	model := modelForBoard(t, boardWithStock(rows, func([]Row) []Fetch { return nil }))
-	column := len(model.current().spec.Columns) - 1
-	load := model.current().loadGeneration
-
-	plugintest.Send(t, model, columnLoadedMessage{board: 0, origin: fetchOrigin{generation: load, sequence: 10}, column: column, values: map[string]any{rows[0].Key(): "older"}})
-	plugintest.Send(t, model, columnLoadedMessage{board: 0, origin: fetchOrigin{generation: load, sequence: 20}, column: column, values: map[string]any{rows[0].Key(): "newer"}})
-
-	if stockCell(model, 0) != "newer" {
-		t.Fatalf("cell = %q", stockCell(model, 0))
+	if replaced != "newer" || stockCell(model, 0) != "newer" {
+		t.Fatalf("cell after the later fetch = %q, after the earlier fetch arrived late = %q", replaced, stockCell(model, 0))
 	}
 }
 

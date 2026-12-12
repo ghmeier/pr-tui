@@ -49,31 +49,31 @@ func TestSingleFacetStartsWithItsFirstOptionSelected(t *testing.T) {
 }
 
 func TestFacetStartsWithItsInitialSelectionWhenOneIsGiven(t *testing.T) {
-	rows := groceries()
-	facet := groupFacet()
-	facet.Selected = []string{"vegetable"}
-
-	model := modelForBoard(t, boardWithFacets(rows, facet))
-
-	if !reflect.DeepEqual(visibleNames(model), namesOf(rows[1])) {
-		t.Fatalf("visible = %v", visibleNames(model))
+	cases := map[string]struct {
+		facet    Facet
+		selected string
+		valueOf  func(row fakeRow) string
+	}{
+		"multiple": {facet: groupFacet(), selected: "vegetable", valueOf: func(row fakeRow) string { return row.group }},
+		"single":   {facet: sizeFacet("s"), selected: "large", valueOf: sizeOf},
 	}
-}
 
-func TestSingleFacetStartsWithItsInitialSelectionWhenOneIsGiven(t *testing.T) {
-	rows := groceries()
-	facet := sizeFacet("s")
-	facet.Selected = []string{"large"}
+	for name, test := range cases {
+		t.Run(name, func(t *testing.T) {
+			facet := test.facet
+			facet.Selected = []string{test.selected}
 
-	model := modelForBoard(t, boardWithFacets(rows, facet))
+			model := modelForBoard(t, boardWithFacets(groceries(), facet))
 
-	for _, row := range model.current().visible {
-		if sizeOf(row.(fakeRow)) != "large" {
-			t.Fatalf("%v is shown but is not large", row)
-		}
-	}
-	if len(model.current().visible) == 0 {
-		t.Fatalf("the fixture should have a large row")
+			for _, row := range model.current().visible {
+				if test.valueOf(row.(fakeRow)) != test.selected {
+					t.Fatalf("%v is shown but is not %s", row, test.selected)
+				}
+			}
+			if len(model.current().visible) == 0 {
+				t.Fatalf("the fixture should have a %s row", test.selected)
+			}
+		})
 	}
 }
 
@@ -102,23 +102,11 @@ func TestFilterKeyOpensTheMenuAndEscapeEnterAndFCloseIt(t *testing.T) {
 	}
 }
 
-func TestNumberKeysDoNothingWhileTheMenuIsClosed(t *testing.T) {
-	rows := groceries()
-	model := modelForBoard(t, groceryBoard(newRowSource(rows...)))
-
-	plugintest.Press(t, model, "1", "2")
-
-	if !reflect.DeepEqual(visibleNames(model), namesOf(rows...)) {
-		t.Fatalf("visible = %v", visibleNames(model))
-	}
-}
-
 func TestMenuGroupsTheOptionsOfEachFacetUnderItsTitle(t *testing.T) {
 	model := modelForBoard(t, boardWithFacets(groceries(), groupFacet(), sizeFacet("s")))
 
 	plugintest.Press(t, model, "f")
 
-	// The summary line above the menu mentions the same words, so the search starts below it.
 	menu := lines(model)[2:]
 	positions := []int{}
 	for _, word := range []string{"Groups", "fruit", "vegetable", "Sizes", "small", "large"} {
@@ -200,8 +188,13 @@ func TestNumberKeyTogglesTheOptionWithThatNumberWithoutMovingTheCursor(t *testin
 	rows := groceries()
 	model := modelForBoard(t, boardWithFacets(rows, groupFacet()))
 
+	plugintest.Press(t, model, "2")
+	whileClosed := visibleNames(model)
 	plugintest.Press(t, model, "f", "2")
 
+	if !reflect.DeepEqual(whileClosed, namesOf(rows...)) {
+		t.Fatalf("visible = %v after a number key with the menu closed", whileClosed)
+	}
 	if !reflect.DeepEqual(visibleNames(model), namesOf(rows[0], rows[2])) || model.current().menuCursor != 0 {
 		t.Fatalf("visible = %v, menu cursor = %d", visibleNames(model), model.current().menuCursor)
 	}
@@ -221,8 +214,6 @@ func TestNumberKeysCountOptionsAcrossFacets(t *testing.T) {
 	}
 }
 
-// manyOptionFacet has one option for each row of manyRows, so it has more options than the
-// nine number keys reach.
 func manyOptionFacet(count int) Facet {
 	facet := Facet{Title: "Names", Value: func(row Row) string { return row.(fakeRow).name }}
 	for _, row := range manyRows(count) {
@@ -272,41 +263,26 @@ func TestSpaceTogglesAnOptionBeyondTheNumberKeys(t *testing.T) {
 
 func TestCycleKeySelectsTheNextOptionOfASingleFacetAndWrapsAround(t *testing.T) {
 	facet := sizeFacet("s")
-	model := modelForBoard(t, boardWithFacets(groceries(), facet))
+	multiple := groupFacet()
+	multiple.CycleKey = "g"
+	model := modelForBoard(t, boardWithFacets(groceries(), facet, multiple))
 	shownSize := func() string { return sizeOf(model.current().visible[0].(fakeRow)) }
 
-	plugintest.Press(t, model, "f", "s")
+	before := visibleNames(model)
+	plugintest.Press(t, model, "s")
+	whileClosed := visibleNames(model)
+	plugintest.Press(t, model, "f", "g")
+	afterMultiple := visibleNames(model)
+	plugintest.Press(t, model, "s")
 	afterOne := shownSize()
 	plugintest.Press(t, model, "s")
 	afterTwo := shownSize()
 
+	if !reflect.DeepEqual(whileClosed, before) || !reflect.DeepEqual(afterMultiple, before) {
+		t.Fatalf("visible = %v with the menu closed and %v after the key of a multiple facet, expected %v", whileClosed, afterMultiple, before)
+	}
 	if afterOne != facet.Options[1].Value || afterTwo != facet.Options[0].Value {
 		t.Fatalf("shown sizes %q then %q", afterOne, afterTwo)
-	}
-}
-
-func TestCycleKeyWorksOnlyWhileTheMenuIsOpen(t *testing.T) {
-	rows := groceries()
-	model := modelForBoard(t, boardWithFacets(rows, sizeFacet("s")))
-	before := visibleNames(model)
-
-	plugintest.Press(t, model, "s")
-
-	if !reflect.DeepEqual(visibleNames(model), before) {
-		t.Fatalf("visible = %v, expected %v", visibleNames(model), before)
-	}
-}
-
-func TestCycleKeyDoesNotChangeAMultipleFacet(t *testing.T) {
-	facet := groupFacet()
-	facet.CycleKey = "g"
-	rows := groceries()
-	model := modelForBoard(t, boardWithFacets(rows, facet))
-
-	plugintest.Press(t, model, "f", "g")
-
-	if !reflect.DeepEqual(visibleNames(model), namesOf(rows...)) {
-		t.Fatalf("visible = %v", visibleNames(model))
 	}
 }
 
@@ -337,17 +313,6 @@ func TestQuitKeyStillQuitsWhileTheMenuIsOpen(t *testing.T) {
 	}
 }
 
-func TestMenuHelpOffersClosingAndQuitting(t *testing.T) {
-	model := modelForBoard(t, groceryBoard(newRowSource(groceries()...)))
-
-	plugintest.Press(t, model, "f")
-
-	help := ansi.Strip(model.help())
-	if !strings.Contains(help, "esc close filters") || !strings.Contains(help, "q quit") {
-		t.Fatalf("help = %q", help)
-	}
-}
-
 func TestMenuShrinksTheTableByItsOwnHeightSoTheViewStillFits(t *testing.T) {
 	model := modelForBoard(t, groceryBoard(newRowSource(manyRows(40)...)))
 	plugintest.Resize(t, model, 80, 30)
@@ -360,7 +325,6 @@ func TestMenuShrinksTheTableByItsOwnHeightSoTheViewStillFits(t *testing.T) {
 	}
 }
 
-// groupFacetFromRows has no fixed options, so every option comes from the loaded rows.
 func groupFacetFromRows() Facet {
 	facet := groupFacet()
 	facet.Options = nil
@@ -496,16 +460,6 @@ func TestABoardCannotTakeASingleFacetsOptionsFromItsRows(t *testing.T) {
 	assertRejectedNamingTheFileOnce(t, err, `"groceries"`, `"Groups"`, "single")
 }
 
-func TestABoardMayTakeAMultipleFacetsOptionsFromItsRows(t *testing.T) {
-	_, err := buildHost(t, `plugins = ["owner"]`, boardPlugin("owner", boardWithFacets(nil, groupFacetFromRows())))
-
-	if err != nil {
-		t.Fatal(err)
-	}
-}
-
-// boardWithManyFacetOptions is a grocery board whose one facet has more options than a short
-// terminal has lines.
 func boardWithManyFacetOptions(optionCount int) (Board, []string) {
 	var options []FacetOption
 	var labels []string

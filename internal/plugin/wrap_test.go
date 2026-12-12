@@ -13,11 +13,8 @@ import (
 	"github.com/ghmeier/pr-tui/internal/ui"
 )
 
-// wrappedMarker is a letter that no header, hint, or ordinary row of these tests draws, so that
-// counting it counts the text of the wrapped rows.
 const wrappedMarker = "Z"
 
-// wrappingBoard is a board whose name column wraps.
 func wrappingBoard(source *rowSource) Board {
 	name := nameColumn()
 	name.Flexible = false
@@ -27,13 +24,10 @@ func wrappingBoard(source *rowSource) Board {
 	return board
 }
 
-// wrappedText is long enough to take several lines of the narrow screen of these tests.
 var wrappedText = strings.Repeat(wrappedMarker, 100)
 
 func tallRow(key string) fakeRow { return fruit(key, wrappedText) }
 
-// wrappingModel shows the rows on a narrow screen, and reports how many lines wrappedText takes
-// there.
 func wrappingModel(t *testing.T, rows ...Row) (model *Model, wrappedLineCount int) {
 	t.Helper()
 	model = modelForBoard(t, wrappingBoard(newRowSource(rows...)))

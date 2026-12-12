@@ -18,7 +18,6 @@ import (
 
 var errorForTests = errors.New("cannot do that")
 
-// fakeRow is a row of the fake boards. Its group is what the fake facets filter on.
 type fakeRow struct {
 	key   string
 	name  string
@@ -30,12 +29,10 @@ func (row fakeRow) Key() string { return row.key }
 func fruit(key, name string) fakeRow     { return fakeRow{key: key, name: name, group: "fruit"} }
 func vegetable(key, name string) fakeRow { return fakeRow{key: key, name: name, group: "vegetable"} }
 
-// groceries are listed with the fruit first, so a facet on the group changes what is shown.
 func groceries() []Row {
 	return []Row{fruit("apple-key", "apple"), vegetable("broccoli-key", "broccoli"), fruit("cherry-key", "cherry")}
 }
 
-// rowSource is where a fake board's rows come from. A test changes them between refreshes.
 type rowSource struct {
 	mutex sync.Mutex
 	rows  []Row
@@ -70,7 +67,6 @@ func (source *rowSource) load() ([]Row, error) {
 	return source.rows, source.err
 }
 
-// doNothing is an action that has no effect.
 func doNothing(Selection) Effect { return Effect{} }
 
 func plainCell(text string) []ui.Segment {
@@ -89,7 +85,6 @@ func groupColumn() Column {
 	}}
 }
 
-// stockColumn shows "…" until a fetch has delivered a value, then the value.
 func stockColumn(load func(rows []Row) []Fetch) Column {
 	return Column{
 		Header: "Stock",
@@ -114,8 +109,6 @@ func groupFacet() Facet {
 	}
 }
 
-// sizeFacet is a single facet with a cycle key, over a property the rows do not have, so its
-// option values are matched against a constant.
 func sizeFacet(cycleKey string) Facet {
 	return Facet{
 		Title:    "Sizes",
@@ -126,7 +119,6 @@ func sizeFacet(cycleKey string) Facet {
 	}
 }
 
-// sizeOf calls a name of more than five letters large.
 func sizeOf(row fakeRow) string {
 	if len(row.name) > 5 {
 		return "large"
@@ -134,7 +126,6 @@ func sizeOf(row fakeRow) string {
 	return "small"
 }
 
-// groceryBoard is a board of the given rows with a name and a group column and a group facet.
 func groceryBoard(source *rowSource) Board {
 	return Board{
 		Name:    "groceries",
@@ -146,7 +137,6 @@ func groceryBoard(source *rowSource) Board {
 	}
 }
 
-// fakePlugin registers what its setup function registers.
 type fakePlugin struct {
 	name  string
 	flags func(flags *flag.FlagSet)
@@ -175,20 +165,17 @@ func boardPlugin(name string, board Board) fakePlugin {
 	}}
 }
 
-// buildHost loads the configuration text and sets up the plugins it enables.
 func buildHost(t *testing.T, text string, plugins ...Plugin) (*Host, error) {
 	t.Helper()
 	return buildHostAt(t, "config.toml", text, plugins...)
 }
 
-// buildHostAt is buildHost for a configuration file at the given path.
 func buildHostAt(t *testing.T, path, text string, plugins ...Plugin) (*Host, error) {
 	t.Helper()
 	file := configtest.Load(t, text)
 	return NewHost(path, file, plugins)
 }
 
-// modelFor builds the model of a host that enables every given plugin, and loads it.
 func modelFor(t *testing.T, plugins ...Plugin) *Model {
 	t.Helper()
 	names := make([]string, len(plugins))
@@ -217,8 +204,6 @@ func lines(model *Model) []string {
 	return strings.Split(screenText(model), "\n")
 }
 
-// tableLines are the lines of the view from the table's header on, leaving out the summary of
-// the filters above it.
 func tableLines(model *Model) []string {
 	return lines(model)[1:]
 }
@@ -248,23 +233,17 @@ func namesOf(rows ...Row) []string {
 	return names
 }
 
-// fakeScreen records what it receives and closes on esc.
 type fakeScreen struct {
 	title    string
 	received []tea.Msg
 	width    int
 	height   int
-	// onKey lets a test make a key do more than record itself.
-	onKey func(key string) (Screen, tea.Cmd, bool)
-	// init is what the screen starts when it opens.
-	init tea.Cmd
-	// status and help are what the screen says about its position and its keys.
-	status string
-	help   []string
-	// text is what View draws, which is "screen " and the title when empty.
-	text string
-	// typing is what Typing reports.
-	typing bool
+	onKey    func(key string) (Screen, tea.Cmd, bool)
+	init     tea.Cmd
+	status   string
+	help     []string
+	text     string
+	typing   bool
 }
 
 type screenMessage struct{ target string }
@@ -307,7 +286,6 @@ func (screen *fakeScreen) receivedKeys() []string {
 	return keys
 }
 
-// lineWith returns the screen line that contains the text, or "".
 func lineWith(model *Model, text string) string {
 	for _, line := range lines(model) {
 		if strings.Contains(line, text) {

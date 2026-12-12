@@ -10,11 +10,8 @@ import (
 	"github.com/ghmeier/pr-tui/internal/config"
 )
 
-// reservedKeys are the keys the host handles itself on a board, so no action may claim them.
 var reservedKeys = []string{"up", "k", "down", "j", "pgup", "pgdown", "home", "end", "f", "r", "q", "tab", "shift+tab", "left", "right", "h", "l", "ctrl+c"}
 
-// filterMenuKeys are the keys the filter menu handles itself, so no facet may use one as its
-// cycle key.
 var filterMenuKeys = []string{"up", "k", "down", "j", " ", "f", "esc", "enter", "1", "2", "3", "4", "5", "6", "7", "8", "9"}
 
 type usageError struct{ err error }
@@ -22,8 +19,6 @@ type usageError struct{ err error }
 func (usage usageError) Error() string { return usage.err.Error() }
 func (usage usageError) Unwrap() error { return usage.err }
 
-// UsageError marks an error from Setup as a mistake in the command line rather than in the
-// configuration file, so the host does not name the file in it.
 func UsageError(err error) error {
 	if err == nil {
 		return nil
@@ -43,9 +38,7 @@ type pendingAction struct {
 	action Action
 }
 
-// Host is what plugins register their contributions with while they are set up.
 type Host struct {
-	// path is the configuration file's path, which names the file in an error.
 	path    string
 	file    *config.File
 	current string
@@ -60,16 +53,10 @@ type Host struct {
 	feeds       []pendingFeed
 	checks      []Check
 	shutdowns   []func()
-	// available is every plugin that was offered, enabled or not, so that prs --setup can list the
-	// ones that are off.
-	available []Plugin
-	// model is the model most recently built from the host, which is the one that holds the
-	// loaded rows.
-	model *Model
+	available   []Plugin
+	model       *Model
 }
 
-// NewHost sets up the plugins that the configuration file enables, in the order it lists them.
-// The path is only used to name the file in errors, which it does exactly once.
 func NewHost(path string, file *config.File, available []Plugin) (*Host, error) {
 	host := &Host{path: path, file: file, events: newEventHub(), available: available}
 	if err := host.setUp(file, available); err != nil {
@@ -111,8 +98,6 @@ func (host *Host) setUp(file *config.File, available []Plugin) error {
 	return host.resolveContributions()
 }
 
-// resolveContributions attaches the columns and actions that plugins added to boards. It runs
-// after every plugin is set up, so the order of the plugins does not matter.
 func (host *Host) resolveContributions() error {
 	for index, board := range host.boards {
 		if board.Name == "" {
@@ -147,7 +132,6 @@ func (host *Host) resolveContributions() error {
 	return host.validateTools()
 }
 
-// validateFeeds checks what AddFeed received, which cannot fail where it is called.
 func (host *Host) validateFeeds() error {
 	var names []string
 	for _, added := range host.feeds {
@@ -233,8 +217,6 @@ func validateBoard(board Board, owner string) error {
 	return nil
 }
 
-// Section decodes a table of the configuration file into target, rejecting any key the target
-// does not declare. Asking for a table also makes it a known table of the file.
 func (host *Host) Section(name string, target any) error {
 	if !slices.Contains(host.sections, name) {
 		host.sections = append(host.sections, name)
@@ -242,31 +224,20 @@ func (host *Host) Section(name string, target any) error {
 	return host.file.Section(name, target)
 }
 
-// Enabled says whether the configuration file's plugins list contains the named plugin. The
-// answer does not depend on the order the plugins are set up in, so a plugin can use it to
-// offer a contribution only when another plugin is there to receive it.
 func (host *Host) Enabled(pluginName string) bool {
 	return slices.Contains(host.file.Plugins, pluginName)
 }
 
-// OnShutdown registers a function that Model.Shutdown calls once the interface has ended, on the
-// goroutine that ran the program, such as to stop work that runs beside the interface. Functions run
-// in the order they were registered, so they must return quickly.
 func (host *Host) OnShutdown(shutdown func()) {
 	host.shutdowns = append(host.shutdowns, shutdown)
 }
 
-// ResolvePath expands a leading ~ in a path that the configuration file sets, and makes a relative
-// one relative to the directory of that file, so that every path setting means the same thing.
 func (host *Host) ResolvePath(path string) (string, error) {
 	return config.ResolveInDirectory(path, host.file.Directory)
 }
 
 func (host *Host) Editor() config.Editor { return host.file.Editor }
 
-// Row is the loaded row of the board with the key, and false when the board has no such row or
-// the model has not been built. The rows are the update loop's, so call it only there, such as
-// from a subscriber.
 func (host *Host) Row(boardName, key string) (Row, bool) {
 	if host.model == nil {
 		return nil, false
@@ -278,20 +249,15 @@ func (host *Host) Row(boardName, key string) (Row, bool) {
 	return host.model.boards[index].rowWithKey(key)
 }
 
-// AddBoard registers a board, shown as a tab after the boards registered before it, or as a
-// pane of the tab named by the board's Tab.
 func (host *Host) AddBoard(board Board) {
 	host.boards = append(host.boards, board)
 	host.boardOwners = append(host.boardOwners, host.current)
 }
 
-// AddColumn appends a column after the board's own columns. The board may belong to another
-// plugin, and may be registered after this call.
 func (host *Host) AddColumn(boardName string, column Column) {
 	host.columns = append(host.columns, pendingColumn{plugin: host.current, board: boardName, column: column})
 }
 
-// AddAction adds a key to the board. The board may belong to another plugin.
 func (host *Host) AddAction(boardName string, action Action) {
 	host.actions = append(host.actions, pendingAction{plugin: host.current, board: boardName, action: action})
 }

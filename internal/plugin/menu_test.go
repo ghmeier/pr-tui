@@ -12,7 +12,6 @@ import (
 
 var fruitNames = []string{"apple", "banana", "cherry", "date", "elderberry", "fig", "grape"}
 
-// choosingFruit asks for a fruit in a menu and records what is picked.
 func choosingFruit(options []string, picked *[]string) Effect {
 	return Effect{Choice: &Choice{Question: "Fruit?", Menu: true, Options: UnkeyedOptions(options), Pick: func(option string) Effect {
 		*picked = append(*picked, option)
@@ -42,6 +41,9 @@ func TestMenuShowsTheQuestionTheOptionsAndHowToUseThemAboveTheBoard(t *testing.T
 	}
 	if strings.Contains(statusLine(model), "Fruit?") {
 		t.Fatalf("the question should not also be in the status line")
+	}
+	if strings.Contains(view, " of ") {
+		t.Fatalf("no count is expected when every option is shown in %q", view)
 	}
 }
 
@@ -226,17 +228,6 @@ func TestMenuShowsNoMoreThanTenOptionsAndScrollsToKeepTheCursorVisible(t *testin
 	}
 	if !strings.Contains(scrolled, "10 of 25") || picked[0] != options[20] {
 		t.Fatalf("picked %v, view = %q", picked, scrolled)
-	}
-}
-
-func TestMenuShowsNoCountWhenEveryOptionIsShown(t *testing.T) {
-	var picked []string
-	model := menuModel(t, fruitNames, &picked)
-
-	plugintest.Press(t, model, "x")
-
-	if strings.Contains(screenText(model), " of ") {
-		t.Fatalf("view = %q", screenText(model))
 	}
 }
 

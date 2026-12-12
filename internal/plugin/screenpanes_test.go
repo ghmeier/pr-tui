@@ -10,12 +10,10 @@ import (
 	"github.com/ghmeier/pr-tui/internal/plugin/plugintest"
 )
 
-// screenPaneBoard is a board of the sections tab that a screen draws.
 func screenPaneBoard(name string, weight int, screen Screen) Board {
 	return Board{Name: name, Title: name, Tab: sectionsTab, Weight: weight, Screen: func(Selection) Screen { return screen }}
 }
 
-// paneModel is a wide model of the given boards of the sections tab, followed by a tab of its own.
 func paneModel(t *testing.T, boards ...Board) *Model {
 	t.Helper()
 	model := modelFor(t, boardsPlugin(append(boards, soloBoard())...))
@@ -107,25 +105,26 @@ func TestQReachesATypingScreenPaneAndDoesNotQuit(t *testing.T) {
 	}
 }
 
-func TestHelpUnderAScreenPaneDoesNotRepeatTheTabBarsKeys(t *testing.T) {
-	screen := &fakeScreen{help: []string{"enter", "message"}}
-	model := paneModel(t, screenPaneBoard("chat", 2, screen), sectionBoard("fresh", "Fresh", newRowSource(groceries()...)))
-
-	help := lineWith(model, "message")
-
-	if strings.Contains(help, "next tab") || !strings.Contains(help, "section") || !strings.Contains(help, "quit") {
-		t.Fatalf("help = %q", help)
+func TestHelpUnderAScreenPaneDoesNotRepeatTheTabBarsKeysAndLeavesOutTheKeysATypingScreenTakes(t *testing.T) {
+	cases := map[string]struct {
+		screen      *fakeScreen
+		label       string
+		sectionKeys bool
+	}{
+		"not typing": {screen: &fakeScreen{help: []string{"enter", "message"}}, label: "message", sectionKeys: true},
+		"typing":     {screen: &fakeScreen{help: []string{"enter", "send"}, typing: true}, label: "send"},
 	}
-}
 
-func TestHelpUnderATypingScreenPaneLeavesOutTheKeysItTakes(t *testing.T) {
-	screen := &fakeScreen{help: []string{"enter", "send"}, typing: true}
-	model := paneModel(t, screenPaneBoard("chat", 2, screen), sectionBoard("fresh", "Fresh", newRowSource(groceries()...)))
+	for name, test := range cases {
+		t.Run(name, func(t *testing.T) {
+			model := paneModel(t, screenPaneBoard("chat", 2, test.screen), sectionBoard("fresh", "Fresh", newRowSource(groceries()...)))
 
-	help := lineWith(model, "send")
+			help := lineWith(model, test.label)
 
-	if strings.Contains(help, "section") || strings.Contains(help, "quit") {
-		t.Fatalf("help = %q", help)
+			if strings.Contains(help, "next tab") || strings.Contains(help, "section") != test.sectionKeys || strings.Contains(help, "quit") != test.sectionKeys {
+				t.Fatalf("help = %q", help)
+			}
+		})
 	}
 }
 

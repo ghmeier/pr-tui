@@ -7,8 +7,6 @@ import (
 	"github.com/ghmeier/pr-tui/internal/plugin/plugintest"
 )
 
-// askingEffect is an effect that asks a choice named by its question, whose every option runs
-// the counter's command.
 func askingEffect(question string, count *counter) Effect {
 	return Effect{Choice: &Choice{
 		Question: question,
@@ -108,7 +106,6 @@ func TestDecliningAConfirmationLetsTheWaitingQuestionBeAsked(t *testing.T) {
 	}
 }
 
-// finishedCommands are the CommandFinished messages the screen received.
 func finishedCommands(screen *fakeScreen) []CommandFinished {
 	var finished []CommandFinished
 	for _, message := range screen.received {
@@ -119,7 +116,7 @@ func finishedCommands(screen *fakeScreen) []CommandFinished {
 	return finished
 }
 
-func TestCommandFromAnOfferedActionReachedThroughAChoiceFinishesWithTheOfferedValue(t *testing.T) {
+func TestCommandFinishesWithTheOfferedValueOnlyWhenItCameFromAnOfferedActionReachedThroughAChoice(t *testing.T) {
 	count := &counter{}
 	choosing := newOffering("choosing")
 	choosing.effect = askingEffect("Size?", count)
@@ -132,24 +129,10 @@ func TestCommandFromAnOfferedActionReachedThroughAChoiceFinishesWithTheOfferedVa
 	model := modelForBoard(t, board)
 
 	plugintest.Press(t, model, "x", "o", "1")
-
-	finished := finishedCommands(screen)
-	if len(finished) != 1 || finished[0].Offered != value {
-		t.Fatalf("finished = %+v, expected the offered value %v", finished, value)
-	}
-}
-
-func TestCommandNotFromAnOfferFinishesWithoutAnOfferedValue(t *testing.T) {
-	count := &counter{}
-	var selection Selection
-	screen := &fakeScreen{title: "details"}
-	model := modelForBoard(t, boardOpeningScreen(&selection, screen))
-	plugintest.Press(t, model, "x")
-
 	plugintest.Settle(t, model, selection.Run(Effect{Command: count.command}))
 
 	finished := finishedCommands(screen)
-	if len(finished) != 1 || finished[0].Offered != nil {
-		t.Fatalf("finished = %+v", finished)
+	if len(finished) != 2 || finished[0].Offered != value || finished[1].Offered != nil {
+		t.Fatalf("finished = %+v, expected the offered value %v and then none", finished, value)
 	}
 }

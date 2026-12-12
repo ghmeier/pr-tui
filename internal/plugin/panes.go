@@ -10,25 +10,18 @@ import (
 )
 
 const (
-	// minimumPaneWidth is the narrowest a pane is made before panes wrap onto another row.
 	minimumPaneWidth = 60
 	paneSeparator    = "│"
-	// linesBelowPanes are the status line and the help line.
-	linesBelowPanes = 2
+	linesBelowPanes  = 2
 )
 
-// pane is the part of the screen where one board of the shown tab is drawn. The view and the
-// mouse both take their positions from it.
 type pane struct {
 	board         int
 	x, y          int
 	width, height int
-	// titled panes draw the board's title and facet summary above its table. The only pane of a
-	// tab has neither, because the lines above the panes show the summary.
-	titled bool
+	titled        bool
 }
 
-// headerLine is the line of the screen where the table's header is drawn.
 func (shown pane) headerLine() int {
 	if shown.titled {
 		return shown.y + 2
@@ -36,13 +29,10 @@ func (shown pane) headerLine() int {
 	return shown.y
 }
 
-// tableRows is how many rows of the table fit under its header.
 func (shown pane) tableRows() int {
 	return max(shown.y+shown.height-shown.headerLine()-1, 1)
 }
 
-// screenLine is the line of the screen where a screen pane's drawing starts, which is below the
-// title and has no facet summary.
 func (shown pane) screenLine() int {
 	if shown.titled {
 		return shown.y + 1
@@ -50,7 +40,6 @@ func (shown pane) screenLine() int {
 	return shown.y
 }
 
-// screenRows is how many lines a screen pane's drawing has.
 func (shown pane) screenRows() int {
 	return max(shown.y+shown.height-shown.screenLine(), 1)
 }
@@ -59,9 +48,6 @@ func (shown pane) contains(x, y int) bool {
 	return x >= shown.x && x < shown.x+shown.width && y >= shown.y && y < shown.y+shown.height
 }
 
-// aboveLines are the lines drawn over the panes of a tab: the tab bar when there is more than
-// one tab, the summary of the filters when the tab has a single board, and the filter menu while
-// it is open for the shown tab.
 func (m *Model) aboveLines(tabIndex int) []string {
 	var lines []string
 	if len(m.tabs) > 1 {
@@ -81,15 +67,11 @@ func (m *Model) aboveLines(tabIndex int) []string {
 	return lines
 }
 
-// gridShape is how many columns and rows of panes a tab with the given number of boards has.
 func (m *Model) gridShape(boards int) (columns, gridRows int) {
 	columns = min(boards, max(1, m.width/minimumPaneWidth))
 	return columns, (boards + columns - 1) / columns
 }
 
-// minimumBoardLines are the lines the boards of a tab need at the least, which a menu above them
-// leaves free: a header and a row for each grid row of panes, and the title and summary of each
-// pane when the tab has several boards.
 func (m *Model) minimumBoardLines(tabIndex int) int {
 	boards := len(m.tabs[tabIndex].boards)
 	_, gridRows := m.gridShape(boards)
@@ -100,10 +82,6 @@ func (m *Model) minimumBoardLines(tabIndex int) int {
 	return gridRows * linesPerPane
 }
 
-// panesOf lays the boards of a tab out in a grid of rows and columns that fills the space
-// between the lines above and the lines below. Boards run along each row in registration order.
-// A row that is not full gives its width to the panes it has, and the panes of a row share the
-// width in proportion to their boards' weights.
 func (m *Model) panesOf(tabIndex int) []pane {
 	boards := m.tabs[tabIndex].boards
 	top := len(m.aboveLines(tabIndex))
@@ -141,12 +119,10 @@ func (m *Model) panesOf(tabIndex int) []pane {
 	return panes
 }
 
-// weightOf is the share of its row's width that a board's pane takes.
 func (m *Model) weightOf(boardIndex int) int {
 	return max(m.boards[boardIndex].spec.Weight, 1)
 }
 
-// paneOf is where a board is drawn when its tab is shown.
 func (m *Model) paneOf(boardIndex int) pane {
 	for _, candidate := range m.panesOf(m.boards[boardIndex].tab) {
 		if candidate.board == boardIndex {
@@ -156,7 +132,6 @@ func (m *Model) paneOf(boardIndex int) pane {
 	return pane{}
 }
 
-// paneAt finds the pane of the shown tab that covers a position of the screen.
 func (m *Model) paneAt(x, y int) (pane, bool) {
 	for _, candidate := range m.panesOf(m.currentTab()) {
 		if candidate.contains(x, y) {
@@ -166,7 +141,6 @@ func (m *Model) paneAt(x, y int) (pane, bool) {
 	return pane{}, false
 }
 
-// paneTitle is the board's title, highlighted while its pane has the focus.
 func (m *Model) paneTitle(shown pane) string {
 	title := ansi.Truncate(m.boards[shown.board].spec.Title, shown.width, "…")
 	if shown.board == m.active {
@@ -175,8 +149,6 @@ func (m *Model) paneTitle(shown pane) string {
 	return ui.DimStyle.Bold(true).Render(title)
 }
 
-// renderPane draws a pane as exactly its height in lines. Only the focused pane shows its cursor
-// row, so that the one that keys apply to is clear.
 func (m *Model) renderPane(shown pane) []string {
 	board := m.boards[shown.board]
 	var lines []string
@@ -205,8 +177,6 @@ func (m *Model) renderPane(shown pane) []string {
 	return lines
 }
 
-// renderPanes draws the panes row by row. Panes that share a row are padded to their width and
-// separated by a vertical bar.
 func (m *Model) renderPanes(panes []pane) []string {
 	var lines []string
 	for start := 0; start < len(panes); {

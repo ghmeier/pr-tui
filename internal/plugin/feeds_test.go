@@ -13,7 +13,6 @@ import (
 	"github.com/ghmeier/pr-tui/internal/plugin/plugintest"
 )
 
-// feedSource is where a fake feed's events come from. A test changes them between polls.
 type feedSource struct {
 	mutex  sync.Mutex
 	events []Event
@@ -48,7 +47,6 @@ func (source *feedSource) poll() ([]Event, error) {
 
 func commentEvent(id string) Event { return Event{ID: id, Kind: "commented", Actor: "reviewer"} }
 
-// feedModel is a model with one feed of the source and a recorder subscribed to the events.
 func feedModel(t *testing.T, source *feedSource) (*Model, *Host, *eventRecorder) {
 	t.Helper()
 	recorder := &eventRecorder{}
@@ -57,8 +55,6 @@ func feedModel(t *testing.T, source *feedSource) (*Model, *Host, *eventRecorder)
 	return model, host, recorder
 }
 
-// feedPlugin sets up a board, the feed of the source, and a subscription of the recorder, and
-// hands the host to the caller.
 func feedPlugin(source *feedSource, recorder *eventRecorder, host **Host) fakePlugin {
 	return fakePlugin{name: "fake", setup: func(setupHost *Host) error {
 		*host = setupHost
@@ -131,40 +127,11 @@ func TestEventWithoutAnIDIsDeliveredByEveryPollAfterTheFirst(t *testing.T) {
 	}
 }
 
-func TestPollFeedPollsTheNamedFeedAtOnce(t *testing.T) {
-	source := &feedSource{}
-	model, host, _ := feedModel(t, source)
-
-	plugintest.Settle(t, model, host.PollFeed("comments"))
-
-	if source.pollCount() != 1 {
-		t.Fatalf("polls = %d", source.pollCount())
-	}
-}
-
 func TestPollFeedGivesNoCommandForAnUnknownName(t *testing.T) {
 	_, host, _ := feedModel(t, &feedSource{})
 
 	if command := host.PollFeed("no such feed"); command != nil {
 		t.Fatalf("an unknown feed gave a command")
-	}
-}
-
-func TestFailedPollIsSkippedAndALaterPollStillDelivers(t *testing.T) {
-	known, added := commentEvent("first"), commentEvent("second")
-	source := &feedSource{events: []Event{known}}
-	model, host, recorder := feedModel(t, source)
-	plugintest.Settle(t, model, host.PollFeed("comments"))
-	source.set()
-	source.fail(errorForTests)
-	plugintest.Settle(t, model, host.PollFeed("comments"))
-	source.set(known, added)
-	source.fail(nil)
-
-	plugintest.Settle(t, model, host.PollFeed("comments"))
-
-	if got := deliveredIDs(recorder); len(got) != 1 || got[0] != added.ID {
-		t.Fatalf("delivered = %v, expected only %q", got, added.ID)
 	}
 }
 
@@ -247,8 +214,6 @@ func TestFeedEventThatNamesARowOfABoardCarriesItsCurrentRow(t *testing.T) {
 	}
 }
 
-// timedFeeds is a model with a default feed and a quick one, whose timers the test watches. The
-// refresh interval is three minutes.
 type timedFeeds struct {
 	model   *Model
 	host    *Host
@@ -256,7 +221,6 @@ type timedFeeds struct {
 	started map[int][]startedFeedTimer
 }
 
-// startedFeedTimer is one feed timer the host asked for.
 type startedFeedTimer struct {
 	generation int
 	delay      time.Duration
@@ -284,27 +248,21 @@ func newTimedFeeds(t *testing.T) *timedFeeds {
 	return feeds
 }
 
-func TestFeedTimerWaitsTheRefreshIntervalWhenTheFeedHasNone(t *testing.T) {
+func TestFeedTimerWaitsTheFeedsOwnIntervalOrTheRefreshIntervalWhenItHasNone(t *testing.T) {
 	feeds := newTimedFeeds(t)
 
+	plugintest.Settle(t, feeds.model, feeds.host.PollFeed("quick"))
 	plugintest.Settle(t, feeds.model, feeds.host.PollFeed("default"))
 
+	if got := feeds.started[1]; len(got) != 1 || got[0].delay != quickFeedInterval {
+		t.Fatalf("timers = %+v, expected one of %v", got, quickFeedInterval)
+	}
 	if got := feeds.started[0]; len(got) != 1 || got[0].delay != feeds.model.refreshInterval {
 		t.Fatalf("timers = %+v, expected one of %v", got, feeds.model.refreshInterval)
 	}
 }
 
-func TestFeedTimerWaitsTheFeedsOwnInterval(t *testing.T) {
-	feeds := newTimedFeeds(t)
-
-	plugintest.Settle(t, feeds.model, feeds.host.PollFeed("quick"))
-
-	if got := feeds.started[1]; len(got) != 1 || got[0].delay != quickFeedInterval {
-		t.Fatalf("timers = %+v, expected one of %v", got, quickFeedInterval)
-	}
-}
-
-func TestFeedTimerThatHasBeenReplacedDoesNotPoll(t *testing.T) {
+func TestOnlyTheNewestFeedTimerPolls(t *testing.T) {
 	feeds := newTimedFeeds(t)
 	plugintest.Settle(t, feeds.model, feeds.host.PollFeed("default"))
 	plugintest.Settle(t, feeds.model, feeds.host.PollFeed("default"))
@@ -312,19 +270,12 @@ func TestFeedTimerThatHasBeenReplacedDoesNotPoll(t *testing.T) {
 
 	plugintest.Send(t, feeds.model, feedTickMessage{feed: 0, generation: feeds.started[0][0].generation})
 
-	if feeds.source.pollCount() != pollsBefore {
-		t.Fatalf("a replaced timer polled")
-	}
-}
-
-func TestNewestFeedTimerPolls(t *testing.T) {
-	feeds := newTimedFeeds(t)
-	plugintest.Settle(t, feeds.model, feeds.host.PollFeed("default"))
-	plugintest.Settle(t, feeds.model, feeds.host.PollFeed("default"))
-	pollsBefore := feeds.source.pollCount()
-
+	replacedPolls := feeds.source.pollCount()
 	plugintest.Send(t, feeds.model, feedTickMessage{feed: 0, generation: feeds.started[0][1].generation})
 
+	if replacedPolls != pollsBefore {
+		t.Fatalf("a replaced timer polled")
+	}
 	if feeds.source.pollCount() != pollsBefore+1 {
 		t.Fatalf("the newest timer did not poll")
 	}
@@ -384,6 +335,18 @@ func TestFeedPollThatFailsWithoutEventsDoesNotBecomeTheBaseline(t *testing.T) {
 
 	if len(recorder.batches) != 0 {
 		t.Fatalf("delivered = %v, expected the first successful poll to be the baseline", deliveredIDs(recorder))
+	}
+	added := commentEvent("added")
+	source.set(existing)
+	source.fail(errorForTests)
+	plugintest.Settle(t, model, host.PollFeed("comments"))
+	source.set(existing, added)
+	source.fail(nil)
+
+	plugintest.Settle(t, model, host.PollFeed("comments"))
+
+	if got := deliveredIDs(recorder); !slices.Equal(got, []string{added.ID}) {
+		t.Fatalf("delivered = %v, expected only %q after a failed poll", got, added.ID)
 	}
 }
 

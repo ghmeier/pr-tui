@@ -7,7 +7,6 @@ import (
 	"github.com/ghmeier/pr-tui/internal/plugin/plugintest"
 )
 
-// twoBoards is a groceries board and a second board of its own rows, one plugin each.
 func twoBoards(first, second *rowSource) []Plugin {
 	other := groceryBoard(second)
 	other.Name, other.Title, other.RowNoun = "pantry", "Pantry", "pantry items"
@@ -34,37 +33,24 @@ func TestTabBarIsTheFirstLineAndListsEveryBoardWhenThereAreTwo(t *testing.T) {
 	}
 }
 
-func TestTabKeySwitchesToTheNextBoardAndWrapsAround(t *testing.T) {
+func TestTabKeysSwitchBoardsAndWrapAroundButDoNothingWithOneBoard(t *testing.T) {
 	model := modelFor(t, twoBoards(newRowSource(groceries()...), newRowSource(groceries()...))...)
+	single := modelForBoard(t, groceryBoard(newRowSource(groceries()...)))
+	singleBefore := screenText(single)
 
 	plugintest.Press(t, model, "tab")
 	onSecond := statusLine(model)
 	plugintest.Press(t, model, "tab")
 	backOnFirst := statusLine(model)
-
-	if !strings.Contains(onSecond, "pantry items") || !strings.Contains(backOnFirst, "groceries") {
-		t.Fatalf("status lines = %q then %q", onSecond, backOnFirst)
-	}
-}
-
-func TestShiftTabSwitchesToThePreviousBoardAndWrapsAround(t *testing.T) {
-	model := modelFor(t, twoBoards(newRowSource(groceries()...), newRowSource(groceries()...))...)
-
 	plugintest.Press(t, model, "shift+tab")
+	backwardsFromFirst := statusLine(model)
+	plugintest.Press(t, single, "tab", "shift+tab")
 
-	if status := statusLine(model); !strings.Contains(status, "pantry items") {
-		t.Fatalf("status line = %q", status)
+	if !strings.Contains(onSecond, "pantry items") || !strings.Contains(backOnFirst, "groceries") || !strings.Contains(backwardsFromFirst, "pantry items") {
+		t.Fatalf("status lines = %q, %q, then %q", onSecond, backOnFirst, backwardsFromFirst)
 	}
-}
-
-func TestTabKeyDoesNothingWithOneBoard(t *testing.T) {
-	model := modelForBoard(t, groceryBoard(newRowSource(groceries()...)))
-	before := screenText(model)
-
-	plugintest.Press(t, model, "tab", "shift+tab")
-
-	if screenText(model) != before {
-		t.Fatalf("the view changed:\n%s", screenText(model))
+	if screenText(single) != singleBefore {
+		t.Fatalf("the view of a single board changed:\n%s", screenText(single))
 	}
 }
 

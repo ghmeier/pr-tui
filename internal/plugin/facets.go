@@ -8,18 +8,13 @@ import (
 	"github.com/ghmeier/pr-tui/internal/ui"
 )
 
-// clampCursor keeps a cursor inside a list of count options, and at zero when the list is empty.
 func clampCursor(cursor, count int) int { return max(min(cursor, count-1), 0) }
 
-// numberKeyCount is how many options get a number key, as the keys are 1 to 9.
 const numberKeyCount = 9
 
-// facetState is a facet and which of its options are selected.
 type facetState struct {
-	facet    Facet
-	selected map[string]bool
-	// fixedOptions are the options the plugin declared, which come first. facet.Options is
-	// them followed by the options found in the rows, when the facet asks for those.
+	facet        Facet
+	selected     map[string]bool
 	fixedOptions []FacetOption
 }
 
@@ -42,9 +37,6 @@ func newFacetState(facet Facet) facetState {
 	return facetState{facet: facet, selected: selected, fixedOptions: facet.Options}
 }
 
-// refreshOptionsFromRows rebuilds the options from the fixed ones and the values of the given
-// rows. An option seen for the first time starts selected unless the plugin named an initial
-// selection, and one seen before keeps its selection even while no row has it.
 func (state *facetState) refreshOptionsFromRows(rows []Row) {
 	if !state.facet.OptionsFromRows {
 		return
@@ -76,8 +68,6 @@ func (state facetState) matches(row Row) bool {
 	return state.selected[state.facet.Value(row)]
 }
 
-// choose selects the option; for a single facet it replaces the selection, and for the others
-// it toggles it.
 func (state facetState) choose(value string) {
 	if state.facet.Single {
 		clear(state.selected)
@@ -87,7 +77,6 @@ func (state facetState) choose(value string) {
 	state.selected[value] = !state.selected[value]
 }
 
-// cycle moves a single facet's selection to the next option, wrapping at the end.
 func (state facetState) cycle() {
 	current := slices.IndexFunc(state.facet.Options, func(option FacetOption) bool { return state.selected[option.Value] })
 	next := (current + 1) % len(state.facet.Options)
@@ -101,8 +90,6 @@ func (state facetState) mark(option FacetOption) string {
 	return ui.DimStyle.Render("○ " + option.Label)
 }
 
-// summary is the facet as one part of the line above the table: every option of a multiple
-// facet, and only the chosen one of a single facet.
 func (state facetState) summary() string {
 	if state.facet.Single {
 		var chosen []string
@@ -128,8 +115,6 @@ func facetSummary(facets []facetState) string {
 	return strings.Join(parts, "    ")
 }
 
-// optionCount is the number of options over every facet, which is the length of the filter
-// menu's cursor list.
 func optionCount(facets []facetState) int {
 	count := 0
 	for _, state := range facets {
@@ -138,7 +123,6 @@ func optionCount(facets []facetState) int {
 	return count
 }
 
-// optionAt finds the facet and option at a position of the filter menu's cursor list.
 func optionAt(facets []facetState, position int) (facetState, FacetOption, bool) {
 	for _, state := range facets {
 		if position < len(state.facet.Options) {
@@ -149,9 +133,6 @@ func optionAt(facets []facetState, position int) (facetState, FacetOption, bool)
 	return facetState{}, FacetOption{}, false
 }
 
-// filterMenu draws the facets with their options and the position of the cursor. It takes at most
-// the given number of lines, border included. When the options do not fit, the ones around the
-// cursor are shown, as in a menu choice, and the rest scroll into view.
 func filterMenu(facets []facetState, cursor int, height int) string {
 	lines := []string{ui.BoldStyle.Render("Filters")}
 	cursorLine := 0
@@ -184,8 +165,6 @@ func filterMenu(facets []facetState, cursor int, height int) string {
 	return ui.MenuStyle.Render(strings.Join(append(lines, footer...), "\n"))
 }
 
-// handleFilterKey changes the selection for a key of the filter menu and reports whether the
-// key was one of them. The menu cursor moves in place.
 func handleFilterKey(facets []facetState, cursor *int, key string) bool {
 	switch key {
 	case "up", "k":

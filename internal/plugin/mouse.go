@@ -6,16 +6,12 @@ import (
 	"github.com/ghmeier/pr-tui/internal/ui"
 )
 
-// cellClick is the spot of a left click on a cell. A row is identified by its key, because the
-// rows may be reordered or reloaded between the two clicks of a double click.
 type cellClick struct {
 	board  int
 	rowKey string
 	column int
 }
 
-// handleMouse applies a mouse event to the pane it happened in. While a filter menu, question,
-// or choice is open, the mouse does nothing.
 func (m *Model) handleMouse(event tea.MouseMsg) tea.Cmd {
 	if m.mode != boardMode {
 		return nil
@@ -32,9 +28,6 @@ func (m *Model) handleMouse(event tea.MouseMsg) tea.Cmd {
 	return nil
 }
 
-// handleScreenPaneMouse gives a mouse event inside a screen pane to its screen, with the position
-// counted from the corner of the area the screen draws in. Pressing the left button also gives the
-// pane the focus. The title line above the area belongs to the host.
 func (m *Model) handleScreenPaneMouse(target pane, event tea.MouseMsg) tea.Cmd {
 	if event.Button == tea.MouseButtonLeft && event.Action == tea.MouseActionPress {
 		m.focus(target.board)
@@ -47,8 +40,6 @@ func (m *Model) handleScreenPaneMouse(target pane, event tea.MouseMsg) tea.Cmd {
 	return m.updatePaneScreen(target.board, event)
 }
 
-// scrollPaneAt moves the cursor of the board under the pointer, without changing the focus. A
-// tab with one board scrolls it wherever the pointer is.
 func (m *Model) scrollPaneAt(x, y, step int) {
 	panes := m.panesOf(m.currentTab())
 	target, found := m.paneAt(x, y)
@@ -60,9 +51,6 @@ func (m *Model) scrollPaneAt(x, y, step int) {
 	}
 }
 
-// handleClick focuses the pane that was clicked and selects the row that was clicked, and
-// copies the cell's text when the click is the second on that cell within the double click
-// interval.
 func (m *Model) handleClick(x, y int) tea.Cmd {
 	clicked, found := m.paneAt(x, y)
 	if !found {

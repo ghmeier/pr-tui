@@ -10,8 +10,6 @@ import (
 	"github.com/ghmeier/pr-tui/internal/plugin/plugintest"
 )
 
-// boardWithEffect is a board whose action on "x" returns the effect the function builds for
-// the selected row.
 func boardWithEffect(effect func(row fakeRow) Effect) Board {
 	board := groceryBoard(newRowSource(groceries()...))
 	board.Actions = []Action{{Key: "x", Label: "act", Run: func(selection Selection) Effect {
@@ -30,7 +28,6 @@ func helpLine(model *Model) string {
 
 var errorWithTwoLines = errors.New("first line\nsecond line")
 
-// counter counts the runs of a command that succeeds, or fails with the given error.
 type counter struct {
 	runs int
 	err  error
@@ -202,7 +199,7 @@ func TestKeyPressKeepsTheBoardsNoticeWhileItsCommandRuns(t *testing.T) {
 func TestEffectCommandFailureShowsFailedAndSkipsTheRefresh(t *testing.T) {
 	source := newRowSource(groceries()...)
 	board := groceryBoard(source)
-	count := &counter{err: errorForTests}
+	count := &counter{err: errorWithTwoLines}
 	board.Actions = []Action{{Key: "x", Run: func(Selection) Effect {
 		return Effect{Command: count.command, Refresh: true}
 	}}}
@@ -211,7 +208,7 @@ func TestEffectCommandFailureShowsFailedAndSkipsTheRefresh(t *testing.T) {
 
 	plugintest.Press(t, model, "x")
 
-	if status := statusLine(model); !strings.Contains(status, "Failed: "+errorForTests.Error()) {
+	if status := statusLine(model); !strings.Contains(status, "Failed: first line") || strings.Contains(status, "second line") {
 		t.Fatalf("status = %q", status)
 	}
 	if source.loadCount() != before {
@@ -219,47 +216,26 @@ func TestEffectCommandFailureShowsFailedAndSkipsTheRefresh(t *testing.T) {
 	}
 }
 
-func TestEffectCommandFailureKeepsOnlyTheFirstLine(t *testing.T) {
-	model := modelForBoard(t, boardWithEffect(func(fakeRow) Effect {
-		return Effect{Command: func() error { return errorWithTwoLines }}
-	}))
-
-	plugintest.Press(t, model, "x")
-
-	if status := statusLine(model); !strings.Contains(status, "Failed: first line") || strings.Contains(status, "second line") {
-		t.Fatalf("status = %q", status)
-	}
-}
-
 func TestEffectRefreshReloadsTheBoardAfterTheCommandSucceeds(t *testing.T) {
 	source := newRowSource(groceries()...)
 	board := groceryBoard(source)
-	board.Actions = []Action{{Key: "x", Run: func(Selection) Effect {
-		return Effect{Command: func() error { return nil }, Refresh: true}
-	}}}
-	model := modelForBoard(t, board)
-	before := source.loadCount()
-
-	plugintest.Press(t, model, "x")
-
-	if source.loadCount() != before+1 {
-		t.Fatalf("loaded %d times after %d", source.loadCount(), before)
+	board.Actions = []Action{
+		{Key: "x", Run: func(Selection) Effect {
+			return Effect{Command: func() error { return nil }, Refresh: true}
+		}},
+		{Key: "y", Run: func(Selection) Effect {
+			return Effect{Command: func() error { return nil }}
+		}},
 	}
-}
-
-func TestEffectWithoutRefreshLeavesTheBoardAsItIs(t *testing.T) {
-	source := newRowSource(groceries()...)
-	board := groceryBoard(source)
-	board.Actions = []Action{{Key: "x", Run: func(Selection) Effect {
-		return Effect{Command: func() error { return nil }}
-	}}}
 	model := modelForBoard(t, board)
 	before := source.loadCount()
 
 	plugintest.Press(t, model, "x")
+	afterRefresh := source.loadCount()
+	plugintest.Press(t, model, "y")
 
-	if source.loadCount() != before {
-		t.Fatalf("loaded %d times after %d", source.loadCount(), before)
+	if afterRefresh != before+1 || source.loadCount() != afterRefresh {
+		t.Fatalf("loaded %d times after %d, and %d after an effect without Refresh", afterRefresh, before, source.loadCount())
 	}
 }
 

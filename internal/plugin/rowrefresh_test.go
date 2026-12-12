@@ -11,8 +11,6 @@ import (
 	"github.com/ghmeier/pr-tui/internal/plugin/plugintest"
 )
 
-// reloader is a board's Reload that answers from a fixed set of rows and records what it was
-// asked to reload. A row it has no entry for is reported as gone.
 type reloader struct {
 	mutex   sync.Mutex
 	current map[string]Row
@@ -32,8 +30,6 @@ func (reload *reloader) askedKeys() []string {
 	return slices.Clone(reload.asked)
 }
 
-// boardRefreshingRow is a grocery board whose action on "x" runs the command and reloads the
-// selected row.
 func boardRefreshingRow(source *rowSource, reload *reloader, command func() error) Board {
 	board := groceryBoard(source)
 	if reload != nil {
@@ -68,7 +64,6 @@ func TestRefreshRowReplacesOnlyThatRowWithoutLoadingTheBoard(t *testing.T) {
 	}
 }
 
-// boardRefreshingWithoutACommand is a grocery board whose action on "x" only asks for a reload.
 func boardRefreshingWithoutACommand(source *rowSource, reload *reloader, refreshWholeBoard bool) Board {
 	board := groceryBoard(source)
 	board.Reload = reload.reload
@@ -157,19 +152,6 @@ func TestRefreshRowRemovesTheRowWhenReloadReturnsNil(t *testing.T) {
 	}
 }
 
-func TestRefreshRowKeepsTheRowWhenReloadReturnsIt(t *testing.T) {
-	rows := groceries()
-	source := newRowSource(rows...)
-	reload := &reloader{current: map[string]Row{rows[1].Key(): rows[1]}}
-	model := modelForBoard(t, boardRefreshingRow(source, reload, succeeds))
-
-	plugintest.Press(t, model, "down", "x")
-
-	if expected := namesOf(rows...); !slices.Equal(visibleNames(model), expected) {
-		t.Fatalf("visible = %v, expected %v", visibleNames(model), expected)
-	}
-}
-
 func TestRefreshRowLoadsTheWholeBoardWhenTheBoardCannotReloadARow(t *testing.T) {
 	source := newRowSource(groceries()...)
 	model := modelForBoard(t, boardRefreshingRow(source, nil, succeeds))
@@ -210,18 +192,6 @@ func TestRowReloadedBeforeTheBoardLoadedAgainIsDropped(t *testing.T) {
 	}
 }
 
-func TestRowReloadedAfterTheLatestLoadIsApplied(t *testing.T) {
-	source := newRowSource(groceries()...)
-	model := modelForBoard(t, boardRefreshingRow(source, &reloader{}, succeeds))
-	board := model.current()
-
-	plugintest.Send(t, model, rowReloadedMessage{board: 0, generation: board.rowsGeneration, key: "apple-key"})
-
-	if expected := namesOf(groceries()[1:]...); !slices.Equal(visibleNames(model), expected) {
-		t.Fatalf("visible = %v, expected %v", visibleNames(model), expected)
-	}
-}
-
 func TestRefreshRowLoadsColumnDataForTheReloadedRowOnly(t *testing.T) {
 	var mutex sync.Mutex
 	var rowsGiven [][]string
@@ -258,26 +228,11 @@ func TestRefreshRowLoadsColumnDataForTheReloadedRowOnly(t *testing.T) {
 	}
 }
 
-func TestRefreshRowDoesNotLoadColumnDataForARemovedRow(t *testing.T) {
+func TestRefreshRowRemovesTheColumnDataOfARemovedRow(t *testing.T) {
 	loads := 0
 	board := boardRefreshingRow(newRowSource(groceries()...), &reloader{}, succeeds)
-	board.Columns = append(board.Columns, stockColumn(func([]Row) []Fetch {
-		loads++
-		return nil
-	}))
-	model := modelForBoard(t, board)
-	loadsAfterStart := loads
-
-	plugintest.Press(t, model, "x")
-
-	if loads != loadsAfterStart {
-		t.Fatalf("column load ran %d more times", loads-loadsAfterStart)
-	}
-}
-
-func TestRefreshRowRemovesTheColumnDataOfARemovedRow(t *testing.T) {
-	board := boardRefreshingRow(newRowSource(groceries()...), &reloader{}, succeeds)
 	board.Columns = append(board.Columns, stockColumn(func(rows []Row) []Fetch {
+		loads++
 		return []Fetch{func() (map[string]any, error) {
 			values := map[string]any{}
 			for _, row := range rows {
@@ -287,9 +242,13 @@ func TestRefreshRowRemovesTheColumnDataOfARemovedRow(t *testing.T) {
 		}}
 	}))
 	model := modelForBoard(t, board)
+	loadsAfterStart := loads
 
 	plugintest.Press(t, model, "x")
 
+	if loads != loadsAfterStart {
+		t.Fatalf("column load ran %d more times", loads-loadsAfterStart)
+	}
 	if _, found := model.current().data[2]["apple-key"]; found {
 		t.Fatalf("column data of the removed row is still held")
 	}
@@ -298,8 +257,6 @@ func TestRefreshRowRemovesTheColumnDataOfARemovedRow(t *testing.T) {
 	}
 }
 
-// startTwoCommands starts the action twice without letting either finish, and returns the
-// commands that would finish them.
 func startTwoCommands(model *Model) []tea.Cmd {
 	_, first := model.Update(plugintest.KeyMessage("x"))
 	_, second := model.Update(plugintest.KeyMessage("x"))

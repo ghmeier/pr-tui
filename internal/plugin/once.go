@@ -10,9 +10,6 @@ import (
 	"github.com/ghmeier/pr-tui/internal/ui"
 )
 
-// PrintOnce prints every board, with its summary line and its full table, after the column
-// fetches have finished, instead of running the interactive program. A board whose load failed
-// but still returned rows is printed with them, and its error is returned after every board.
 func (host *Host) PrintOnce(out io.Writer, width int) error {
 	model := host.Model()
 	model.width = width
