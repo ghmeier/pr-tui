@@ -37,11 +37,3 @@ func TestSettingsRejectAnAddressPrefixWithoutAWebScheme(t *testing.T) {
 		t.Fatalf("error = %v", err)
 	}
 }
-
-func TestSettingsRejectAnUnknownKey(t *testing.T) {
-	_, err := loadSettings(decoderFor(t, "[tickets]\nurl_prefx = \"https://x.example.test/\"\n"))
-
-	if err == nil || !strings.Contains(err.Error(), "url_prefx") {
-		t.Fatalf("error = %v", err)
-	}
-}

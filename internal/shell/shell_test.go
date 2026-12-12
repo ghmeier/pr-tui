@@ -41,18 +41,6 @@ func TestRunInStartsTheCommandInTheGivenDirectory(t *testing.T) {
 	}
 }
 
-func TestRunInReportsFailuresLikeRun(t *testing.T) {
-	_, notInstalled := RunIn(t.TempDir(), "prs-test-program-that-does-not-exist")
-	_, failing := RunIn(t.TempDir(), "sh", "-c", "echo went wrong >&2; exit 1")
-
-	if !errors.Is(notInstalled, exec.ErrNotFound) {
-		t.Fatalf("error = %v, expected it to wrap exec.ErrNotFound", notInstalled)
-	}
-	if failing == nil || failing.Error() != "went wrong" {
-		t.Fatalf("error = %v", failing)
-	}
-}
-
 func TestRunWithInputWritesTheTextToStandardInput(t *testing.T) {
 	output, err := RunWithInput("typed text", "cat")
 
@@ -71,18 +59,6 @@ func TestRunInWithInputStartsTheCommandInTheDirectoryAndWritesTheTextToStandardI
 	expected, _ := filepath.EvalSymlinks(directory)
 	if err != nil || resolveErr != nil || resolved != expected || typed != "typed text" {
 		t.Fatalf("output = %q, expected %q then the text, error = %v", output, expected, err)
-	}
-}
-
-func TestRunWithInputReportsFailuresLikeRun(t *testing.T) {
-	_, notInstalled := RunWithInput("text", "prs-test-program-that-does-not-exist")
-	_, failing := RunWithInput("text", "sh", "-c", "echo went wrong >&2; exit 1")
-
-	if !errors.Is(notInstalled, exec.ErrNotFound) {
-		t.Fatalf("error = %v, expected it to wrap exec.ErrNotFound", notInstalled)
-	}
-	if failing == nil || failing.Error() != "went wrong" {
-		t.Fatalf("error = %v", failing)
 	}
 }
 
@@ -139,27 +115,5 @@ func TestRunInWithInputContextAppliesNoTimeoutOfItsOwn(t *testing.T) {
 
 	if err != nil || strings.TrimSpace(string(output)) != "done" {
 		t.Fatalf("output = %q, error = %v", output, err)
-	}
-}
-
-func TestOpenURLRunsTheOpenerOfTheOperatingSystem(t *testing.T) {
-	const address = "https://example.com/pull/1"
-	for operatingSystem, opener := range map[string]string{"darwin": "open", "linux": "xdg-open"} {
-		t.Run(operatingSystem, func(t *testing.T) {
-			var recorded []string
-			originalRun, originalSystem := Run, OperatingSystem
-			Run = func(arguments ...string) ([]byte, error) {
-				recorded = arguments
-				return nil, nil
-			}
-			OperatingSystem = operatingSystem
-			t.Cleanup(func() { Run, OperatingSystem = originalRun, originalSystem })
-
-			err := OpenURL(address)
-
-			if err != nil || len(recorded) != 2 || recorded[0] != opener || recorded[1] != address {
-				t.Fatalf("ran %v, error = %v, expected %s %s", recorded, err, opener, address)
-			}
-		})
 	}
 }

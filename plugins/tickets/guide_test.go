@@ -8,11 +8,8 @@ import (
 	"testing"
 )
 
-// sourceLabel is the line that introduces a code block in the guide: the path of the file the
-// block is quoted from, in backticks, relative to the repository root.
 var sourceLabel = regexp.MustCompile("^`([^`]+\\.go)`:$")
 
-// guideBlock is a fenced Go block of the guide together with the file it claims to quote.
 type guideBlock struct {
 	path string
 	text string

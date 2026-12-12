@@ -1,5 +1,3 @@
-// Package config reads the configuration file. It owns the top-level keys and the
-// [editor] table; every other table is a section that some other package decodes for itself.
 package config
 
 import (
@@ -31,60 +29,44 @@ var (
 )
 
 type Editor struct {
-	Name string
-	// Command is the executable followed by its arguments.
-	Command []string
-	// TextCommand runs beside prs to write comments, reviews, and descriptions. It is empty when
-	// they are written in $VISUAL or $EDITOR, which takes over the terminal.
+	Name        string
+	Command     []string
 	TextCommand []string
 }
 
-// MCP is where prs serves its tools to agents on this machine.
 type MCP struct {
-	// Address is a loopback host and a port, or empty when the tools are not served.
 	Address string
 }
 
-// loopbackHosts are the only hosts the tools may be served on, because they are served to this
-// machine only.
 var loopbackHosts = []string{"127.0.0.1", "::1", "localhost"}
 
-// IsLoopbackHost says whether the host name is one the tools may be served on.
 func IsLoopbackHost(host string) bool {
 	return slices.Contains(loopbackHosts, strings.ToLower(host))
 }
 
-// File is the validated form of the configuration file, with defaults applied.
 type File struct {
 	Plugins         []string
 	RefreshInterval time.Duration
 	Editor          Editor
 	MCP             MCP
-	// Directory is where the file is, which a setting that names another file resolves a
-	// relative path against.
-	Directory string
+	Directory       string
 
 	sections map[string]map[string]any
 }
 
-// rawFile mirrors the keys this package owns as written, before validation.
 type rawFile struct {
 	Plugins         []string `toml:"plugins"`
 	RefreshInterval string   `toml:"refresh_interval"`
 	Editor          struct {
-		Name string `toml:"name"`
-		// Command is a string or a list of strings, so it is checked by editorCommandFrom.
-		Command any `toml:"command"`
-		// TextCommand has the same two forms as Command.
-		TextCommand any `toml:"text_command"`
+		Name        string `toml:"name"`
+		Command     any    `toml:"command"`
+		TextCommand any    `toml:"text_command"`
 	} `toml:"editor"`
 	MCP struct {
 		Address string `toml:"address"`
 	} `toml:"mcp"`
 }
 
-// ResolvePath picks the configuration file: the --config flag, then $PRS_CONFIG, then the
-// XDG configuration directory, then ~/.config.
 func ResolvePath(flagValue string) (string, error) {
 	if flagValue != "" {
 		return flagValue, nil
@@ -102,9 +84,6 @@ func ResolvePath(flagValue string) (string, error) {
 	return filepath.Join(home, ".config", "prs", "config.toml"), nil
 }
 
-// StateDirectory is the directory where prs keeps what it remembers between runs: the events
-// database, the state of the feeds, and the rows the boards showed last time. It is prs inside
-// $XDG_STATE_HOME, or inside ~/.local/state when that is not set. It is not created.
 func StateDirectory() (string, error) {
 	stateHome := os.Getenv("XDG_STATE_HOME")
 	if stateHome == "" {
@@ -117,8 +96,6 @@ func StateDirectory() (string, error) {
 	return filepath.Join(stateHome, "prs"), nil
 }
 
-// ExpandHome replaces a leading ~ with the home directory, since the shell does not do it
-// for paths read from a file.
 func ExpandHome(path string) (string, error) {
 	if path != "~" && !strings.HasPrefix(path, "~/") {
 		return path, nil
@@ -130,9 +107,6 @@ func ExpandHome(path string) (string, error) {
 	return filepath.Join(home, path[1:]), nil
 }
 
-// ResolveInDirectory expands a leading ~ and makes a relative path relative to the directory, which
-// is the directory of the configuration file for a path read from it. A relative path is not
-// relative to the working directory, because prs is started from anywhere.
 func ResolveInDirectory(path, directory string) (string, error) {
 	expanded, err := ExpandHome(path)
 	if err != nil {
@@ -144,8 +118,6 @@ func ResolveInDirectory(path, directory string) (string, error) {
 	return expanded, nil
 }
 
-// Load reads and validates the file. Every error names the file, and the offending key
-// where there is one.
 func Load(path string) (*File, error) {
 	text, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -163,20 +135,16 @@ func Load(path string) (*File, error) {
 	if _, err := toml.Decode(string(text), &everything); err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
-	// Every table except [editor] and [mcp] belongs to some other package.
 	sections := map[string]map[string]any{}
 	for name, value := range everything {
 		if table, isTable := value.(map[string]any); isTable && name != "editor" && name != "mcp" {
 			sections[name] = table
 		}
 	}
-	// Unknown keys are reported first, because a misspelt key would otherwise show up as a
-	// confusing "missing" error for the key that was meant.
 	for _, unknownKey := range metadata.Undecoded() {
 		if _, isSection := sections[unknownKey[0]]; isSection {
 			continue
 		}
-		// The contents of a malformed command are reported by validation, which names the key.
 		if slices.Equal(unknownKey[:min(len(unknownKey), 2)], []string{"editor", "command"}) {
 			continue
 		}
@@ -194,9 +162,6 @@ func Load(path string) (*File, error) {
 	return file, nil
 }
 
-// RejectUnknownSections fails on any table that is neither [editor], [mcp], nor one of the known
-// sections, which are the tables that the caller's packages read. The error does not name
-// the file; the caller does, once, for every error it reports.
 func (file *File) RejectUnknownSections(known ...string) error {
 	for _, name := range slices.Sorted(maps.Keys(file.sections)) {
 		if !slices.Contains(known, name) {
@@ -206,16 +171,11 @@ func (file *File) RejectUnknownSections(known ...string) error {
 	return nil
 }
 
-// Section decodes the named table into target, rejecting any key the target does not
-// declare. A table that is not in the file decodes as empty, leaving target untouched.
-// Errors do not name the file.
 func (file *File) Section(name string, target any) error {
 	table, present := file.sections[name]
 	if !present {
 		return nil
 	}
-	// Decoding the table's own text, rather than the whole file, is what lets the metadata
-	// say which keys of this section the target left unread.
 	var encoded bytes.Buffer
 	if err := toml.NewEncoder(&encoded).Encode(table); err != nil {
 		return fmt.Errorf("[%s] %w", name, err)
@@ -230,8 +190,6 @@ func (file *File) Section(name string, target any) error {
 	return nil
 }
 
-// editorCommandFrom accepts one executable as a string, or an executable followed by its
-// arguments as a list. A string is never split on spaces, because paths contain them.
 func editorCommandFrom(key string, value any, fallback []string) ([]string, error) {
 	var command []string
 	switch typed := value.(type) {
@@ -256,8 +214,6 @@ func editorCommandFrom(key string, value any, fallback []string) ([]string, erro
 	return command, nil
 }
 
-// validateMCPAddress accepts an empty address, which leaves the tools unserved, and otherwise a
-// loopback host with a port.
 func validateMCPAddress(address string) error {
 	if address == "" {
 		return nil
@@ -313,8 +269,6 @@ func validate(raw rawFile) (*File, error) {
 	return result, nil
 }
 
-// starterConfiguration is the commented file that --init writes. It shows every section, so
-// it is the one place that has to change when a section gains a key.
 const starterConfiguration = `# Configuration for prs, a board of open pull requests.
 
 # Which parts of the board to show: "pull_requests", and optionally "agent_plans",
@@ -505,11 +459,8 @@ repositories = ["your-organization/your-repository"]
 # url_prefix = "https://tickets.example.com/browse/"
 `
 
-// Starter is the commented configuration file that --init writes, which shows every setting.
 func Starter() string { return starterConfiguration }
 
-// WriteStarter never overwrites: the file is created exclusively, so an existing
-// configuration is safe even if two runs race.
 func WriteStarter(path string) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err

@@ -8,8 +8,6 @@ import (
 
 const ticketColumnHeader = "Ticket"
 
-// pullRequestColumn is the Ticket column of the pull request board. Its cells are empty until
-// the fetch has delivered a ticket, and stay empty for a pull request whose branch names none.
 func (tracker *tracker) pullRequestColumn() plugin.Column {
 	return plugin.Column{
 		Header: ticketColumnHeader,
@@ -20,8 +18,6 @@ func (tracker *tracker) pullRequestColumn() plugin.Column {
 			}
 			return ui.PlainSegments(found.ID)
 		},
-		// Load runs on the update loop, so it only reads the branches off the rows. The fetch it
-		// returns does the matching on a background goroutine.
 		Load: func(rows []plugin.Row) []plugin.Fetch {
 			branches := make(map[string]string, len(rows))
 			for _, row := range rows {
@@ -42,8 +38,6 @@ func (tracker *tracker) pullRequestColumn() plugin.Column {
 	}
 }
 
-// openTicketOfPullRequest is the i key of the pull request board. It reads the ticket that the
-// Ticket column loaded for the selected row.
 func (tracker *tracker) openTicketOfPullRequest() plugin.Action {
 	return plugin.Action{
 		Key:   "i",

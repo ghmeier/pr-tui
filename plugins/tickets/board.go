@@ -8,8 +8,6 @@ import (
 
 const boardName = "tickets"
 
-// ticketRow is a row of the plugin's own board. Its key is the ticket's id, which stays the
-// same across refreshes.
 type ticketRow struct{ ticket ticket }
 
 func (row ticketRow) Key() string { return row.ticket.ID }
@@ -48,7 +46,6 @@ func (tracker *tracker) board() plugin.Board {
 	}
 }
 
-// load runs on a background goroutine. A plugin that asks a service for its rows does it here.
 func (tracker *tracker) load() ([]plugin.Row, error) {
 	rows := make([]plugin.Row, len(tracker.tickets))
 	for index, known := range tracker.tickets {
@@ -57,8 +54,6 @@ func (tracker *tracker) load() ([]plugin.Row, error) {
 	return rows, nil
 }
 
-// openInBrowser returns an Effect rather than running anything, so the host shows the notice
-// and runs the command on a background goroutine.
 func (tracker *tracker) openInBrowser(target ticket) plugin.Effect {
 	return plugin.Effect{
 		Notice: "Opening " + target.ID + "…",

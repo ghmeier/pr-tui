@@ -36,10 +36,6 @@ network. It does four things:
 `plugins/tickets/plugin.go`:
 
 ```go
-// Package tickets is the example plugin from docs/writing-a-plugin.md. It has a made-up,
-// in-memory list of tickets, a board for them, and a Ticket column and key on the pull request
-// board. It is registered when imported, and only runs when "tickets" is in the plugins list
-// of the configuration file.
 package tickets
 
 import (
@@ -57,12 +53,10 @@ type ticketsPlugin struct{}
 
 func (*ticketsPlugin) Name() string { return "tickets" }
 
-// Description is the line prs --setup shows for the plugin while it is off.
 func (*ticketsPlugin) Description() string {
 	return "an example board of made-up tickets, from the plugin guide; needs nothing more."
 }
 
-// Flags has nothing to register, because this plugin takes no command-line flags.
 func (*ticketsPlugin) Flags(*flag.FlagSet) {}
 
 func (*ticketsPlugin) Setup(host *plugin.Host) error {
@@ -109,14 +103,10 @@ import (
 
 const defaultURLPrefix = "https://tickets.example.com/browse/"
 
-// settings is the [tickets] table of the configuration file.
 type settings struct {
-	// URLPrefix is put in front of a ticket's id to make the address that opens it.
 	URLPrefix string `toml:"url_prefix"`
 }
 
-// loadSettings reads the [tickets] table. The decoder is Host.Section, which rejects keys that
-// settings does not declare.
 func loadSettings(decodeSection func(name string, target any) error) (settings, error) {
 	var section settings
 	if err := decodeSection("tickets", &section); err != nil {
@@ -155,7 +145,6 @@ package tickets
 
 import "strings"
 
-// ticket is one made-up ticket. A real plugin would fetch these from a service.
 type ticket struct {
 	ID     string
 	Title  string
@@ -176,8 +165,6 @@ func exampleTickets() []ticket {
 	}
 }
 
-// tracker is what the plugin's board, column, and actions share. It is never changed after
-// setup, because they run on different goroutines.
 type tracker struct {
 	urlPrefix string
 	tickets   []ticket
@@ -191,8 +178,6 @@ func (tracker *tracker) url(target ticket) string {
 	return tracker.urlPrefix + target.ID
 }
 
-// ticketForBranch finds the first ticket whose id appears in the branch name, ignoring case,
-// such as TCK-101 in "feature/tck-101-sign-in".
 func (tracker *tracker) ticketForBranch(branch string) (ticket, bool) {
 	upperBranch := strings.ToUpper(branch)
 	for _, candidate := range tracker.tickets {
@@ -224,8 +209,6 @@ import (
 
 const boardName = "tickets"
 
-// ticketRow is a row of the plugin's own board. Its key is the ticket's id, which stays the
-// same across refreshes.
 type ticketRow struct{ ticket ticket }
 
 func (row ticketRow) Key() string { return row.ticket.ID }
@@ -264,7 +247,6 @@ func (tracker *tracker) board() plugin.Board {
 	}
 }
 
-// load runs on a background goroutine. A plugin that asks a service for its rows does it here.
 func (tracker *tracker) load() ([]plugin.Row, error) {
 	rows := make([]plugin.Row, len(tracker.tickets))
 	for index, known := range tracker.tickets {
@@ -273,8 +255,6 @@ func (tracker *tracker) load() ([]plugin.Row, error) {
 	return rows, nil
 }
 
-// openInBrowser returns an Effect rather than running anything, so the host shows the notice
-// and runs the command on a background goroutine.
 func (tracker *tracker) openInBrowser(target ticket) plugin.Effect {
 	return plugin.Effect{
 		Notice: "Opening " + target.ID + "…",
@@ -341,8 +321,6 @@ import (
 
 const ticketColumnHeader = "Ticket"
 
-// pullRequestColumn is the Ticket column of the pull request board. Its cells are empty until
-// the fetch has delivered a ticket, and stay empty for a pull request whose branch names none.
 func (tracker *tracker) pullRequestColumn() plugin.Column {
 	return plugin.Column{
 		Header: ticketColumnHeader,
@@ -353,8 +331,6 @@ func (tracker *tracker) pullRequestColumn() plugin.Column {
 			}
 			return ui.PlainSegments(found.ID)
 		},
-		// Load runs on the update loop, so it only reads the branches off the rows. The fetch it
-		// returns does the matching on a background goroutine.
 		Load: func(rows []plugin.Row) []plugin.Fetch {
 			branches := make(map[string]string, len(rows))
 			for _, row := range rows {
@@ -375,8 +351,6 @@ func (tracker *tracker) pullRequestColumn() plugin.Column {
 	}
 }
 
-// openTicketOfPullRequest is the i key of the pull request board. It reads the ticket that the
-// Ticket column loaded for the selected row.
 func (tracker *tracker) openTicketOfPullRequest() plugin.Action {
 	return plugin.Action{
 		Key:   "i",

@@ -2,7 +2,6 @@ package tickets
 
 import "strings"
 
-// ticket is one made-up ticket. A real plugin would fetch these from a service.
 type ticket struct {
 	ID     string
 	Title  string
@@ -23,8 +22,6 @@ func exampleTickets() []ticket {
 	}
 }
 
-// tracker is what the plugin's board, column, and actions share. It is never changed after
-// setup, because they run on different goroutines.
 type tracker struct {
 	urlPrefix string
 	tickets   []ticket
@@ -38,8 +35,6 @@ func (tracker *tracker) url(target ticket) string {
 	return tracker.urlPrefix + target.ID
 }
 
-// ticketForBranch finds the first ticket whose id appears in the branch name, ignoring case,
-// such as TCK-101 in "feature/tck-101-sign-in".
 func (tracker *tracker) ticketForBranch(branch string) (ticket, bool) {
 	upperBranch := strings.ToUpper(branch)
 	for _, candidate := range tracker.tickets {

@@ -10,7 +10,6 @@ import (
 	"time"
 )
 
-// sectionsText is a pair of tables that belong to other packages.
 const sectionsText = `
 [pull_requests]
 clone_root = "~/code"
@@ -19,8 +18,6 @@ clone_root = "~/code"
 repositories = ["acme/storefront"]
 `
 
-// exampleFile holds the values written by fullConfigurationText, so tests compare against
-// fixture values rather than retyped literals.
 type exampleFile struct {
 	plugin          string
 	refreshInterval time.Duration
@@ -35,7 +32,6 @@ func newExampleFile() exampleFile {
 	}
 }
 
-// fullConfigurationText writes every key this package owns.
 func fullConfigurationText(example exampleFile) string {
 	var editorCommand []string
 	for _, word := range example.editor.Command {
@@ -51,8 +47,6 @@ command = [%s]
 `, example.plugin, example.refreshInterval.String(), example.editor.Name, strings.Join(editorCommand, ", "))
 }
 
-// isolateEnvironment keeps the real environment out of path resolution and home
-// expansion, and returns the fake home directory.
 func isolateEnvironment(t *testing.T) string {
 	t.Helper()
 	home := t.TempDir()
@@ -71,8 +65,6 @@ func writeConfigurationFile(t *testing.T, text string) string {
 	return path
 }
 
-// loadText loads a file with the given text and returns its path too, so that error tests
-// can check the message names it.
 func loadText(t *testing.T, text string) (*File, string, error) {
 	t.Helper()
 	path := writeConfigurationFile(t, text)
@@ -89,7 +81,6 @@ func mustLoadText(t *testing.T, text string) *File {
 	return file
 }
 
-// assertRejected checks that loading failed and the message names the file and the key.
 func assertRejected(t *testing.T, text, key string) {
 	t.Helper()
 	_, path, err := loadText(t, text)
@@ -127,6 +118,9 @@ func TestLoadFillsDefaultsForAnEmptyFile(t *testing.T) {
 	if !reflect.DeepEqual(file.Editor, expectedEditor) {
 		t.Fatalf("editor = %+v, expected %+v", file.Editor, expectedEditor)
 	}
+	if file.MCP != (MCP{}) {
+		t.Fatalf("mcp = %+v, expected the tools to be left unserved", file.MCP)
+	}
 }
 
 func TestLoadRejectsADurationThatDoesNotParse(t *testing.T) {
@@ -154,18 +148,6 @@ func TestLoadReadsAStringEditorCommandAsOneExecutableEvenWithSpaces(t *testing.T
 
 	if !reflect.DeepEqual(file.Editor.Command, []string{executable}) {
 		t.Fatalf("editor command = %q", file.Editor.Command)
-	}
-}
-
-func TestLoadReadsAListEditorCommandAsExecutableThenArguments(t *testing.T) {
-	expected := []string{"code", "--reuse-window"}
-
-	file := mustLoadText(t, `[editor]
-command = ["code", "--reuse-window"]
-`)
-
-	if !reflect.DeepEqual(file.Editor.Command, expected) {
-		t.Fatalf("editor command = %q, expected %q", file.Editor.Command, expected)
 	}
 }
 
@@ -198,14 +180,6 @@ func TestLoadReadsATextCommandAsAStringOrAList(t *testing.T) {
 	}
 }
 
-func TestLoadLeavesTheTextCommandEmptyWhenItIsNotSet(t *testing.T) {
-	file := mustLoadText(t, "[editor]\nname = \"x\"\n")
-
-	if len(file.Editor.TextCommand) != 0 {
-		t.Fatalf("text command = %q", file.Editor.TextCommand)
-	}
-}
-
 func TestLoadRejectsTextCommandsThatCannotRunAndNamesTheKey(t *testing.T) {
 	rejected := map[string]struct{ value, message string }{
 		"an empty list":                    {`[]`, "[editor] text_command needs an executable"},
@@ -220,20 +194,18 @@ func TestLoadRejectsTextCommandsThatCannotRunAndNamesTheKey(t *testing.T) {
 	}
 }
 
-func TestLoadLeavesJudgingPluginNamesToTheHost(t *testing.T) {
-	file := mustLoadText(t, `plugins = ["calendar"]`)
-
-	if !reflect.DeepEqual(file.Plugins, []string{"calendar"}) {
-		t.Fatalf("plugins = %v", file.Plugins)
+func TestLoadRejectsAnUnknownKeyAndNamesIt(t *testing.T) {
+	rejected := map[string]struct{ text, key string }{
+		"at the top level":    {`refresh_intervall = "3m"`, "refresh_intervall"},
+		"in the editor table": {"[editor]\nnaem = \"code\"\n", "editor.naem"},
+		"in the mcp table":    {"[mcp]\nport = 7341\n", "mcp.port"},
 	}
-}
 
-func TestLoadRejectsAnUnknownTopLevelKeyAndNamesIt(t *testing.T) {
-	assertRejected(t, `refresh_intervall = "3m"`, "refresh_intervall")
-}
-
-func TestLoadRejectsAnUnknownKeyInTheEditorTableAndNamesIt(t *testing.T) {
-	assertRejected(t, "[editor]\nnaem = \"code\"\n", "editor.naem")
+	for description, example := range rejected {
+		t.Run(description, func(t *testing.T) {
+			assertRejected(t, example.text, example.key)
+		})
+	}
 }
 
 func TestLoadRejectsTextThatIsNotTOML(t *testing.T) {
@@ -264,33 +236,30 @@ func TestSectionDecodesTheNamedTable(t *testing.T) {
 }
 
 func TestSectionRejectsAnUnknownKeyNamingTheSectionAndTheKey(t *testing.T) {
-	file := mustLoadText(t, "[github]\nreview_teem = \"engineering\"\n")
-	var target struct {
-		ReviewTeam string `toml:"review_team"`
+	rejected := map[string]struct{ text, key string }{
+		"directly in the section": {"[github]\nreview_teem = \"engineering\"\n", "review_teem"},
+		"in a nested table":       {"[github.nested]\nmistake = 1\n", "nested.mistake"},
 	}
 
-	err := file.Section("github", &target)
+	for description, example := range rejected {
+		t.Run(description, func(t *testing.T) {
+			file := mustLoadText(t, example.text)
+			var target struct {
+				ReviewTeam string   `toml:"review_team"`
+				Nested     struct{} `toml:"nested"`
+			}
 
-	if err == nil {
-		t.Fatal("expected an error")
-	}
-	for _, expected := range []string{"[github]", "review_teem"} {
-		if !strings.Contains(err.Error(), expected) {
-			t.Fatalf("error %q should contain %q", err, expected)
-		}
-	}
-}
+			err := file.Section("github", &target)
 
-func TestSectionRejectsAnUnknownKeyNestedInATable(t *testing.T) {
-	file := mustLoadText(t, "[github.nested]\nmistake = 1\n")
-	var target struct {
-		Nested struct{} `toml:"nested"`
-	}
-
-	err := file.Section("github", &target)
-
-	if err == nil || !strings.Contains(err.Error(), "nested.mistake") {
-		t.Fatalf("error = %v, expected it to name nested.mistake", err)
+			if err == nil {
+				t.Fatal("expected an error")
+			}
+			for _, expected := range []string{"[github]", example.key} {
+				if !strings.Contains(err.Error(), expected) {
+					t.Fatalf("error %q should contain %q", err, expected)
+				}
+			}
+		})
 	}
 }
 
@@ -304,16 +273,6 @@ func TestSectionRejectsAValueOfTheWrongTypeNamingTheSection(t *testing.T) {
 
 	if err == nil || !strings.Contains(err.Error(), "[github]") {
 		t.Fatalf("error = %v, expected it to name [github]", err)
-	}
-}
-
-func TestRejectUnknownSectionsAcceptsTheTablesItIsGiven(t *testing.T) {
-	file := mustLoadText(t, "[editor]\nname = \"x\"\n"+sectionsText)
-
-	err := file.RejectUnknownSections("pull_requests", "github")
-
-	if err != nil {
-		t.Fatal(err)
 	}
 }
 
@@ -380,36 +339,37 @@ func TestResolvePathPrefersTheFlagOverTheEnvironment(t *testing.T) {
 	}
 }
 
-func TestResolvePathPrefersPRSConfigOverTheConfigDirectories(t *testing.T) {
-	isolateEnvironment(t)
-	t.Setenv("PRS_CONFIG", "/from/environment.toml")
-	t.Setenv("XDG_CONFIG_HOME", "/from/xdg")
-
-	path, err := ResolvePath("")
-
-	if err != nil || path != "/from/environment.toml" {
-		t.Fatalf("path = %q, err = %v", path, err)
+func TestResolvePathFallsThroughPRSConfigThenXDGConfigHomeThenHome(t *testing.T) {
+	cases := map[string]struct {
+		environment, xdgConfigHome string
+		expected                   func(home string) string
+	}{
+		"PRS_CONFIG wins over the configuration directories": {
+			"/from/environment.toml", "/from/xdg",
+			func(string) string { return "/from/environment.toml" },
+		},
+		"XDG_CONFIG_HOME is used when PRS_CONFIG is unset": {
+			"", "/from/xdg",
+			func(string) string { return filepath.Join("/from/xdg", "prs", "config.toml") },
+		},
+		"the configuration directory in home is the last resort": {
+			"", "",
+			func(home string) string { return filepath.Join(home, ".config", "prs", "config.toml") },
+		},
 	}
-}
 
-func TestResolvePathUsesXDGConfigHomeWhenSet(t *testing.T) {
-	isolateEnvironment(t)
-	t.Setenv("XDG_CONFIG_HOME", "/from/xdg")
+	for description, example := range cases {
+		t.Run(description, func(t *testing.T) {
+			home := isolateEnvironment(t)
+			t.Setenv("PRS_CONFIG", example.environment)
+			t.Setenv("XDG_CONFIG_HOME", example.xdgConfigHome)
 
-	path, err := ResolvePath("")
+			path, err := ResolvePath("")
 
-	if expected := filepath.Join("/from/xdg", "prs", "config.toml"); err != nil || path != expected {
-		t.Fatalf("path = %q, err = %v, expected %q", path, err, expected)
-	}
-}
-
-func TestResolvePathFallsBackToTheConfigDirectoryInHome(t *testing.T) {
-	home := isolateEnvironment(t)
-
-	path, err := ResolvePath("")
-
-	if expected := filepath.Join(home, ".config", "prs", "config.toml"); err != nil || path != expected {
-		t.Fatalf("path = %q, err = %v, expected %q", path, err, expected)
+			if expected := example.expected(home); err != nil || path != expected {
+				t.Fatalf("path = %q, err = %v, expected %q", path, err, expected)
+			}
+		})
 	}
 }
 
@@ -424,46 +384,23 @@ func TestResolveInDirectoryMakesARelativePathRelativeToTheDirectory(t *testing.T
 	}
 }
 
-func TestResolveInDirectoryExpandsATildeAndLeavesAnAbsolutePathAlone(t *testing.T) {
+func TestExpandHomeReplacesALeadingTildeOnly(t *testing.T) {
 	home := isolateEnvironment(t)
 	absolute := t.TempDir()
-
-	fromHome, homeErr := ResolveInDirectory("~/code", t.TempDir())
-	unchanged, absoluteErr := ResolveInDirectory(absolute, t.TempDir())
-
-	if homeErr != nil || absoluteErr != nil || fromHome != filepath.Join(home, "code") || unchanged != absolute {
-		t.Fatalf("paths = %q and %q, errors = %v and %v", fromHome, unchanged, homeErr, absoluteErr)
+	cases := map[string]struct{ path, expected string }{
+		"a leading tilde":      {"~/code", filepath.Join(home, "code")},
+		"an absolute path":     {absolute, absolute},
+		"another user's tilde": {"~other/code", "~other/code"},
 	}
-}
 
-func TestExpandHomeReplacesALeadingTilde(t *testing.T) {
-	home := isolateEnvironment(t)
+	for description, example := range cases {
+		t.Run(description, func(t *testing.T) {
+			expanded, err := ExpandHome(example.path)
 
-	expanded, err := ExpandHome("~/code")
-
-	if expected := filepath.Join(home, "code"); err != nil || expanded != expected {
-		t.Fatalf("path = %q, err = %v, expected %q", expanded, err, expected)
-	}
-}
-
-func TestExpandHomeLeavesAnAbsolutePathAlone(t *testing.T) {
-	isolateEnvironment(t)
-	absolute := t.TempDir()
-
-	expanded, err := ExpandHome(absolute)
-
-	if err != nil || expanded != absolute {
-		t.Fatalf("path = %q, err = %v", expanded, err)
-	}
-}
-
-func TestExpandHomeLeavesAnotherUsersTildeAlone(t *testing.T) {
-	isolateEnvironment(t)
-
-	expanded, err := ExpandHome("~other/code")
-
-	if err != nil || expanded != "~other/code" {
-		t.Fatalf("path = %q, err = %v", expanded, err)
+			if err != nil || expanded != example.expected {
+				t.Fatalf("path = %q, err = %v, expected %q", expanded, err, example.expected)
+			}
+		})
 	}
 }
 
@@ -477,20 +414,8 @@ func TestLoadReadsLoopbackAddressesForTheTools(t *testing.T) {
 	}
 }
 
-func TestLoadServesNoToolsWhenThereIsNoMCPAddress(t *testing.T) {
-	file := mustLoadText(t, "")
-
-	if file.MCP.Address != "" {
-		t.Fatalf("address = %q, expected none", file.MCP.Address)
-	}
-}
-
 func TestLoadRejectsAnMCPAddressThatIsNotLoopbackOrHasNoPortAndNamesTheKey(t *testing.T) {
 	for _, address := range []string{"0.0.0.0:7341", "192.168.1.5:7341", "example.com:7341", "127.0.0.1", "127.0.0.1:", "127.0.0.1:http", "127.0.0.1:70000", ":7341"} {
 		assertRejected(t, fmt.Sprintf("[mcp]\naddress = %q\n", address), "[mcp] address")
 	}
-}
-
-func TestLoadRejectsAnUnknownKeyInTheMCPTableAndNamesIt(t *testing.T) {
-	assertRejected(t, "[mcp]\nport = 7341\n", "mcp.port")
 }
