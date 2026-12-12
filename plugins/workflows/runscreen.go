@@ -18,9 +18,12 @@ import (
 // either one fails both, so that the header and the jobs never come from different loads.
 type runLoadedMessage struct {
 	runURL string
-	run    Run
-	jobs   []Job
-	err    error
+	// sequence numbers the load among those the screen started, so that an older answer arriving
+	// late does not replace a newer one.
+	sequence int
+	run      Run
+	jobs     []Job
+	err      error
 }
 
 // runScreen shows a run and its jobs, and the steps of the job under the cursor.
@@ -30,6 +33,8 @@ type runScreen struct {
 	// selection is what the screen was opened from, and how it hands effects to the board.
 	selection plugin.Selection
 	loading   bool
+	// loadsStarted counts the loads the screen has started.
+	loadsStarted int
 	// failed is true when the last load of the jobs failed, so that the body says so once the
 	// notice is gone.
 	failed bool
@@ -52,6 +57,8 @@ func (screen *runScreen) Init() tea.Cmd {
 // listed, and a header that says it is running above jobs that all finished misleads.
 func (screen *runScreen) load() tea.Cmd {
 	run := screen.run
+	screen.loadsStarted++
+	sequence := screen.loadsStarted
 	return func() tea.Msg {
 		var jobs []Job
 		var jobsErr error
@@ -59,16 +66,16 @@ func (screen *runScreen) load() tea.Cmd {
 		group.Go(func() { jobs, jobsErr = screen.provider.Jobs(run) })
 		current, runErr := screen.provider.Run(run)
 		group.Wait()
-		return runLoadedMessage{runURL: run.URL, run: current, jobs: jobs, err: errors.Join(runErr, jobsErr)}
+		return runLoadedMessage{runURL: run.URL, sequence: sequence, run: current, jobs: jobs, err: errors.Join(runErr, jobsErr)}
 	}
 }
 
-// Update ignores messages about other runs, because screens are given every message that the
+// Update ignores messages about other runs and answers to loads that a newer one replaced, because screens are given every message that the
 // host does not handle.
 func (screen *runScreen) Update(message tea.Msg) (plugin.Screen, tea.Cmd) {
 	switch message := message.(type) {
 	case runLoadedMessage:
-		if message.runURL != screen.run.URL {
+		if message.runURL != screen.run.URL || message.sequence != screen.loadsStarted {
 			return screen, nil
 		}
 		screen.loading = false
