@@ -1,7 +1,9 @@
 package github
 
 import (
+	"errors"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -329,6 +331,90 @@ func TestSubmitReviewThatOnlyCommentsSendsTheCommentEvent(t *testing.T) {
 		t.Fatal(err)
 	}
 	stub.assertInputs(t, `{"body":"Thoughts","event":"COMMENT"}`)
+}
+
+// wholeFileReview is a review with a line comment and a whole-file comment.
+func wholeFileReview() pullrequests.Review {
+	return pullrequests.Review{
+		Event: pullrequests.ReviewEventRequestChanges,
+		Body:  "Please fix \"these\"",
+		Comments: []pullrequests.DraftComment{
+			{Path: "first.py", Line: 2, Side: pullrequests.CommentSideNew, Body: "Added line"},
+			{Path: "second.py", WholeFile: true, Side: pullrequests.CommentSideNew, Body: "Split \"this\" up"},
+		},
+	}
+}
+
+// answerReviewMutations answers a pull request's node id and then each mutation as GitHub does.
+// failingMutation is the number, from 1, of the mutation that fails, or 0 for none.
+func answerReviewMutations(failingMutation int, failure error) func([]string) ([]byte, error) {
+	mutations := 0
+	return func(arguments []string) ([]byte, error) {
+		if arguments[len(arguments)-1] == ".node_id" {
+			return []byte("PR_node\n"), nil
+		}
+		mutations++
+		if mutations == failingMutation {
+			return nil, failure
+		}
+		return []byte(`{"data":{"addPullRequestReview":{"pullRequestReview":{"id":"REVIEW_node"}}}}`), nil
+	}
+}
+
+func TestSubmitReviewWithAWholeFileCommentBuildsAPendingReviewAddsTheFileThreadAndSubmitsIt(t *testing.T) {
+	pr := fixturePullRequest(partners)
+	stub := stubShellWith(t, answerReviewMutations(0, nil))
+
+	err := providerFor(partners).SubmitReview(pr, wholeFileReview())
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	graphQL := []string{"gh", "api", "--method", "POST", "graphql"}
+	stub.assertCommands(t,
+		[]string{"gh", "api", "repos/" + partners.FullName() + "/pulls/7", "--jq", ".node_id"},
+		graphQL, graphQL, graphQL)
+	checks := [][]string{
+		{"addPullRequestReview(", `"pullRequestId":"PR_node"`, `"threads":[{"body":"Added line","line":2,"path":"first.py","side":"RIGHT"}]`},
+		{"addPullRequestReviewThread(", "subjectType: FILE", `"reviewId":"REVIEW_node"`, `"path":"second.py"`, `"body":"Split \"this\" up"`},
+		{"submitPullRequestReview(", `"event":"REQUEST_CHANGES"`, `"reviewId":"REVIEW_node"`, `"body":"Please fix \"these\""`},
+	}
+	for index, parts := range checks {
+		if !containsAll(stub.inputs[index], parts...) {
+			t.Errorf("input %d = %s, expected it to contain %q", index, stub.inputs[index], parts)
+		}
+	}
+}
+
+func TestSubmitReviewDeletesThePendingReviewAndReturnsTheErrorWhenTheFileThreadFails(t *testing.T) {
+	pr := fixturePullRequest(partners)
+	failure := errors.New("thread rejected")
+	stub := stubShellWith(t, answerReviewMutations(2, failure))
+
+	err := providerFor(partners).SubmitReview(pr, wholeFileReview())
+
+	if err != failure {
+		t.Fatalf("error = %v, expected the thread failure", err)
+	}
+	if len(stub.inputs) != 3 || !containsAll(stub.inputs[2], "deletePullRequestReview(", `"reviewId":"REVIEW_node"`) {
+		t.Fatalf("inputs = %v, expected the pending review to be deleted last", stub.inputs)
+	}
+}
+
+func TestSubmitReviewReturnsAGraphQLErrorThatCameWithASuccessfulResponse(t *testing.T) {
+	pr := fixturePullRequest(partners)
+	stubShellWith(t, func(arguments []string) ([]byte, error) {
+		if arguments[len(arguments)-1] == ".node_id" {
+			return []byte("PR_node"), nil
+		}
+		return []byte(`{"errors":[{"message":"Could not resolve to a node"}]}`), nil
+	})
+
+	err := providerFor(partners).SubmitReview(pr, wholeFileReview())
+
+	if err == nil || !strings.Contains(err.Error(), "Could not resolve to a node") {
+		t.Fatalf("error = %v", err)
+	}
 }
 
 func TestEveryMethodReturnsTheFailureOfTheCommandItRan(t *testing.T) {

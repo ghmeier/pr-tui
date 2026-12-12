@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -55,23 +56,53 @@ func (github *provider) Description(pr pullrequests.PullRequest) (pullrequests.D
 
 // sendJSON sends the payload as a JSON file so that gh passes it through untouched.
 func sendJSON(method, endpoint string, payload any) error {
+	_, err := requestJSON(method, endpoint, payload)
+	return err
+}
+
+// requestJSON is sendJSON for a caller that needs the response.
+func requestJSON(method, endpoint string, payload any) ([]byte, error) {
 	encoded, err := json.Marshal(payload)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	file, err := os.CreateTemp("", "prs-request-*.json")
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer os.Remove(file.Name())
 	if _, err := file.Write(encoded); err != nil {
-		return err
+		return nil, err
 	}
 	if err := file.Close(); err != nil {
-		return err
+		return nil, err
 	}
-	_, err = shell.Run("gh", "api", "--method", method, endpoint, "--input", file.Name())
-	return err
+	return shell.Run("gh", "api", "--method", method, endpoint, "--input", file.Name())
+}
+
+// graphQLMutation sends a query with its variables as a JSON body, so that comment text needs no
+// escaping, and returns the response's data. GitHub reports some failures as an errors list in
+// an otherwise successful response, which this turns into an error.
+func graphQLMutation(query string, variables map[string]any) (json.RawMessage, error) {
+	output, err := requestJSON("POST", "graphql", map[string]any{"query": query, "variables": variables})
+	if err != nil {
+		return nil, err
+	}
+	var response struct {
+		Data   json.RawMessage
+		Errors []struct{ Message string }
+	}
+	if err := json.Unmarshal(output, &response); err != nil {
+		return nil, err
+	}
+	if len(response.Errors) > 0 {
+		messages := make([]string, len(response.Errors))
+		for index, graphQLError := range response.Errors {
+			messages[index] = graphQLError.Message
+		}
+		return nil, fmt.Errorf("github: %s", strings.Join(messages, "; "))
+	}
+	return response.Data, nil
 }
 
 func (github *provider) SaveDescription(pr pullrequests.PullRequest, description pullrequests.Description) error {
@@ -197,6 +228,9 @@ func reviewEventText(event pullrequests.ReviewEvent) string {
 }
 
 func (github *provider) SubmitReview(pr pullrequests.PullRequest, review pullrequests.Review) error {
+	if slices.ContainsFunc(review.Comments, func(comment pullrequests.DraftComment) bool { return comment.WholeFile }) {
+		return submitReviewWithWholeFileComments(pr, review)
+	}
 	// The commit is left out so that GitHub reviews the latest one, whose line numbers are the
 	// ones the diff screen shows.
 	payload := map[string]any{"event": reviewEventText(review.Event)}
@@ -206,13 +240,76 @@ func (github *provider) SubmitReview(pr pullrequests.PullRequest, review pullreq
 	if len(review.Comments) > 0 {
 		comments := make([]map[string]any, len(review.Comments))
 		for index, comment := range review.Comments {
-			comments[index] = map[string]any{
-				"path": comment.Path, "line": comment.Line, "side": sideText(comment.Side), "body": comment.Body,
-			}
+			comments[index] = lineCommentFields(comment)
 		}
 		payload["comments"] = comments
 	}
 	return sendJSON("POST", apiEndpoint(pr)+"/reviews", payload)
+}
+
+// lineCommentFields is a line comment as both the review endpoint and a review thread take it.
+func lineCommentFields(comment pullrequests.DraftComment) map[string]any {
+	return map[string]any{"path": comment.Path, "line": comment.Line, "side": sideText(comment.Side), "body": comment.Body}
+}
+
+// submitReviewWithWholeFileComments builds the review as a pending one and submits it last,
+// because the endpoint that submits a review in one call takes only line comments. A review that
+// fails part way is deleted, so that no half-built review is left on the pull request.
+func submitReviewWithWholeFileComments(pr pullrequests.PullRequest, review pullrequests.Review) error {
+	output, err := shell.Run("gh", "api", apiEndpoint(pr), "--jq", ".node_id")
+	if err != nil {
+		return err
+	}
+	var lineThreads []map[string]any
+	var wholeFileComments []pullrequests.DraftComment
+	for _, comment := range review.Comments {
+		if comment.WholeFile {
+			wholeFileComments = append(wholeFileComments, comment)
+		} else {
+			lineThreads = append(lineThreads, lineCommentFields(comment))
+		}
+	}
+	data, err := graphQLMutation(`mutation($pullRequestId: ID!, $threads: [DraftPullRequestReviewThread]) {
+  addPullRequestReview(input: {pullRequestId: $pullRequestId, threads: $threads}) { pullRequestReview { id } }
+}`, map[string]any{"pullRequestId": strings.TrimSpace(string(output)), "threads": lineThreads})
+	if err != nil {
+		return err
+	}
+	var created struct {
+		AddPullRequestReview struct{ PullRequestReview struct{ ID string } }
+	}
+	if err := json.Unmarshal(data, &created); err != nil {
+		return err
+	}
+	reviewID := created.AddPullRequestReview.PullRequestReview.ID
+
+	err = addFileThreadsAndSubmit(reviewID, wholeFileComments, review)
+	if err != nil {
+		_, _ = graphQLMutation(`mutation($reviewId: ID!) {
+  deletePullRequestReview(input: {pullRequestReviewId: $reviewId}) { clientMutationId }
+}`, map[string]any{"reviewId": reviewID})
+	}
+	return err
+}
+
+// addFileThreadsAndSubmit finishes a pending review that already holds its line threads.
+func addFileThreadsAndSubmit(reviewID string, wholeFileComments []pullrequests.DraftComment, review pullrequests.Review) error {
+	for _, comment := range wholeFileComments {
+		_, err := graphQLMutation(`mutation($reviewId: ID!, $path: String!, $body: String!) {
+  addPullRequestReviewThread(input: {pullRequestReviewId: $reviewId, path: $path, body: $body, subjectType: FILE}) { thread { id } }
+}`, map[string]any{"reviewId": reviewID, "path": comment.Path, "body": comment.Body})
+		if err != nil {
+			return err
+		}
+	}
+	variables := map[string]any{"reviewId": reviewID, "event": reviewEventText(review.Event)}
+	if review.Body != "" {
+		variables["body"] = review.Body
+	}
+	_, err := graphQLMutation(`mutation($reviewId: ID!, $event: PullRequestReviewEvent!, $body: String) {
+  submitPullRequestReview(input: {pullRequestReviewId: $reviewId, event: $event, body: $body}) { pullRequestReview { id } }
+}`, variables)
+	return err
 }
 
 // RequestReview asks the team, whose slug is the reviewer's login, or the person.

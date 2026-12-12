@@ -437,7 +437,7 @@ func (screen *diffScreen) writePendingComment(target CommentTarget) tea.Cmd {
 			delete(screen.keptComments, target)
 			return screen.say("Comment discarded.")
 		case isPending:
-			screen.board.reviews.save(url, DraftComment{Path: target.Path, Line: target.Line, Side: target.Side, Body: text})
+			screen.board.reviews.save(url, draftCommentFor(target, text))
 			return screen.say("Pending comment updated.")
 		}
 		return screen.askWhereCommentGoes(target, text)
@@ -454,19 +454,22 @@ func (screen *diffScreen) reply(target CommentTarget) tea.Cmd {
 	})
 }
 
-// askWhereCommentGoes asks what to do with a comment that was just written. A reply or a
-// whole-file comment cannot join a review, so it is posted at once when no other plugin offers
-// a place for it.
+// askWhereCommentGoes asks what to do with a comment that was just written. A reply cannot join
+// a review, so it is posted at once when no other plugin offers a place for it.
 func (screen *diffScreen) askWhereCommentGoes(target CommentTarget, body string) tea.Cmd {
 	var addToReview func(CommentTarget, string) string
-	if target.ReplyTo == 0 && !target.WholeFile {
+	if target.ReplyTo == 0 {
 		addToReview = screen.addToReview
 	}
 	return screen.askWhere(target, body, addToReview)
 }
 
+func draftCommentFor(target CommentTarget, body string) DraftComment {
+	return DraftComment{Path: target.Path, Line: target.Line, Side: target.Side, WholeFile: target.WholeFile, Body: body}
+}
+
 func (screen *diffScreen) addToReview(target CommentTarget, body string) string {
-	pending := screen.board.reviews.save(screen.pullRequest.URL, DraftComment{Path: target.Path, Line: target.Line, Side: target.Side, Body: body})
+	pending := screen.board.reviews.save(screen.pullRequest.URL, draftCommentFor(target, body))
 	return fmt.Sprintf("Added to your review (%d pending) · a submits it", pending)
 }
 

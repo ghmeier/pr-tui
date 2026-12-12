@@ -44,7 +44,11 @@ type fakeApl struct {
 	// fails with, or nil when it succeeds.
 	gitLog   string
 	gitError error
-	calls    []call
+	// notes is what "apl log --json" prints in every checkout, and notesError is what it fails
+	// with, or nil when it succeeds.
+	notes      string
+	notesError error
+	calls      []call
 	// provider stands in for the forge that hosts the docs branch.
 	provider *fakeProvider
 }
@@ -144,6 +148,11 @@ func installFakeApl(t *testing.T, missing bool) *fakeApl {
 			return []byte(apl.gitLog), apl.gitError
 		case len(arguments) > 1 && arguments[1] == "types":
 			return apl.types, nil
+		case len(arguments) > 1 && arguments[1] == "log":
+			if apl.notes == "" {
+				return []byte(`{"entries":[],"total":0}`), apl.notesError
+			}
+			return []byte(apl.notes), apl.notesError
 		case len(arguments) > 1 && arguments[1] == "set":
 			return nil, apl.setError
 		}

@@ -232,12 +232,15 @@ type ConversationEntry struct {
 	Review ReviewState
 }
 
-// DraftComment is a line comment waiting in a pending review.
+// DraftComment is a line comment or a whole-file comment waiting in a pending review. A
+// whole-file comment has no line, and its side is the new one.
 type DraftComment struct {
 	Path string
 	Line int
 	Side CommentSide
-	Body string
+	// WholeFile is true for a comment on the file as a whole rather than on a line.
+	WholeFile bool
+	Body      string
 }
 
 // Review is what a reviewer submits in one go.

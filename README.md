@@ -203,7 +203,7 @@ Diff view keys:
 | `↑` / `↓`, mouse wheel | Move the line cursor by a line |
 | `pgup` / `pgdn`, `b` / `space` | Move the line cursor by a page |
 | `s` | Toggle split and unified layouts; a file that was added or deleted opens unified, and the key changes only that file |
-| `c` | Write a comment in your editor on the line under the cursor, then choose where it goes: post it now (`p`), add it to the pending review (`r`), or, when the agent sessions plugin finds a session working on the pull request, send it to that session (`s`) or, when the watcher plugin is on, to the watcher (`w`). Esc keeps the text for the next `c` on that line. Each file starts with a dim "whole file" row; `c` on it comments on the file as a whole, which is posted at once (or sent to a session) because a review cannot carry it, and comments already on the file show under that row. On a posted thread it replies, with the same choice minus the review (a reply is posted at once when nothing else is offered), and on a pending comment it edits it (saving nothing removes it) |
+| `c` | Write a comment in your editor on the line under the cursor, then choose where it goes: post it now (`p`), add it to the pending review (`r`), or, when the agent sessions plugin finds a session working on the pull request, send it to that session (`s`) or, when the watcher plugin is on, to the watcher (`w`). Esc keeps the text for the next `c` on that line. Each file starts with a dim "whole file" row; `c` on it comments on the file as a whole, with the same choice as on a line, and comments already on the file show under that row. On a posted thread it replies, with the same choice minus the review (a reply is posted at once when nothing else is offered), and on a pending comment it edits it (saving nothing removes it) |
 | `d` | Mark a draft ready for review, or convert a ready pull request back to draft; the help line shows which |
 | `t` | Request review from the team or one of its members, as on the board; hidden when nobody is left to ask |
 | `m` | Merge now (squash, after a confirmation, key `m`), or enable or disable auto-merge (squash, key `a`). A draft is marked ready for review first |
@@ -255,8 +255,10 @@ changes the selected document's status, from the board or from the document: it 
 line which of the statuses its type allows to set (press the key shown, the first free letter of the status such as `d` for draft, or `esc` to
 cancel) and runs
 `apl set <document> --status <status>` in the document's checkout. That needs apl 0.9.0 or later;
-the rest of the board works with older versions. When `pull_requests` is on too, its board gets a
-`Plan` column with the title of the document linked to each pull request's branch with `apl link
+the rest of the board works with older versions. On a terminal at least 100 columns wide the
+document also shows its notes, the newest first, in a panel on the right (`apl log <document> -m
+"…"` records one, which needs apl 0.11.0 or later); the wheel over the panel scrolls the notes.
+When `pull_requests` is on too, its board gets a `Plan` column with the title of the document linked to each pull request's branch with `apl link
 <document> --branch <name>`, and `+N` when more documents are linked.
 
 When `agent_sessions` is on too, a document that a live agent session has mentioned gets a 🤖 at the

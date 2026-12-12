@@ -12,7 +12,7 @@ import (
 var addedLineTarget = CommentTarget{Path: "first.py", Line: 2, Side: CommentSideNew}
 
 func draftAt(target CommentTarget, body string) DraftComment {
-	return DraftComment{Path: target.Path, Line: target.Line, Side: target.Side, Body: body}
+	return DraftComment{Path: target.Path, Line: target.Line, Side: target.Side, WholeFile: target.WholeFile, Body: body}
 }
 
 // postedThreadRows are the presses that move from the diff's first line to the first posted

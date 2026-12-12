@@ -38,7 +38,7 @@ type Provider interface {
 	// TeamMembers lists the review team's members, sorted, in the organization that owns the
 	// repository. It is nil when no team is configured.
 	TeamMembers(repository Repository) ([]string, error)
-	// SubmitReview submits the review once: its event, its body, and its line comments together.
+	// SubmitReview submits the review once: its event, its body, and its line and whole-file comments together.
 	SubmitReview(pullRequest PullRequest, review Review) error
 }
 

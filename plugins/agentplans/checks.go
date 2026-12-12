@@ -17,6 +17,10 @@ type aplVersion [3]int
 // works with older versions.
 var minimumStatusVersion = aplVersion{0, 9, 0}
 
+// minimumNotesVersion is the first apl that records notes about a document, which the document
+// screen shows beside it.
+var minimumNotesVersion = aplVersion{0, 11, 0}
+
 func (version aplVersion) String() string {
 	return fmt.Sprintf("%d.%d.%d", version[0], version[1], version[2])
 }
@@ -35,7 +39,7 @@ func parseAplVersion(output string) (aplVersion, bool) {
 	return version, err == nil
 }
 
-// aplChecks says whether apl is installed and recent enough to change a status.
+// aplChecks says whether apl is installed and recent enough to change a status and to show notes.
 func aplChecks() []plugin.Check {
 	return []plugin.Check{{Title: "apl", Run: func() []plugin.Finding {
 		finding := plugin.ProgramFinding("apl", plugin.Finding{
@@ -51,7 +55,7 @@ func aplChecks() []plugin.Check {
 }
 
 func aplVersionFinding() plugin.Finding {
-	upgrade := "Upgrade apl to " + minimumStatusVersion.String() + " or later."
+	upgrade := "Upgrade apl to " + minimumNotesVersion.String() + " or later."
 	output, err := shell.Run("apl", "--version")
 	if err != nil {
 		return plugin.Finding{
@@ -71,9 +75,16 @@ func aplVersionFinding() plugin.Finding {
 	case version.before(minimumStatusVersion):
 		return plugin.Finding{
 			Severity: plugin.Warning,
-			Text:     fmt.Sprintf("apl %s is too old to change a document's status, which needs %s or later.", version, minimumStatusVersion),
+			Text: fmt.Sprintf("apl %s is too old to change a document's status, which needs %s or later, and too old to show notes about documents, which needs %s or later.",
+				version, minimumStatusVersion, minimumNotesVersion),
+			Fix: upgrade,
+		}
+	case version.before(minimumNotesVersion):
+		return plugin.Finding{
+			Severity: plugin.Warning,
+			Text:     fmt.Sprintf("apl %s is too old to show notes about documents, which needs %s or later.", version, minimumNotesVersion),
 			Fix:      upgrade,
 		}
 	}
-	return plugin.Finding{Severity: plugin.Passed, Text: fmt.Sprintf("apl %s can change a document's status.", version)}
+	return plugin.Finding{Severity: plugin.Passed, Text: fmt.Sprintf("apl %s can change a document's status and show notes about documents.", version)}
 }
