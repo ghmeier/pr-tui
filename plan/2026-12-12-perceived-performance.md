@@ -1,6 +1,6 @@
 ---
 title: Faster start, cheaper refreshes
-status: draft
+status: active
 next_step: Waiting for the user's approval to start steps 1 and 2.
 tags: [performance, host, pull-requests, workflows]
 created: 2026-12-12
@@ -37,8 +37,6 @@ user's decision.
   kept body. Page size 50 instead of 100 (the 100 page is 1.4 MB and takes 2–4 s).
 - The Plan column on the pull request board reuses the plans board's recent `apl ls` per checkout;
   a failed team-members lookup is remembered for an hour instead of retried every load.
-- Move `reviewDecision` out of the board query into a column fetch, as line counts and CI already
-  are, if nothing on the board sorts or filters on it at load time.
 
 ### 2. `refresh-indicator`: host
 
