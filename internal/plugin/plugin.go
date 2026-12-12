@@ -502,7 +502,10 @@ type Board struct {
 	// RowNoun says what the rows are, such as "open pull requests", for the status line.
 	RowNoun string
 	// Load fetches the rows. It runs on a background goroutine. State that it shares with a
-	// function that runs on the update loop, such as Cell or Action.Run, needs a lock.
+	// function that runs on the update loop, such as Cell or Action.Run, needs a lock. When a
+	// load fails it may still return the rows it has: the board shows them as it does after a
+	// load that worked, and says that the refresh failed. A load that returns an error and no
+	// rows leaves the rows already shown in place.
 	Load func() ([]Row, error)
 	// Reload is optional. It returns the current version of one row, or nil when the row no
 	// longer belongs on the board. It runs on a background goroutine, and it is what an
