@@ -132,6 +132,7 @@ func TestWatcherWakesOnlyForEventsItDoesNotIgnoreAndNeverForItsOwn(t *testing.T)
 		{Board: pluginName, Kind: eventSuggested, Summary: "Suggested a merge"},
 		{Board: "workflows:CI", Kind: "run_started", Summary: "CI started"},
 		{Board: "workflows:Lint", Kind: "run_failed", Summary: "Lint failed"},
+		pullRequestEvent(pullrequests.EventClosed, "acme/storefront#4: closed"),
 	}
 
 	fixture.loop.receive(append(ignored, failed, otherKind))
@@ -369,5 +370,32 @@ func TestQueueKeepsTheNewestEventsAndCountsTheDroppedOnes(t *testing.T) {
 	}
 	if !slices.Equal(messages, []string{"a message that must survive"}) {
 		t.Fatalf("messages = %q", messages)
+	}
+}
+
+func TestPromptSaysHowManyEventsWereDropped(t *testing.T) {
+	fixture := newHarness(t, 30)
+
+	prompt := promptFor(fixture.start, []plugin.Event{replyEvent("a reply.")}, nil, 5)
+
+	if !strings.Contains(prompt, "5 older events were dropped") {
+		t.Fatalf("prompt = %q", prompt)
+	}
+}
+
+func TestPromptGivesTheDateOfAnEventFromAnotherDayOnly(t *testing.T) {
+	fixture := newHarness(t, 30)
+	sameDay := replyEvent("a reply from today.")
+	sameDay.Time = fixture.start.Add(-time.Minute)
+	earlier := replyEvent("a reply from the day before.")
+	earlier.Time = fixture.start.Add(-24 * time.Hour)
+
+	prompt := promptFor(fixture.start, []plugin.Event{sameDay, earlier}, nil, 0)
+
+	if expected := sameDay.Time.Local().Format("15:04:05") + " " + sameDay.Kind; !strings.Contains(prompt, "\n"+expected) {
+		t.Fatalf("prompt lacks the time alone for the same-day event %q:\n%s", expected, prompt)
+	}
+	if expected := earlier.Time.Local().Format("2006-01-02 15:04:05") + " " + earlier.Kind; !strings.Contains(prompt, "\n"+expected) {
+		t.Fatalf("prompt lacks the date for the earlier event %q:\n%s", expected, prompt)
 	}
 }

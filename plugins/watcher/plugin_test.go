@@ -25,7 +25,7 @@ func TestSetupFailsWithoutAnMCPAddressSayingWhy(t *testing.T) {
 func TestSetupGivesTheProviderTheModelTheServerAndTheInstructionsWithTheirOwn(t *testing.T) {
 	provider := newFakeProvider()
 	registerFake(t, provider)
-	text := "[watcher]\nprovider = \"fake\"\nmodel = \"opus\"\ninstructions = \"Prefer squash merges.\"\n[mcp]\naddress = \"" + plugintest.FreeAddress(t) + "\"\n"
+	text := "[watcher]\nprovider = \"fake\"\nmodel = \"opus\"\ntiers = [\"my_drafts\"]\ninstructions = \"Prefer squash merges.\"\n[mcp]\naddress = \"" + plugintest.FreeAddress(t) + "\"\n"
 
 	host, err := hostWithWatcher(t, text)
 
@@ -37,7 +37,7 @@ func TestSetupGivesTheProviderTheModelTheServerAndTheInstructionsWithTheirOwn(t 
 		t.Fatalf("settings = %+v", settings)
 	}
 	instructions, err := settings.Instructions()
-	if err != nil || !strings.HasPrefix(instructions, fixedInstructions(defaultTiers)) || !strings.HasSuffix(instructions, "Prefer squash merges.") {
+	if err != nil || !strings.HasPrefix(instructions, fixedInstructions([]string{"my_drafts"})) || !strings.HasSuffix(instructions, "Prefer squash merges.") {
 		t.Fatalf("instructions = %q, error = %v", instructions, err)
 	}
 }

@@ -226,8 +226,6 @@ func chatHeader(speaker, when string) string {
 
 const entryIndent = "  "
 
-// wrapped breaks text into indented lines that fit the width, without the escape codes that could
-// move the terminal.
 func (screen *chatScreen) wrapped(text string) []string {
 	width := max(screen.width-len(entryIndent), 1)
 	lines := strings.Split(ansi.Wrap(strings.ReplaceAll(text, "\x1b", ""), width, ""), "\n")

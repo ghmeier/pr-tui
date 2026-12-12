@@ -12,6 +12,7 @@ import (
 
 	"github.com/ghmeier/pr-tui/internal/plugin"
 
+	// The driver is pure Go, because releases are built without cgo.
 	_ "modernc.org/sqlite"
 )
 
@@ -77,8 +78,8 @@ func prepareSchema(database *sql.DB) error {
 	return err
 }
 
-// openStore opens the file, creating it and its directory when they are missing. Write-ahead
-// logging and a busy timeout let two processes use the file at once without failing each other.
+// Write-ahead logging and a busy timeout let two processes use the file at once without failing
+// each other.
 func openStore(path string) (*store, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return nil, fmt.Errorf("cannot create the directory of the events database %s: %w", path, err)

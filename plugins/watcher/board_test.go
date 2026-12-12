@@ -561,7 +561,7 @@ func TestEventAboutAPullRequestWakesTheWatcherOnlyInsideItsTiers(t *testing.T) {
 		t.Fatalf("prompt = %q", prompt)
 	}
 
-	live.publishAbout(live.departedPullRequest(func(pullRequest *pullrequests.PullRequest) { pullRequest.Author = "someone-else" }), pullrequests.EventCIFailed)
+	live.publishAbout(live.departedPullRequest(func(pullRequest *pullrequests.PullRequest) { pullRequest.IsDraft = true }), pullrequests.EventCIFailed)
 
 	live.assertNoTurn()
 }
