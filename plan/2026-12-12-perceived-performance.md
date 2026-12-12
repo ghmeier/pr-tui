@@ -1,6 +1,6 @@
 ---
 title: Faster start, cheaper refreshes
-status: active
+status: completed
 next_step: Waiting for the user's approval to start steps 1 and 2.
 tags: [performance, host, pull-requests, workflows]
 created: 2026-12-12
