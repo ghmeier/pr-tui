@@ -1,6 +1,6 @@
 ---
 title: Comment and test judges for prs, and a tidy-up against them
-status: draft
+status: active
 tags: [judges, tests, comments]
 created: 2026-12-12
 updated: 2026-12-12
