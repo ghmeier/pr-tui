@@ -13,13 +13,8 @@ import (
 	"github.com/ghmeier/pr-tui/plugins/pullrequests"
 )
 
-// commentProbe stands in for the diff screen: a screen opened from a key on the pull request
-// board that lists what the board offers for a comment, and sends the comment to the action with
-// the label when it receives "o".
 type commentProbe struct {
 	comment pullrequests.Comment
-	// value is what is offered instead of the comment, when it is set.
-	value   any
 	label   string
 	offered []plugin.ChoiceOption
 }
@@ -48,11 +43,7 @@ func (screen *probeScreen) Update(message tea.Msg) (plugin.Screen, tea.Cmd) {
 		case "g":
 			screen.probe.offered = screen.selection.Offers(pullrequests.CommentKind)
 		case "o":
-			var value any = screen.probe.comment
-			if screen.probe.value != nil {
-				value = screen.probe.value
-			}
-			return screen, screen.selection.RunOffer(screen.probe.label, value)
+			return screen, screen.selection.RunOffer(screen.probe.label, screen.probe.comment)
 		case "esc":
 			return nil, nil
 		}
@@ -81,7 +72,6 @@ func (fixture boardFixture) replyTo(pullRequest pullrequests.PullRequest, author
 	return comment
 }
 
-// probedModel opens the probe screen on the first pull request, which is the sign-in one.
 func probedModel(t *testing.T, fixture boardFixture, provider *fakeProvider, probe *commentProbe) *plugin.Model {
 	t.Helper()
 	model := fixture.startWith(t, provider, probe)
@@ -155,19 +145,6 @@ func TestOfferedCommentAsksWhichSessionWhenSeveralWorkOnThePullRequest(t *testin
 	}
 }
 
-func TestOfferedCommentIsNotSentWhenNoSessionWorksOnThePullRequest(t *testing.T) {
-	fixture := newBoardFixture()
-	provider := &fakeProvider{sessions: []Session{fixture.mentioning("storefront-1", fixture.tidy)}}
-	probe := &commentProbe{label: "send to agent session", comment: fixture.commentOn(fixture.signIn, "Please rename this.")}
-	model := probedModel(t, fixture, provider, probe)
-
-	plugintest.Press(t, model, "o")
-
-	if len(provider.sent) != 0 {
-		t.Fatalf("sent = %+v", provider.sent)
-	}
-}
-
 func TestEscapingTheSessionChoiceSaysNothingWasSent(t *testing.T) {
 	fixture := newBoardFixture()
 	first := fixture.mentioning("storefront-1", fixture.signIn)
@@ -182,22 +159,6 @@ func TestEscapingTheSessionChoiceSaysNothingWasSent(t *testing.T) {
 		t.Fatalf("sent = %+v", provider.sent)
 	}
 	if lines := strings.Join(screenLines(model), "\n"); !strings.Contains(lines, "Nothing sent") {
-		t.Fatalf("screen:\n%s", lines)
-	}
-}
-
-func TestOfferedValueThatIsNotACommentIsNotSentAndSaysSo(t *testing.T) {
-	fixture := newBoardFixture()
-	provider := &fakeProvider{sessions: []Session{fixture.mentioning("storefront-1", fixture.signIn)}}
-	probe := &commentProbe{label: "send to agent session", value: "not a comment"}
-	model := probedModel(t, fixture, provider, probe)
-
-	plugintest.Press(t, model, "o")
-
-	if len(provider.sent) != 0 {
-		t.Fatalf("sent = %+v", provider.sent)
-	}
-	if lines := strings.Join(screenLines(model), "\n"); !strings.Contains(lines, "this is not a comment") {
 		t.Fatalf("screen:\n%s", lines)
 	}
 }

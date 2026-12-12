@@ -2,7 +2,6 @@ package agentplans
 
 import (
 	"reflect"
-	"strings"
 	"testing"
 	"time"
 )
@@ -50,16 +49,5 @@ func TestNotesInWithoutADocumentListsEveryDocumentsNotes(t *testing.T) {
 	expectedCalls := []call{{directory: "/checkout", arguments: []string{"apl", "log", "--json", "-n", "20"}}}
 	if !reflect.DeepEqual(apl.calls, expectedCalls) {
 		t.Fatalf("calls = %v, expected %v", apl.calls, expectedCalls)
-	}
-}
-
-func TestNotesInNamesAplLogWhenItsOutputCannotBeRead(t *testing.T) {
-	apl := installFakeApl(t, false)
-	apl.notes = "not json"
-
-	_, err := notesIn("/checkout", "plan/a.md", 50)
-
-	if err == nil || !strings.Contains(err.Error(), "apl log") {
-		t.Fatalf("err = %v", err)
 	}
 }

@@ -12,8 +12,6 @@ type readDocumentInput struct {
 	File       string `json:"file" jsonschema:"the file relative to .apl, such as plan/2026-12-10-x.md"`
 }
 
-// readDocumentTool lets an agent read a document that the board lists. Only listed documents can be
-// read, so an agent cannot use it to read other files on the machine.
 func readDocumentTool() plugin.Tool {
 	return plugin.Tool{
 		Name:        "read_document",
@@ -33,7 +31,6 @@ func readDocumentTool() plugin.Tool {
 	}
 }
 
-// documentContents is a document as an agent reads it.
 type documentContents struct {
 	Repository   string   `json:"repository"`
 	File         string   `json:"file"`

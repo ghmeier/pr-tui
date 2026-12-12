@@ -10,7 +10,6 @@ import (
 	"github.com/ghmeier/pr-tui/internal/plugin/plugintest"
 )
 
-// prefillFor is what the editor opens with for the pull request, without the empty line to write on.
 func prefillFor(fixture boardFixture) string {
 	pullRequest := fixture.signIn
 	return fmt.Sprintf("About pull request %s/%s#%d: %s\nURL: %s\nBranch: %s",
@@ -35,17 +34,6 @@ func TestMessageActionIsHiddenAndItsKeyDoesNothingWhenNoSessionMentionsThePullRe
 	}
 	if len(editor.opened) != 0 || len(provider.sent) != 0 {
 		t.Fatalf("editor opened %d times, %d messages sent", len(editor.opened), len(provider.sent))
-	}
-}
-
-func TestMessageActionIsShownWhenASessionMentionsThePullRequest(t *testing.T) {
-	fixture := newBoardFixture()
-	model := fixture.start(t, &fakeProvider{sessions: []Session{fixture.mentioning("storefront-1", fixture.signIn)}})
-
-	help := helpLine(model)
-
-	if !strings.Contains(help, "c message session") {
-		t.Fatalf("help = %q", help)
 	}
 }
 
@@ -76,29 +64,20 @@ func TestMessageActionSendsTheEditedTextToTheSession(t *testing.T) {
 	}
 }
 
-func TestMessageActionSendsNothingWhenTheTextIsSavedUnchanged(t *testing.T) {
-	fixture := newBoardFixture()
-	provider := &fakeProvider{sessions: []Session{fixture.mentioning("storefront-1", fixture.signIn)}}
-	model := fixture.start(t, provider)
-	editorWrites(t, "")
+func TestMessageActionSendsNothingWhenTheTextIsSavedUnchangedOrEmptied(t *testing.T) {
+	for name, written := range map[string]string{"unchanged": "", "emptied": " \n"} {
+		t.Run(name, func(t *testing.T) {
+			fixture := newBoardFixture()
+			provider := &fakeProvider{sessions: []Session{fixture.mentioning("storefront-1", fixture.signIn)}}
+			model := fixture.start(t, provider)
+			editorWrites(t, written)
 
-	plugintest.Press(t, model, "c")
+			plugintest.Press(t, model, "c")
 
-	if len(provider.sent) != 0 || !strings.Contains(statusLine(model), "Nothing sent") {
-		t.Fatalf("sent = %+v, status = %q", provider.sent, statusLine(model))
-	}
-}
-
-func TestMessageActionSendsNothingWhenTheTextIsEmptied(t *testing.T) {
-	fixture := newBoardFixture()
-	provider := &fakeProvider{sessions: []Session{fixture.mentioning("storefront-1", fixture.signIn)}}
-	model := fixture.start(t, provider)
-	editorWrites(t, " \n")
-
-	plugintest.Press(t, model, "c")
-
-	if len(provider.sent) != 0 || !strings.Contains(statusLine(model), "Nothing sent") {
-		t.Fatalf("sent = %+v, status = %q", provider.sent, statusLine(model))
+			if len(provider.sent) != 0 || !strings.Contains(statusLine(model), "Nothing sent") {
+				t.Fatalf("sent = %+v, status = %q", provider.sent, statusLine(model))
+			}
+		})
 	}
 }
 

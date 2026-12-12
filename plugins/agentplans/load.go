@@ -19,7 +19,6 @@ import (
 	"github.com/ghmeier/pr-tui/internal/shell"
 )
 
-// listing is what "apl ls --json" prints.
 type listing struct {
 	Files []struct {
 		File string `json:"file"`
@@ -37,7 +36,6 @@ type listing struct {
 	} `json:"files"`
 }
 
-// typeListing is what "apl types --json" prints.
 type typeListing struct {
 	Types []struct {
 		Name     string   `json:"name"`
@@ -45,10 +43,6 @@ type typeListing struct {
 	} `json:"types"`
 }
 
-// load runs on a background goroutine. apl acts on its working directory, so it is started in
-// each checkout. The checkouts load at the same time, because each one starts several programs.
-// A checkout that fails does not hide the others: the rows of the checkouts that loaded are
-// returned together with an error that names each checkout that did not.
 func (settings settings) load() ([]plugin.Row, error) {
 	results := make([]checkoutResult, len(settings.checkouts))
 	var group sync.WaitGroup
@@ -90,21 +84,15 @@ func (settings settings) load() ([]plugin.Row, error) {
 	return loaded, errors.Join(failures...)
 }
 
-// checkoutResult is what loading one checkout produced.
 type checkoutResult struct {
 	rows []Row
 	err  error
 }
 
-// recentDocsLifetime is how long a listing is shared between the plans board and the Plan column of
-// the pull request board, which both read it when the boards refresh together.
 const recentDocsLifetime = 3 * time.Second
 
-// currentTime is the clock that a listing's age is measured by. Tests replace it.
 var currentTime = time.Now
 
-// recentDocs is a checkout's last listing. Its mutex is held while apl runs, so that a caller that
-// arrives meanwhile waits for the listing instead of running apl again.
 type recentDocs struct {
 	mutex    sync.Mutex
 	docs     []Doc
@@ -112,8 +100,6 @@ type recentDocs struct {
 	listed   bool
 }
 
-// docs is the checkout's documents, from a listing that was read a moment ago when there is one.
-// Each caller gets its own copy.
 func (checkout checkout) docs() ([]Doc, error) {
 	recent := checkout.recent
 	if recent == nil {
@@ -131,8 +117,6 @@ func (checkout checkout) docs() ([]Doc, error) {
 	return slices.Clone(recent.docs), nil
 }
 
-// forgetDocs drops the shared listing, for a change made through this program that the next
-// refresh has to show.
 func (checkout checkout) forgetDocs() {
 	if checkout.recent == nil {
 		return
@@ -142,7 +126,6 @@ func (checkout checkout) forgetDocs() {
 	checkout.recent.listed = false
 }
 
-// listDocs runs apl in the checkout and reads its listing, without opening any document.
 func (checkout checkout) listDocs() ([]Doc, error) {
 	output, err := shell.RunIn(checkout.path, "apl", "ls", "--json")
 	if err != nil {
@@ -165,15 +148,11 @@ func (checkout checkout) listDocs() ([]Doc, error) {
 	return docs, nil
 }
 
-// typesCache holds the statuses each type of a checkout allows. They only change when apl's
-// configuration does, so they are read once for the life of the program.
 type typesCache struct {
 	mutex    sync.Mutex
 	statuses map[string][]string
 }
 
-// cachedStatusesByType returns the statuses of the checkout's types. A checkout whose types cannot
-// be read has none, because its documents are still worth listing, and is asked again next time.
 func (checkout checkout) cachedStatusesByType() map[string][]string {
 	cache := checkout.types
 	if cache == nil {
@@ -188,7 +167,6 @@ func (checkout checkout) cachedStatusesByType() map[string][]string {
 	return cache.statuses
 }
 
-// statusesByType runs apl in the checkout and reads the statuses each type of document allows.
 func (checkout checkout) statusesByType() (map[string][]string, error) {
 	output, err := shell.RunIn(checkout.path, "apl", "types", "--json")
 	if err != nil {
@@ -205,13 +183,10 @@ func (checkout checkout) statusesByType() (map[string][]string, error) {
 	return statuses, nil
 }
 
-// commitAuthor is whoever made the commit that first added a document to the docs branch.
 type commitAuthor struct {
 	name, email, commit string
 }
 
-// authors maps each document's file to whoever first added it to the docs branch. The names are
-// a nicety, so a checkout that git cannot read just has none.
 func (checkout checkout) authors() map[string]commitAuthor {
 	output, err := shell.RunIn(filepath.Join(checkout.path, ".apl"), "git", "log", "--diff-filter=A", "--name-only", "--format=@%an%x00%ae%x00%H")
 	if err != nil {
@@ -220,10 +195,6 @@ func (checkout checkout) authors() map[string]commitAuthor {
 	return parseAuthors(string(output))
 }
 
-// parseAuthors reads git log output in which a line starting with "@" holds the author's name and
-// email and the commit, separated by NUL characters, and the lines after it are the files that
-// commit added. Commits come newest first, so the last commit to add a file, which is the oldest,
-// decides its author.
 func parseAuthors(log string) map[string]commitAuthor {
 	authors := map[string]commitAuthor{}
 	var current commitAuthor
@@ -242,8 +213,6 @@ func parseAuthors(log string) map[string]commitAuthor {
 	return authors
 }
 
-// commitsByEmail picks one commit for each author of the documents, by which a provider can look
-// the author up.
 func commitsByEmail(docs []Doc, authors map[string]commitAuthor) map[string]string {
 	commits := map[string]string{}
 	for _, doc := range docs {
@@ -268,7 +237,6 @@ func (checkout checkout) rows(resolver *loginResolver) ([]Row, error) {
 		author := authors[doc.File]
 		doc.Author = cmp.Or(logins[author.email], author.name)
 		path := filepath.Join(checkout.path, ".apl", doc.File)
-		// A document that cannot be read still has a row, only without pull requests.
 		if body, err := os.ReadFile(path); err == nil {
 			doc.PullRequestNumbers = pullRequestNumbers(string(body))
 		}
@@ -278,13 +246,10 @@ func (checkout checkout) rows(resolver *loginResolver) ([]Row, error) {
 }
 
 var (
-	// A "#" starts a pull request number unless it belongs to a word, an HTML entity such as
-	// &#123;, or a path.
 	hashReference = regexp.MustCompile(`(?:^|[^\w&/])#(\d+)\b`)
 	pullAddress   = regexp.MustCompile(`/pull/(\d+)\b`)
 )
 
-// pullRequestNumbers finds the pull requests a text mentions, each once, largest first.
 func pullRequestNumbers(text string) []int {
 	var numbers []int
 	for _, expression := range []*regexp.Regexp{hashReference, pullAddress} {

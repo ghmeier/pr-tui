@@ -9,15 +9,10 @@ import (
 	"github.com/ghmeier/pr-tui/internal/ui"
 )
 
-// shownPullRequests is how many numbers the pull request cell spells out before it counts the
-// rest.
 const shownPullRequests = 3
 
-// StatusColumn is the header of the Status column, which other plugins can add their own marks to
-// by setting Column.Within to it.
 const StatusColumn = "Status"
 
-// noStatus is the facet value of a document that has no status.
 const noStatus = "none"
 
 func board(settings settings) plugin.Board {
@@ -80,9 +75,6 @@ func board(settings settings) plugin.Board {
 	}
 }
 
-// restoreRows decodes saved rows and points each at the checkout as it is configured now, because
-// the paths in a saved row are those of the last session. A row whose repository is no longer
-// configured is dropped.
 func (settings settings) restoreRows(saved []byte) ([]plugin.Row, error) {
 	restored, err := plugin.RestoreRows[Row](saved)
 	if err != nil {
@@ -102,7 +94,6 @@ func (settings settings) restoreRows(saved []byte) ([]plugin.Row, error) {
 	return rows, nil
 }
 
-// pullRequestSegments spells out the largest numbers and counts the others.
 func pullRequestSegments(numbers []int) []ui.Segment {
 	shown := numbers[:min(len(numbers), shownPullRequests)]
 	labels := make([]string, len(shown))

@@ -5,9 +5,6 @@ import (
 	"time"
 )
 
-// discoveryCache remembers what finding and reading a session's transcript cost, so that the next
-// listing only redoes what changed. Sessions are described on separate goroutines, so a mutex
-// guards every map. A nil cache remembers nothing.
 type discoveryCache struct {
 	mutex                 sync.Mutex
 	pathBySession         map[string]string
@@ -15,8 +12,6 @@ type discoveryCache struct {
 	repositoryByDirectory map[string]string
 }
 
-// cachedScan is a transcript's scan with the size and modification time of the file it read, which
-// change whenever Claude Code appends to the transcript.
 type cachedScan struct {
 	size         int64
 	modifiedTime time.Time
@@ -91,8 +86,6 @@ func (cache *discoveryCache) rememberRepository(directory, repository string) {
 	cache.repositoryByDirectory[directory] = repository
 }
 
-// retain forgets everything about sessions and directories that are no longer live, so the maps
-// stay as large as the list of sessions.
 func (cache *discoveryCache) retain(liveSessions, liveDirectories map[string]bool) {
 	if cache == nil {
 		return

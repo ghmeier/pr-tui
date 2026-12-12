@@ -1,6 +1,3 @@
-// Package agentplans lists the apl documents (plans, research notes, and handoffs) of local
-// checkouts on a board, with the pull requests each one mentions. It runs the apl program in
-// each checkout and reads the documents from the checkout's .apl directory.
 package agentplans
 
 import (
@@ -12,7 +9,6 @@ import (
 
 const pluginName = "agent_plans"
 
-// BoardName is the name of the board, for plugins that add to it.
 const BoardName = pluginName
 
 func init() {
@@ -27,7 +23,6 @@ func (*agentPlansPlugin) Description() string {
 	return "a board of the apl plans, research notes, and handoffs in local checkouts; needs [agent_plans] repositories and the apl program."
 }
 
-// Flags has nothing to register, because this plugin takes no command-line flags.
 func (*agentPlansPlugin) Flags(*flag.FlagSet) {}
 
 func (*agentPlansPlugin) Setup(host *plugin.Host) error {

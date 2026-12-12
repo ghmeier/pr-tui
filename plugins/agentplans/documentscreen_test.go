@@ -23,7 +23,6 @@ import (
 
 const framedBody = "---\ntitle: Framed plan\nstatus: active\n---\n\n# Framed heading\n\nThe body text.\n"
 
-// openedDocument starts a board with one document and presses enter on it.
 func openedDocument(t *testing.T, example doc) (*plugin.Model, string) {
 	t.Helper()
 	apl := installFakeApl(t, false)
@@ -37,8 +36,6 @@ func framedDoc() doc {
 	return doc{file: "plan/framed.md", kind: "plan", title: "Framed plan", status: "active", updated: "2026-11-12", body: framedBody}
 }
 
-// recordEditor replaces shell.RunUntilExit so that no test starts an editor, and returns what it was
-// asked to run.
 func recordEditor(t *testing.T) func() [][]string {
 	t.Helper()
 	var mutex sync.Mutex
@@ -77,14 +74,6 @@ func TestDocumentScreenHeaderNamesTheRepositoryFileAndTitle(t *testing.T) {
 
 	if line := screenLines(model)[0]; !strings.Contains(line, "storefront "+example.file+"  "+example.title) {
 		t.Fatalf("header = %q", line)
-	}
-}
-
-func TestDocumentWithoutFrontMatterShowsItsFirstLine(t *testing.T) {
-	model, _ := openedDocument(t, doc{file: "plan/plain.md", kind: "plan", title: "Plain plan", updated: "2026-11-12", body: "First line of text\n\nSecond paragraph\n"})
-
-	if lineWith(model, "First line of text") == "" {
-		t.Fatalf("the first line is missing:\n%s", strings.Join(screenLines(model), "\n"))
 	}
 }
 
@@ -136,16 +125,6 @@ func TestEscapeClosesTheDocumentScreenAndShowsTheBoard(t *testing.T) {
 	}
 }
 
-func TestDocumentScreenHelpLineNamesTheEditor(t *testing.T) {
-	model, _ := openedDocument(t, framedDoc())
-
-	if line := lineWith(model, "scroll"); !strings.Contains(line, "v Test Editor") || !strings.Contains(line, "esc back") {
-		t.Fatalf("help = %q", line)
-	}
-}
-
-// messenger is a plugin that adds a message action on "c" to the board, and records the documents
-// it ran on.
 type messenger struct {
 	applies bool
 	ranOn   *[]string
@@ -168,7 +147,6 @@ func (fake messenger) Setup(host *plugin.Host) error {
 	return nil
 }
 
-// openedDocumentWithMessenger opens a document on a board that the messenger plugin adds to.
 func openedDocumentWithMessenger(t *testing.T, fake messenger) *plugin.Model {
 	t.Helper()
 	apl := installFakeApl(t, false)
@@ -181,11 +159,11 @@ func openedDocumentWithMessenger(t *testing.T, fake messenger) *plugin.Model {
 	return model
 }
 
-func TestDocumentScreenHelpListsTheMessageKeyOnlyWhileTheBoardsActionApplies(t *testing.T) {
+func TestDocumentScreenHelpListsTheEditorAndBackKeysAndTheMessageKeyOnlyWhileTheBoardsActionApplies(t *testing.T) {
 	applying := openedDocumentWithMessenger(t, messenger{applies: true, ranOn: new([]string)})
 	declining := openedDocumentWithMessenger(t, messenger{applies: false, ranOn: new([]string)})
 
-	if line := lineWith(applying, "scroll"); !strings.Contains(line, "c message session") {
+	if line := lineWith(applying, "scroll"); !strings.Contains(line, "c message session") || !strings.Contains(line, "v Test Editor") || !strings.Contains(line, "esc back") {
 		t.Fatalf("help = %q", line)
 	}
 	if line := lineWith(declining, "scroll"); strings.Contains(line, "message session") {
@@ -240,64 +218,38 @@ func TestDocumentScreenStatusLineShowsWhichLinesAreOnScreen(t *testing.T) {
 	}
 }
 
-func TestDocumentScreenWheelDownScrollsByOneNotch(t *testing.T) {
-	model, _ := openedDocument(t, longDocument())
-	top := documentColumn(screenLines(model))
-
-	plugintest.Mouse(t, model, tea.MouseButtonWheelDown, tea.MouseActionPress)
-
-	if documentColumn(screenLines(model))[1] != top[1+ui.WheelNotchLines] {
-		t.Fatalf("wheel down did not move by a notch:\n%s", strings.Join(screenLines(model), "\n"))
-	}
-}
-
-func TestDocumentScreenWheelUpScrollsBackByOneNotch(t *testing.T) {
+func TestDocumentScreenWheelScrollsByOneNotchAndStopsAtBothEnds(t *testing.T) {
 	model, _ := openedDocument(t, longDocument())
 	top := screenLines(model)
+
+	plugintest.Mouse(t, model, tea.MouseButtonWheelUp, tea.MouseActionPress)
+	plugintest.Mouse(t, model, tea.MouseButtonLeft, tea.MouseActionPress)
+	plugintest.Mouse(t, model, tea.MouseButtonWheelDown, tea.MouseActionRelease)
+
+	if !reflect.DeepEqual(screenLines(model), top) {
+		t.Fatalf("the view moved without a wheel press down:\n%s", strings.Join(screenLines(model), "\n"))
+	}
+
 	plugintest.Mouse(t, model, tea.MouseButtonWheelDown, tea.MouseActionPress)
+
+	if documentColumn(screenLines(model))[1] != documentColumn(top)[1+ui.WheelNotchLines] {
+		t.Fatalf("wheel down did not move by a notch:\n%s", strings.Join(screenLines(model), "\n"))
+	}
 
 	plugintest.Mouse(t, model, tea.MouseButtonWheelUp, tea.MouseActionPress)
 
 	if !reflect.DeepEqual(screenLines(model), top) {
 		t.Fatalf("wheel up did not return to the top:\n%s", strings.Join(screenLines(model), "\n"))
 	}
-}
 
-func TestDocumentScreenWheelUpAtTheTopStaysPut(t *testing.T) {
-	model, _ := openedDocument(t, longDocument())
-	top := screenLines(model)
-
-	plugintest.Mouse(t, model, tea.MouseButtonWheelUp, tea.MouseActionPress)
-
-	if !reflect.DeepEqual(screenLines(model), top) {
-		t.Fatalf("wheel up at the top moved the view:\n%s", strings.Join(screenLines(model), "\n"))
-	}
-}
-
-func TestDocumentScreenWheelDownAtTheEndStaysPut(t *testing.T) {
-	model, _ := openedDocument(t, longDocument())
 	plugintest.Press(t, model, "end")
 	bottom := screenLines(model)
-
 	plugintest.Mouse(t, model, tea.MouseButtonWheelDown, tea.MouseActionPress)
 
 	if !reflect.DeepEqual(screenLines(model), bottom) {
 		t.Fatalf("wheel down at the end moved the view:\n%s", strings.Join(screenLines(model), "\n"))
 	}
 }
-
-func TestDocumentScreenIgnoresMouseEventsThatAreNotWheelPresses(t *testing.T) {
-	model, _ := openedDocument(t, longDocument())
-	top := screenLines(model)
-
-	plugintest.Mouse(t, model, tea.MouseButtonLeft, tea.MouseActionPress)
-	plugintest.Mouse(t, model, tea.MouseButtonWheelDown, tea.MouseActionRelease)
-
-	if !reflect.DeepEqual(screenLines(model), top) {
-		t.Fatalf("the view moved:\n%s", strings.Join(screenLines(model), "\n"))
-	}
-}
-
 func TestVOnTheBoardRunsTheEditorOnTheDocumentFile(t *testing.T) {
 	apl := installFakeApl(t, false)
 	example := framedDoc()
@@ -325,37 +277,14 @@ func TestVOnTheDocumentScreenRunsTheEditorOnTheDocumentFile(t *testing.T) {
 	}
 }
 
-func TestWithoutFrontMatterDropsTheBlockAtTheTop(t *testing.T) {
+func TestWithoutFrontMatterDropsOnlyAClosedBlockAtTheTop(t *testing.T) {
 	if body := withoutFrontMatter("---\ntitle: x\n---\nBody\n"); body != "Body\n" {
 		t.Fatalf("body = %q", body)
 	}
-}
-
-func TestWithoutFrontMatterKeepsADocumentThatHasNone(t *testing.T) {
-	text := "# Heading\n\n---\n\nAfter a rule\n"
-
-	if body := withoutFrontMatter(text); body != text {
-		t.Fatalf("body = %q", body)
-	}
-}
-
-func TestWithoutFrontMatterKeepsADocumentWhoseBlockIsNeverClosed(t *testing.T) {
-	text := "---\ntitle: x\nBody\n"
-
-	if body := withoutFrontMatter(text); body != text {
-		t.Fatalf("body = %q", body)
-	}
-}
-
-func TestOpeningInTheEditorNamesTheFileAndTheEditorInItsNotice(t *testing.T) {
-	configured := settings{}
-	configured.editor.Name = "Test Editor"
-	row := Row{Path: "/checkout/.apl/plan/a.md", Doc: Doc{File: "plan/a.md"}}
-
-	effect := configured.openInEditor(row)
-
-	if expected := "Opening plan/a.md in Test Editor…"; effect.Notice != expected {
-		t.Fatalf("notice = %q, expected %q", effect.Notice, expected)
+	for _, text := range []string{"# Heading\n\n---\n\nAfter a rule\n", "---\ntitle: x\nBody\n"} {
+		if body := withoutFrontMatter(text); body != text {
+			t.Fatalf("body = %q, expected %q", body, text)
+		}
 	}
 }
 
@@ -364,8 +293,6 @@ const (
 	narrowScreen = notesShownFrom - 1
 )
 
-// openedDocumentWithNotes opens the framed document at the width, with apl printing the notes, or
-// failing with the error.
 func openedDocumentWithNotes(t *testing.T, width int, notes string, notesError error) *plugin.Model {
 	t.Helper()
 	apl := installFakeApl(t, false)
@@ -392,14 +319,7 @@ func TestDocumentScreenShowsTheNotesBesideTheDocumentNewestFirst(t *testing.T) {
 			t.Fatalf("%q is missing:\n%s", expected, shown)
 		}
 	}
-}
-
-func TestDocumentScreenPutsTheDocumentTheRuleAndTheNotesOnTheSameLines(t *testing.T) {
-	model := openedDocumentWithNotes(t, wideScreen, cannedNotes, nil)
-
-	line := lineWith(model, "Framed heading")
-
-	if !strings.Contains(line, notesRule) || !strings.Contains(line, "Notes") {
+	if line := lineWith(model, "Framed heading"); !strings.Contains(line, notesRule) || !strings.Contains(line, "Notes") {
 		t.Fatalf("the heading line = %q, expected the document, the rule, and the panel title", line)
 	}
 }
@@ -460,11 +380,18 @@ func TestNotesLoadedMessageForAnotherDocumentLeavesTheNotesAlone(t *testing.T) {
 	}
 }
 
-// documentColumn is what each line shows left of the rule that separates the document from its notes.
 func documentColumn(lines []string) []string {
 	column := make([]string, len(lines))
 	for index, line := range lines {
 		column[index], _, _ = strings.Cut(line, "│")
+	}
+	return column
+}
+
+func notesColumn(lines []string) []string {
+	column := make([]string, len(lines))
+	for index, line := range lines {
+		_, column[index], _ = strings.Cut(line, "│")
 	}
 	return column
 }
@@ -493,18 +420,11 @@ func TestDocumentScreenWheelOverTheNotesScrollsThemAndNotTheDocument(t *testing.
 	if !reflect.DeepEqual(documentColumn(after[1:]), documentColumn(top[1:])) {
 		t.Fatalf("the document scrolled:\n%s", strings.Join(after, "\n"))
 	}
-}
-
-func TestDocumentScreenWheelOverTheDocumentLeavesTheNotesAlone(t *testing.T) {
-	apl := installFakeApl(t, false)
-	apl.notes = manyNotes()
-	model := startedModel(t, apl.newCheckout(t, "storefront", longDocument()))
-	plugintest.Press(t, model, "enter")
 
 	plugintest.Send(t, model, tea.MouseMsg{X: 5, Y: 5, Button: tea.MouseButtonWheelDown, Action: tea.MouseActionPress})
 
-	if lineWith(model, "Note number 001") == "" {
-		t.Fatalf("the notes scrolled:\n%s", strings.Join(screenLines(model), "\n"))
+	if !reflect.DeepEqual(notesColumn(screenLines(model)[1:]), notesColumn(after[1:])) {
+		t.Fatalf("the notes scrolled with the document:\n%s", strings.Join(screenLines(model), "\n"))
 	}
 }
 

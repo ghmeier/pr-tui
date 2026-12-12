@@ -9,8 +9,6 @@ import (
 	"github.com/ghmeier/pr-tui/internal/shell"
 )
 
-// stubApl replaces the lookup of programs and the run of apl. The version is what "apl --version"
-// prints, and a non-nil versionError is what it fails with.
 func stubApl(t *testing.T, installed bool, version string, versionError error) {
 	t.Helper()
 	originalRun, originalLookPath := shell.Run, shell.LookPath

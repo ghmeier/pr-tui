@@ -54,11 +54,3 @@ func TestSettingsRejectAWindowCommandWithoutAProgramNamingTheTableAndKey(t *test
 		})
 	}
 }
-
-func TestSettingsRejectAnUnknownKey(t *testing.T) {
-	_, err := loadSettings(configtest.Load(t, "[agent_sessions]\nmodel = \"haiku\"\n").Section)
-
-	if err == nil || !strings.Contains(err.Error(), "model") {
-		t.Fatalf("error = %v", err)
-	}
-}

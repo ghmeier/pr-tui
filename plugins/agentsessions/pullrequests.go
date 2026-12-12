@@ -5,9 +5,6 @@ import (
 	"github.com/ghmeier/pr-tui/plugins/pullrequests"
 )
 
-// worksOnPullRequest is true when the session has mentioned the pull request, or is on its head
-// branch in a checkout of the same repository. The repository is compared by name, because that
-// is all a session knows of its checkout.
 func worksOnPullRequest(session Session, pullRequest pullrequests.PullRequest) bool {
 	repository := pullRequest.Repository
 	for _, mentioned := range session.PullRequests {
@@ -30,8 +27,6 @@ func pullRequestMessageAction(provider Provider) plugin.Action {
 	})
 }
 
-// commentAction sends a comment written on the diff screen to a session that works on the pull
-// request. The text is already written, so no editor opens.
 func commentAction(provider Provider) plugin.Action {
 	return plugin.Action{
 		Key:     "s",

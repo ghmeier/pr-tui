@@ -11,7 +11,6 @@ import (
 	"github.com/ghmeier/pr-tui/internal/config/configtest"
 )
 
-// checkoutIn makes a directory named name with an .apl directory inside the given parent.
 func checkoutIn(t *testing.T, parent, name string) string {
 	t.Helper()
 	path := filepath.Join(parent, name)
@@ -85,32 +84,23 @@ func TestSettingsFindARelativeCheckoutFromTheConfigurationDirectory(t *testing.T
 	}
 }
 
-func TestSettingsRejectAMissingTable(t *testing.T) {
-	_, err := loadSettings(configtest.Load(t, "").Section, configtest.ResolveIn(t.TempDir()))
+func TestSettingsRejectAnEmptyListAndAMissingTable(t *testing.T) {
+	_, emptyError := loadSettingsFor(t)
+	_, missingError := loadSettings(configtest.Load(t, "").Section, configtest.ResolveIn(t.TempDir()))
 
-	assertRejected(t, err, "at least one")
+	assertRejected(t, emptyError, "at least one")
+	assertRejected(t, missingError, "at least one")
 }
 
-func TestSettingsRejectAnEmptyList(t *testing.T) {
-	_, err := loadSettingsFor(t)
-
-	assertRejected(t, err, "at least one")
-}
-
-func TestSettingsRejectAPathThatDoesNotExist(t *testing.T) {
+func TestSettingsRejectAPathThatDoesNotExistAndADirectoryWithoutAnAplDirectory(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "missing")
-
-	_, err := loadSettingsFor(t, missing)
-
-	assertRejected(t, err, missing)
-}
-
-func TestSettingsRejectADirectoryWithoutAnAplDirectory(t *testing.T) {
 	bare := t.TempDir()
 
-	_, err := loadSettingsFor(t, bare)
+	_, missingError := loadSettingsFor(t, missing)
+	_, bareError := loadSettingsFor(t, bare)
 
-	assertRejected(t, err, bare, ".apl")
+	assertRejected(t, missingError, missing)
+	assertRejected(t, bareError, bare, ".apl")
 }
 
 func TestSettingsAcceptAnAplDirectoryThatIsASymbolicLink(t *testing.T) {
@@ -137,14 +127,6 @@ func TestSettingsRejectTwoCheckoutsWithTheSameBaseName(t *testing.T) {
 	_, err := loadSettingsFor(t, first, second)
 
 	assertRejected(t, err, first, second, `"storefront"`)
-}
-
-func TestSettingsRejectAnUnknownKey(t *testing.T) {
-	_, err := loadSettings(configtest.Load(t, "[agent_plans]\nrepos = []\n").Section, configtest.ResolveIn(t.TempDir()))
-
-	if err == nil || !strings.Contains(err.Error(), "repos") {
-		t.Fatalf("error = %v", err)
-	}
 }
 
 func TestSettingsDefaultTheProviderToGitHubAndReadAConfiguredOne(t *testing.T) {

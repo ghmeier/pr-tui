@@ -11,18 +11,15 @@ const (
 )
 
 type settings struct {
-	providerName string
-	relayModel   string
-	// windowCommand opens a terminal window for start_session, or is empty when start_session is off.
+	providerName  string
+	relayModel    string
 	windowCommand []string
 }
 
-// loadSettings reads the [agent_sessions] table. The table is optional.
 func loadSettings(decodeSection func(name string, target any) error) (settings, error) {
 	var section struct {
-		Provider   string  `toml:"provider"`
-		RelayModel *string `toml:"relay_model"`
-		// WindowCommand is a pointer so that an empty list can be told from a missing key.
+		Provider      string    `toml:"provider"`
+		RelayModel    *string   `toml:"relay_model"`
 		WindowCommand *[]string `toml:"window_command"`
 	}
 	if err := decodeSection(pluginName, &section); err != nil {

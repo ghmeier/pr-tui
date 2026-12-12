@@ -10,15 +10,10 @@ import (
 	"github.com/ghmeier/pr-tui/internal/shell"
 )
 
-// aplVersion is a release of apl, compared field by field.
 type aplVersion [3]int
 
-// minimumStatusVersion is the first apl that can change a document's status. The rest of the board
-// works with older versions.
 var minimumStatusVersion = aplVersion{0, 9, 0}
 
-// minimumNotesVersion is the first apl that records notes about a document, which the document
-// screen shows beside it.
 var minimumNotesVersion = aplVersion{0, 11, 0}
 
 func (version aplVersion) String() string {
@@ -31,15 +26,12 @@ func (version aplVersion) before(other aplVersion) bool {
 
 var versionPattern = regexp.MustCompile(`\d+\.\d+\.\d+`)
 
-// parseAplVersion finds the first dotted version number in what "apl --version" printed, so a
-// prefix or a suffix such as a pre-release tag does not matter.
 func parseAplVersion(output string) (aplVersion, bool) {
 	var version aplVersion
 	_, err := fmt.Sscanf(versionPattern.FindString(output), "%d.%d.%d", &version[0], &version[1], &version[2])
 	return version, err == nil
 }
 
-// aplChecks says whether apl is installed and recent enough to change a status and to show notes.
 func aplChecks() []plugin.Check {
 	return []plugin.Check{{Title: "apl", Run: func() []plugin.Finding {
 		finding := plugin.ProgramFinding("apl", plugin.Finding{

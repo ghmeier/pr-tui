@@ -12,19 +12,15 @@ import (
 	"github.com/ghmeier/pr-tui/internal/ui"
 )
 
-// messageKey and watchKey are keys that other plugins add to the board, and that the document
-// screen passes on to them.
 const (
 	messageKey = "c"
 	watchKey   = "C"
 )
 
 const (
-	// notesShownFrom is the narrowest screen that has room for the notes beside the document.
 	notesShownFrom = 100
-	// notesLimit is how many of a document's newest notes are read.
-	notesLimit = 50
-	notesRule  = "│ "
+	notesLimit     = 50
+	notesRule      = "│ "
 )
 
 type documentLoadedMessage struct {
@@ -39,29 +35,22 @@ type notesLoadedMessage struct {
 	err   error
 }
 
-// documentScreen shows a document's text as rendered markdown.
 type documentScreen struct {
-	settings settings
-	row      Row
-	// selection is what the screen was opened from, and how it hands effects to the board.
-	selection plugin.Selection
-	width     int
-	height    int
-	body      string
-	lines     []string
-	// renderedWidth is the width the lines were wrapped for.
-	renderedWidth int
-	loading       bool
-	viewport      ui.Viewport
-	mouse         ui.LineMouse
-	// notes are the document's notes, newest first, once they have loaded. They scroll on their own.
-	notes         []note
-	notesError    error
-	notesLoading  bool
-	notesViewport ui.Viewport
-	// drawnNotes are the notes panel's lines at drawnNotesWidth, kept because wrapping every note
-	// is too slow to repeat on each frame and wheel event. It is empty until the panel is drawn,
-	// and again whenever the notes change.
+	settings        settings
+	row             Row
+	selection       plugin.Selection
+	width           int
+	height          int
+	body            string
+	lines           []string
+	renderedWidth   int
+	loading         bool
+	viewport        ui.Viewport
+	mouse           ui.LineMouse
+	notes           []note
+	notesError      error
+	notesLoading    bool
+	notesViewport   ui.Viewport
 	drawnNotes      []string
 	drawnNotesWidth int
 }
@@ -85,8 +74,6 @@ func (screen *documentScreen) Init() tea.Cmd {
 	return tea.Batch(loadDocument, loadNotes)
 }
 
-// splitWidths are the widths of the document column and the notes panel, with the rule between
-// them. The panel is zero on a screen too narrow to show it.
 func (screen *documentScreen) splitWidths() (documentWidth, notesWidth int) {
 	if screen.width < notesShownFrom {
 		return screen.width, 0
@@ -110,8 +97,6 @@ func (screen *documentScreen) show(body string) {
 	screen.mouse.Selection.Clear()
 }
 
-// Update ignores messages about other documents, because screens are given every message that
-// the host does not handle.
 func (screen *documentScreen) Update(message tea.Msg) (plugin.Screen, tea.Cmd) {
 	next, command := screen.update(message)
 	screen.viewport.Clamp(len(screen.lines), screen.rows())
@@ -143,9 +128,6 @@ func (screen *documentScreen) update(message tea.Msg) (plugin.Screen, tea.Cmd) {
 	return screen, nil
 }
 
-// handleMouse scrolls with the wheel, and selects and copies lines with the left button. Over the
-// notes panel the wheel scrolls the notes and nothing is selected, though a drag that began in
-// the document keeps going and ends there.
 func (screen *documentScreen) handleMouse(event tea.MouseMsg) tea.Cmd {
 	if documentWidth, notesWidth := screen.splitWidths(); notesWidth > 0 && event.X >= documentWidth {
 		if scrolled := ui.WheelScroll(event); scrolled != 0 {
@@ -189,8 +171,6 @@ func (screen *documentScreen) handleKey(key string) (plugin.Screen, tea.Cmd) {
 	return screen, nil
 }
 
-// View adopts the size it is drawn at, and wraps the markdown again when the width of its column
-// changed.
 func (screen *documentScreen) View(width, height int) string {
 	screen.width, screen.height = width, height
 	documentWidth, notesWidth := screen.splitWidths()
@@ -222,12 +202,10 @@ func lineAt(lines []string, row int) string {
 	return ""
 }
 
-// wrapped breaks the text into lines no wider than the width.
 func wrapped(text string, width int) []string {
 	return strings.Split(ansi.Wrap(text, width, ""), "\n")
 }
 
-// noteLines is the notes panel at the width, drawn again only when the width or the notes change.
 func (screen *documentScreen) noteLines(width int) []string {
 	if screen.drawnNotes == nil || screen.drawnNotesWidth != width {
 		screen.drawnNotes, screen.drawnNotesWidth = screen.drawNoteLines(width), width
@@ -235,8 +213,6 @@ func (screen *documentScreen) noteLines(width int) []string {
 	return screen.drawnNotes
 }
 
-// drawNoteLines draws the notes panel at the width: its title, then each note's date and author
-// over its text, or what stands in for the notes while there are none to show.
 func (screen *documentScreen) drawNoteLines(width int) []string {
 	lines := []string{ui.BoldStyle.Render("Notes")}
 	switch {
@@ -263,7 +239,6 @@ func (screen *documentScreen) Status() string {
 	return screen.viewport.Position(len(screen.lines), screen.rows())
 }
 
-// Help lists the keys that other plugins add to the board only while they apply to the document.
 func (screen *documentScreen) Help() []string {
 	help := []string{"↑/↓", "scroll", "pgup/pgdn", "page", "v", screen.settings.editor.Name, statusKey, "status"}
 	for _, key := range []string{messageKey, watchKey} {

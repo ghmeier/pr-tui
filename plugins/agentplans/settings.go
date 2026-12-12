@@ -11,29 +11,20 @@ import (
 
 const defaultProviderName = "github"
 
-// checkout is one configured local repository.
 type checkout struct {
-	// name is the base name of the directory, which is how the repository is told apart in the
-	// filter and matched to pull requests.
-	name string
-	path string
-	// types is shared by every copy of the checkout. Without it the types are read on every load.
-	types *typesCache
-	// recent is shared by every copy of the checkout, like types.
+	name   string
+	path   string
+	types  *typesCache
 	recent *recentDocs
 }
 
 type settings struct {
-	checkouts []checkout
-	// editor opens a document's file. It is set once during setup and not changed after.
-	editor config.Editor
-	// providerName says where account names come from.
+	checkouts    []checkout
+	editor       config.Editor
 	providerName string
-	// logins is set once during setup. Without it documents show their git author's name.
-	logins *loginResolver
+	logins       *loginResolver
 }
 
-// loadSettings reads the [agent_plans] table.
 func loadSettings(decodeSection func(name string, target any) error, resolvePath func(path string) (string, error)) (settings, error) {
 	var section struct {
 		Repositories []string `toml:"repositories"`
@@ -65,7 +56,6 @@ func loadSettings(decodeSection func(name string, target any) error, resolvePath
 	return loaded, nil
 }
 
-// checkoutNamed finds the configured checkout that a row's repository names.
 func (settings settings) checkoutNamed(name string) (checkout, bool) {
 	for _, candidate := range settings.checkouts {
 		if candidate.name == name {

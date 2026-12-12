@@ -87,6 +87,7 @@ func TestSessionsCollectPullRequestsAndDocumentsNewestFirstWithoutDuplicates(t *
 		entry("/launch", "main", startedAt, "see https://github.com/acme/storefront/pull/12 and .apl/plan/2026-11-01-sign-in.md"),
 		entry("/launch", "main", startedAt, "also https://github.com/acme/billing/pull/7 and .apl/research/passwords.md"),
 		entry("/launch", "main", startedAt, "again https://github.com/acme/storefront/pull/12/files and .apl/plan/2026-11-01-sign-in.md"),
+		entry("/launch", "main", startedAt, "fixed #123 and acme/storefront#45"),
 	)
 
 	sessions := sessionsOf(t)
@@ -133,18 +134,6 @@ func TestSessionsCountAPullRequestLinkEntryAsAMention(t *testing.T) {
 	expected := []agentsessions.PullRequestReference{{Repository: "acme/storefront", Number: 21}}
 	if !slices.Equal(sessions[0].PullRequests, expected) {
 		t.Fatalf("pull requests = %v, expected %v", sessions[0].PullRequests, expected)
-	}
-}
-
-func TestSessionsIgnoreABarePullRequestNumber(t *testing.T) {
-	fake := installFakeClaude(t)
-	fake.agents = []map[string]any{listed("id-1", "storefront-1", "/launch", "idle")}
-	fake.writeTranscript(t, "id-1", entry("/launch", "main", startedAt, "fixed #123 and acme/storefront#45"))
-
-	sessions := sessionsOf(t)
-
-	if len(sessions[0].PullRequests) != 0 {
-		t.Fatalf("pull requests = %v", sessions[0].PullRequests)
 	}
 }
 
@@ -210,10 +199,10 @@ func TestSendRunsTheRelayWithTheExactArgumentsAndPromptOnStandardInput(t *testin
 	fake := installFakeClaude(t)
 	fake.agents = []map[string]any{listed("id-1", recipient.Name, "/launch", "idle")}
 
-	err := provider{relayModel: "haiku"}.Send(recipient, "Please rename the helper.\nThanks.")
+	err := provider{relayModel: "sonnet"}.Send(recipient, "Please rename the helper.\nThanks.")
 
 	expectedArguments := []string{
-		"claude", "-p", "--safe-mode", "--model", "haiku", "--effort", "low", "--no-session-persistence", "--name", relayName,
+		"claude", "-p", "--safe-mode", "--model", "sonnet", "--effort", "low", "--no-session-persistence", "--name", relayName,
 		"--strict-mcp-config", "--tools=SendMessage", "--allowed-tools=SendMessage", "--output-format", "json", "--system-prompt", relayInstructions,
 	}
 	if err != nil || len(fake.relayRuns) != 1 || strings.Join(fake.relayRuns[0], "\x00") != strings.Join(expectedArguments, "\x00") {
@@ -224,14 +213,15 @@ func TestSendRunsTheRelayWithTheExactArgumentsAndPromptOnStandardInput(t *testin
 	}
 }
 
-func TestSendUsesTheConfiguredRelayModel(t *testing.T) {
+func TestSendFailsWhenTheRelayCannotRun(t *testing.T) {
 	fake := installFakeClaude(t)
 	fake.agents = []map[string]any{listed("id-1", recipient.Name, "/launch", "idle")}
+	fake.relayError = errors.New("not logged in")
 
-	err := provider{relayModel: "sonnet"}.Send(recipient, "hello")
+	err := provider{relayModel: "haiku"}.Send(recipient, "hello")
 
-	if err != nil || fake.relayRuns[0][4] != "sonnet" {
-		t.Fatalf("error = %v, arguments = %q", err, fake.relayRuns[0])
+	if !errors.Is(err, fake.relayError) {
+		t.Fatalf("error = %v", err)
 	}
 }
 
@@ -283,18 +273,6 @@ func TestSendFailsWithAPlainMessageWhenTheRelayPrintsSomethingThatIsNotJSON(t *t
 	}
 }
 
-func TestSendFailsWhenTheRelayCannotRun(t *testing.T) {
-	fake := installFakeClaude(t)
-	fake.agents = []map[string]any{listed("id-1", recipient.Name, "/launch", "idle")}
-	fake.relayError = errors.New("not logged in")
-
-	err := provider{relayModel: "haiku"}.Send(recipient, "hello")
-
-	if !errors.Is(err, fake.relayError) {
-		t.Fatalf("error = %v", err)
-	}
-}
-
 func TestSendLimitsTheRelayAndSaysSoWhenItDoesNotFinishInTime(t *testing.T) {
 	fake := installFakeClaude(t)
 	fake.agents = []map[string]any{listed("id-1", recipient.Name, "/launch", "idle")}
@@ -324,7 +302,6 @@ func TestSendRefusesWithoutRunningTheRelayWhenTwoSessionsShareTheName(t *testing
 	}
 }
 
-// countTranscriptReads counts how often a transcript file is opened.
 func countTranscriptReads(t *testing.T) *int {
 	t.Helper()
 	original := openTranscript
@@ -419,7 +396,6 @@ func TestSessionsForgetWhatTheyCachedForSessionsThatAreNoLongerLive(t *testing.T
 	}
 }
 
-// countAgentListings wraps the fake claude so that the runs of "claude agents --json" are counted.
 func countAgentListings(t *testing.T) *int {
 	t.Helper()
 	var listings int
@@ -432,7 +408,6 @@ func countAgentListings(t *testing.T) *int {
 	return &listings
 }
 
-// providerWithClock is a provider that reuses listings, with a clock the test moves.
 func providerWithClock() (provider, *time.Time) {
 	now := time.Now()
 	recent := newRecentListing()

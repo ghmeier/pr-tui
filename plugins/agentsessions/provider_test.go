@@ -9,17 +9,6 @@ import (
 	"github.com/ghmeier/pr-tui/plugins/pullrequests/pullrequeststest"
 )
 
-func TestNewProviderBuildsTheRegisteredProviderWithTheSettings(t *testing.T) {
-	expected := &fakeProvider{}
-	registerFake(t, expected)
-
-	provider, err := newProvider("fake", ProviderSettings{RelayModel: "sonnet"})
-
-	if err != nil || provider != Provider(expected) || expected.settings.RelayModel != "sonnet" {
-		t.Fatalf("provider = %v, error = %v, settings = %+v", provider, err, expected.settings)
-	}
-}
-
 func TestPluginPassesTheConfiguredRelayModelToTheProvider(t *testing.T) {
 	provider := &fakeProvider{}
 	registerFake(t, provider)

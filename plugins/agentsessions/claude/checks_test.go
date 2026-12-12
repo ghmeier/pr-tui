@@ -12,8 +12,6 @@ import (
 
 const toolServerURL = "http://127.0.0.1:7341/mcp"
 
-// stubClaude replaces the lookup of programs and the run of claude, and returns the commands run.
-// The registration is what "claude mcp get prs" prints, or an error when it is nil.
 func stubClaude(t *testing.T, installed bool, registration *string) *[][]string {
 	t.Helper()
 	originalRun, originalLookPath := shell.Run, shell.LookPath
