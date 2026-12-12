@@ -33,11 +33,11 @@ type (
 		err        error
 	}
 	columnLoadedMessage struct {
-		board      int
-		generation int
-		column     int
-		values     map[string]any
-		err        error
+		board  int
+		origin fetchOrigin
+		column int
+		values map[string]any
+		err    error
 	}
 	// effectMessage asks the host to carry out an effect for a board, as an action's effect
 	// would be.
@@ -161,15 +161,15 @@ func (host *Host) Model() *Model {
 	model := &Model{refreshInterval: host.file.RefreshInterval, now: time.Now, width: 120, height: 30, textCommand: host.file.Editor.TextCommand, events: host.events, tools: newToolHub(host), shutdowns: host.shutdowns}
 	for index, spec := range host.boards {
 		next := &boardState{
-			spec:            spec,
-			owner:           host.boardOwners[index],
-			index:           index,
-			data:            make([]map[string]any, len(spec.Columns)),
-			dataGenerations: make([]map[string]int, len(spec.Columns)),
+			spec:        spec,
+			owner:       host.boardOwners[index],
+			index:       index,
+			data:        make([]map[string]any, len(spec.Columns)),
+			dataOrigins: make([]map[string]fetchOrigin, len(spec.Columns)),
 		}
 		for column := range next.data {
 			next.data[column] = map[string]any{}
-			next.dataGenerations[column] = map[string]int{}
+			next.dataOrigins[column] = map[string]fetchOrigin{}
 		}
 		for _, facet := range spec.Facets {
 			next.facets = append(next.facets, newFacetState(facet))
@@ -407,9 +407,11 @@ func (m *Model) fetchCommands(index int, rows []Row, generation int) []tea.Cmd {
 			continue
 		}
 		for _, fetch := range column.Load(slices.Clone(rows)) {
+			board.fetchesStarted++
+			origin := fetchOrigin{generation: generation, sequence: board.fetchesStarted}
 			commands = append(commands, func() tea.Msg {
 				values, err := fetch()
-				return columnLoadedMessage{board: index, generation: generation, column: columnIndex, values: values, err: err}
+				return columnLoadedMessage{board: index, origin: origin, column: columnIndex, values: values, err: err}
 			})
 		}
 	}
@@ -434,7 +436,7 @@ func (m *Model) finishLoad(index int, rows []Row, generation int) []tea.Cmd {
 		for key := range values {
 			if !keys[key] {
 				delete(values, key)
-				delete(board.dataGenerations[column], key)
+				delete(board.dataOrigins[column], key)
 			}
 		}
 	}

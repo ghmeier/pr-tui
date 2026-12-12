@@ -8,6 +8,19 @@ import (
 )
 
 // boardState is a registered board and everything the host keeps about it while it is shown.
+// fetchOrigin says which fetch a column value came from: the generation of the load whose rows it
+// was fetched for, and the position of the fetch among all those the board started.
+type fetchOrigin struct {
+	generation int
+	sequence   int
+}
+
+// olderThan is whether a fetch with this origin started before the other one, or was made for an
+// older load.
+func (origin fetchOrigin) olderThan(other fetchOrigin) bool {
+	return origin.generation < other.generation || (origin.generation == other.generation && origin.sequence < other.sequence)
+}
+
 type boardState struct {
 	spec Board
 	// index is the board's position among the host's boards, which messages from background
@@ -24,9 +37,12 @@ type boardState struct {
 	baselined bool
 	// data holds, for each column, the values its fetches delivered, by row key.
 	data []map[string]any
-	// dataGenerations holds the load generation that each value in data came from, so that a
-	// value from an older load never replaces one from a newer load.
-	dataGenerations []map[string]int
+	// dataOrigins holds which fetch each value in data came from, so that a value from an older
+	// load, or from an earlier fetch of the same load, never replaces a newer one.
+	dataOrigins []map[string]fetchOrigin
+	// fetchesStarted counts the column fetches started, which orders the fetches of one load and
+	// of the row reloads that follow it.
+	fetchesStarted int
 	// loadGeneration counts the loads started. rowsGeneration is the generation of the load
 	// whose rows are shown.
 	loadGeneration int
@@ -174,7 +190,7 @@ func (board *boardState) rowsChanged() {
 func (board *boardState) forgetData(key string) {
 	for column, values := range board.data {
 		delete(values, key)
-		delete(board.dataGenerations[column], key)
+		delete(board.dataOrigins[column], key)
 	}
 }
 
