@@ -400,17 +400,51 @@ func TestLoadRunsAplListInEachCheckoutsDirectory(t *testing.T) {
 
 	startedModel(t, first, second)
 
-	expected := []call{
+	// The checkouts load at the same time, so only the order within one checkout is fixed.
+	expectedFirst := []call{
 		{directory: first, arguments: []string{"apl", "ls", "--json"}},
 		{directory: first, arguments: []string{"apl", "types", "--json"}},
 		{directory: filepath.Join(first, ".apl"), arguments: gitLogArguments},
+	}
+	expectedSecond := []call{
 		{directory: second, arguments: []string{"apl", "ls", "--json"}},
 		{directory: second, arguments: []string{"apl", "types", "--json"}},
 		{directory: filepath.Join(second, ".apl"), arguments: gitLogArguments},
 	}
-	if !reflect.DeepEqual(apl.calls, expected) {
-		t.Fatalf("calls = %v, expected %v", apl.calls, expected)
+	if calls := apl.callsWithin(first); !reflect.DeepEqual(calls, expectedFirst) {
+		t.Fatalf("calls in the first checkout = %v, expected %v", calls, expectedFirst)
 	}
+	if calls := apl.callsWithin(second); !reflect.DeepEqual(calls, expectedSecond) {
+		t.Fatalf("calls in the second checkout = %v, expected %v", calls, expectedSecond)
+	}
+}
+
+func TestARefreshDoesNotAskAplForTheTypesOfACheckoutAgain(t *testing.T) {
+	apl := installFakeApl(t, false)
+	model := startedModel(t, apl.newCheckout(t, "storefront", activePlan()))
+	loadsBefore := apl.loadCount()
+
+	plugintest.Press(t, model, "r")
+
+	if apl.loadCount() <= loadsBefore {
+		t.Fatal("the refresh did not load again")
+	}
+	if typeCalls := apl.callsTo("types"); len(typeCalls) != 1 {
+		t.Fatalf("apl types ran %d times, expected once", len(typeCalls))
+	}
+}
+
+// callsWithin are the calls made in the checkout's directory or in its .apl directory, in order.
+func (apl *fakeApl) callsWithin(path string) []call {
+	apl.mutex.Lock()
+	defer apl.mutex.Unlock()
+	var within []call
+	for _, received := range apl.calls {
+		if received.directory == path || received.directory == filepath.Join(path, ".apl") {
+			within = append(within, received)
+		}
+	}
+	return within
 }
 
 func TestParseAuthorsCreditsTheOldestCommitThatAddedAFile(t *testing.T) {

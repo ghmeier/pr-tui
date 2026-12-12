@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/ghmeier/pr-tui/internal/plugin"
 	"github.com/ghmeier/pr-tui/internal/shell"
@@ -44,15 +45,21 @@ type typeListing struct {
 }
 
 // load runs on a background goroutine. apl acts on its working directory, so it is started in
-// each checkout.
+// each checkout. The checkouts load at the same time, because each one starts several programs.
 // A checkout that fails does not hide the others: the host cannot show rows together with an
 // error, so the board shows what loaded and the checks name the checkout that did not. Only when
 // every checkout fails is the failure returned.
 func (settings settings) load() ([]plugin.Row, error) {
 	results := make([]checkoutResult, len(settings.checkouts))
+	var group sync.WaitGroup
 	for index, checkout := range settings.checkouts {
-		results[index].rows, results[index].err = checkout.rows(settings.logins)
+		group.Add(1)
+		go func() {
+			defer group.Done()
+			results[index].rows, results[index].err = checkout.rows(settings.logins)
+		}()
 	}
+	group.Wait()
 
 	var rows []Row
 	var failures []string
@@ -110,6 +117,32 @@ func (checkout checkout) docs() ([]Doc, error) {
 		}
 	}
 	return docs, nil
+}
+
+// knownStatuses holds the statuses each type allows, by checkout path. They only change when apl's
+// configuration does, so they are read once for the life of the program.
+var knownStatuses = struct {
+	sync.Mutex
+	byPath map[string]map[string][]string
+}{byPath: map[string]map[string][]string{}}
+
+// cachedStatusesByType returns the statuses of the checkout's types. A checkout whose types cannot
+// be read has none, because its documents are still worth listing, and is asked again next time.
+func (checkout checkout) cachedStatusesByType() map[string][]string {
+	knownStatuses.Lock()
+	statuses, known := knownStatuses.byPath[checkout.path]
+	knownStatuses.Unlock()
+	if known {
+		return statuses
+	}
+	statuses, err := checkout.statusesByType()
+	if err != nil {
+		return nil
+	}
+	knownStatuses.Lock()
+	knownStatuses.byPath[checkout.path] = statuses
+	knownStatuses.Unlock()
+	return statuses
 }
 
 // statusesByType runs apl in the checkout and reads the statuses each type of document allows.
@@ -184,8 +217,7 @@ func (checkout checkout) rows(resolver *loginResolver) ([]Row, error) {
 	if err != nil {
 		return nil, err
 	}
-	// Documents are still worth listing when the types cannot be read, only without statuses.
-	statuses, _ := checkout.statusesByType()
+	statuses := checkout.cachedStatusesByType()
 	authors := checkout.authors()
 	logins := resolver.logins(filepath.Join(checkout.path, ".apl"), commitsByEmail(docs, authors))
 	rows := make([]Row, len(docs))
