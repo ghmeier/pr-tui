@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/ghmeier/pr-tui/internal/plugin"
+	"github.com/ghmeier/pr-tui/internal/ui"
 )
 
 // notesBoardName is the name of the board whose pane lists the newest notes of every document.
@@ -37,7 +38,9 @@ func notesBoard(settings settings) plugin.Board {
 		Columns: []plugin.Column{
 			plugin.TextColumn("Time", 0, false, func(row plugin.Row) string { return row.(noteRow).Written.Local().Format("01-02 15:04") }),
 			plugin.TextColumn("Document", 30, false, func(row plugin.Row) string { return row.(noteRow).Row.Doc.Title }),
-			plugin.TextColumn("Note", 0, true, func(row plugin.Row) string { return oneLine(row.(noteRow).Text) }),
+			{Header: "Note", Wrap: true, Cell: func(row plugin.Row, _ any) []ui.Segment {
+				return ui.PlainSegments(oneLine(row.(noteRow).Text))
+			}},
 		},
 		Facets: []plugin.Facet{{
 			Title:   "Repositories",
@@ -55,7 +58,7 @@ func notesBoard(settings settings) plugin.Board {
 	}
 }
 
-// oneLine joins the lines of a note, because a table row is one line tall however long the text.
+// oneLine joins the lines of a note, so the cell wraps the text to its width instead of breaking it where the note did.
 func oneLine(text string) string {
 	return strings.Join(strings.Fields(text), " ")
 }
