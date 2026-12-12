@@ -44,9 +44,6 @@ func (*agentPlansPlugin) Setup(host *plugin.Host) error {
 	for _, check := range aplChecks() {
 		host.AddCheck(check)
 	}
-	for _, check := range checkoutChecks(settings) {
-		host.AddCheck(check)
-	}
 	host.AddBoard(board(settings))
 	host.AddTool(readDocumentTool())
 	if host.Enabled(pullrequests.BoardName) {

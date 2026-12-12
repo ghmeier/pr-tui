@@ -46,9 +46,8 @@ type typeListing struct {
 
 // load runs on a background goroutine. apl acts on its working directory, so it is started in
 // each checkout. The checkouts load at the same time, because each one starts several programs.
-// A checkout that fails does not hide the others: the host cannot show rows together with an
-// error, so the board shows what loaded and the checks name the checkout that did not. Only when
-// every checkout fails is the failure returned.
+// A checkout that fails does not hide the others: the rows of the checkouts that loaded are
+// returned together with an error that names each checkout that did not.
 func (settings settings) load() ([]plugin.Row, error) {
 	results := make([]checkoutResult, len(settings.checkouts))
 	var group sync.WaitGroup
@@ -62,19 +61,19 @@ func (settings settings) load() ([]plugin.Row, error) {
 	group.Wait()
 
 	var rows []Row
-	var failures []string
+	var failures []error
 	for index, result := range results {
 		if errors.Is(result.err, exec.ErrNotFound) {
 			return nil, errors.New("apl is not installed, so there are no plans to list")
 		}
 		if result.err != nil {
-			failures = append(failures, fmt.Sprintf("%s: %v", settings.checkouts[index].name, result.err))
+			failures = append(failures, settings.checkouts[index].failure(result.err))
 			continue
 		}
 		rows = append(rows, result.rows...)
 	}
 	if len(failures) == len(results) {
-		return nil, errors.New(strings.Join(failures, "; "))
+		return nil, errors.Join(failures...)
 	}
 	slices.SortFunc(rows, func(left, right Row) int {
 		return cmp.Or(
@@ -87,7 +86,12 @@ func (settings settings) load() ([]plugin.Row, error) {
 	for index, row := range rows {
 		loaded[index] = row
 	}
-	return loaded, nil
+	return loaded, errors.Join(failures...)
+}
+
+// failure names the checkout that an error came from.
+func (checkout checkout) failure(err error) error {
+	return fmt.Errorf("%s: %w", checkout.name, err)
 }
 
 // checkoutResult is what loading one checkout produced.

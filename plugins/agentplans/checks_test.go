@@ -108,20 +108,3 @@ func TestChecksWarnInsteadOfFailingWhenTheVersionCannotBeRead(t *testing.T) {
 		})
 	}
 }
-
-func TestCheckoutChecksNameTheCheckoutWhoseListingFails(t *testing.T) {
-	apl := installFakeApl(t, false)
-	working := apl.newCheckout(t, "storefront")
-	broken := checkoutIn(t, t.TempDir(), "warehouse")
-	apl.listings[broken] = []byte("not json")
-	loaded, err := loadSettingsFor(t, working, broken)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	findings := checkoutChecks(loaded)[0].Run()
-
-	if len(findings) != 2 || findings[0].Severity != plugin.Passed || findings[1].Severity != plugin.Problem || !strings.Contains(findings[1].Text, "warehouse") {
-		t.Fatalf("findings = %+v", findings)
-	}
-}

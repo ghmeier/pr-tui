@@ -378,16 +378,41 @@ func TestLoadNamesTheCheckoutWhoseListingFails(t *testing.T) {
 	}
 }
 
-func TestLoadShowsTheDocumentsOfCheckoutsThatWorkWhenAnotherCheckoutFails(t *testing.T) {
+func TestLoadReturnsTheDocumentsOfCheckoutsThatWorkAndAnErrorNamingTheCheckoutThatFails(t *testing.T) {
 	apl := installFakeApl(t, false)
 	working := apl.newCheckout(t, "storefront", doc{file: "plan/a.md", kind: "plan", title: "A plan", updated: "2026-11-12"})
 	broken := checkoutIn(t, t.TempDir(), "warehouse")
 	apl.listings[broken] = []byte("not json")
+	loaded, err := loadSettingsFor(t, working, broken)
+	if err != nil {
+		t.Fatal(err)
+	}
 
-	model := startedModel(t, working, broken)
+	rows, err := loaded.load()
 
-	if lineWith(model, "A plan") == "" {
-		t.Fatalf("the working checkout's plan should be shown:\n%s", strings.Join(screenLines(model), "\n"))
+	if len(rows) != 1 || rows[0].(Row).Doc.Title != "A plan" {
+		t.Errorf("rows = %+v", rows)
+	}
+	if err == nil || !strings.Contains(err.Error(), "warehouse") || strings.Contains(err.Error(), "storefront") {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func TestLoadReturnsNoRowsWhenEveryCheckoutFails(t *testing.T) {
+	apl := installFakeApl(t, false)
+	first := checkoutIn(t, t.TempDir(), "storefront")
+	second := checkoutIn(t, t.TempDir(), "warehouse")
+	apl.listings[first] = []byte("not json")
+	apl.listings[second] = []byte("not json")
+	loaded, err := loadSettingsFor(t, first, second)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	rows, err := loaded.load()
+
+	if len(rows) != 0 || err == nil || !strings.Contains(err.Error(), "storefront") || !strings.Contains(err.Error(), "warehouse") {
+		t.Errorf("rows = %+v, err = %v", rows, err)
 	}
 }
 
