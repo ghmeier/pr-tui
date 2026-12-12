@@ -618,7 +618,8 @@ func (screen *diffScreen) update(message tea.Msg) (plugin.Screen, tea.Cmd) {
 		screen.useHeadCommit(message.diff.headCommit)
 		screen.replaceFiles(message.diff.files)
 	case commentPostedMessage:
-		if message.url != screen.pullRequest.URL {
+		// A comment on the conversation belongs to the description screen.
+		if message.url != screen.pullRequest.URL || message.target.Conversation {
 			return screen, nil
 		}
 		if failure := screen.finishPost(message); failure != "" {

@@ -124,6 +124,8 @@ type fakeProvider struct {
 	failures    map[string]error
 	calls       []recordedCall
 	diffFetches int
+	// commentFetches counts the calls to Comments.
+	commentFetches int
 	// diffCommit is the head commit that Diff reports. It is the pull request's own head commit
 	// when empty.
 	diffCommit string
@@ -205,6 +207,12 @@ func (fake *fakeProvider) recorded() []recordedCall {
 	fake.mutex.Lock()
 	defer fake.mutex.Unlock()
 	return slices.Clone(fake.calls)
+}
+
+func (fake *fakeProvider) fetchesOfTheComments() int {
+	fake.mutex.Lock()
+	defer fake.mutex.Unlock()
+	return fake.commentFetches
 }
 
 func (fake *fakeProvider) fetchesOfTheDiff() int {
@@ -399,6 +407,7 @@ func (fake *fakeProvider) SaveDescription(pr PullRequest, description Descriptio
 func (fake *fakeProvider) Comments(PullRequest) ([]ReviewComment, error) {
 	fake.mutex.Lock()
 	defer fake.mutex.Unlock()
+	fake.commentFetches++
 	if err := fake.failures["Comments"]; err != nil {
 		return nil, err
 	}

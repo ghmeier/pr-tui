@@ -216,6 +216,20 @@ func TestPostingANewCommentUsesAConversationTargetWithoutAReply(t *testing.T) {
 	assertCalls(t, provider, postCommentCall(provider.pullRequest(1), CommentTarget{Conversation: true}, "A new remark"))
 }
 
+func TestConversationCommentPostedFromTheDescriptionOverTheDiffDoesNotReloadTheDiffComments(t *testing.T) {
+	provider := newFakeProvider()
+	editorWrites(t, "A new remark")
+	model := loadedBoardWith(t, provider)
+	press(t, model, "enter", "p")
+	fetchesBefore := provider.fetchesOfTheComments()
+
+	press(t, model, "c")
+
+	if fetches := provider.fetchesOfTheComments() - fetchesBefore; fetches != 0 {
+		t.Fatalf("the diff screen reloaded its comments %d times for a conversation comment", fetches)
+	}
+}
+
 func TestPostingLoadsTheConversationAgainAndKeepsTheSelectedEntry(t *testing.T) {
 	provider := newFakeProvider()
 	recipient := newCommentRecipient()
