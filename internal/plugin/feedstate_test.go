@@ -17,10 +17,16 @@ var restartTime = time.Date(2026, 3, 10, 12, 0, 0, 0, time.UTC)
 func useStateDirectory(t *testing.T) string {
 	t.Helper()
 	directory := t.TempDir()
+	useStateDirectoryAt(t, directory)
+	return directory
+}
+
+// useStateDirectoryAt points the host at the given directory for the rest of the test.
+func useStateDirectoryAt(t *testing.T, directory string) {
+	t.Helper()
 	previous := stateDirectory
 	stateDirectory = func() (string, error) { return directory, nil }
 	t.Cleanup(func() { stateDirectory = previous })
-	return directory
 }
 
 func writeFeedState(t *testing.T, directory string, records map[string]feedRecord) {
@@ -242,11 +248,11 @@ func TestFeedDoesNotWriteAfterAFailedPoll(t *testing.T) {
 }
 
 func TestFeedKeepsWorkingWhenTheStateFileCannotBeWritten(t *testing.T) {
-	directory := useStateDirectory(t)
+	directory := t.TempDir()
 	if err := os.WriteFile(filepath.Join(directory, "blocked"), nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	stateDirectory = func() (string, error) { return filepath.Join(directory, "blocked", "prs"), nil }
+	useStateDirectoryAt(t, filepath.Join(directory, "blocked", "prs"))
 	first, added := commentEvent("first"), commentEvent("added")
 	source := &feedSource{events: []Event{first}}
 	model, host, recorder := persistentFeedModel(t, source)
@@ -261,6 +267,8 @@ func TestFeedKeepsWorkingWhenTheStateFileCannotBeWritten(t *testing.T) {
 }
 
 func TestPrintOnceNeitherReadsNorWritesTheFeedState(t *testing.T) {
+	previous := stateDirectory
+	t.Cleanup(func() { stateDirectory = previous })
 	stateDirectory = func() (string, error) {
 		t.Error("PrintOnce asked for the state directory")
 		return t.TempDir(), nil
