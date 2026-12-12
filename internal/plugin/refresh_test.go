@@ -303,7 +303,9 @@ func TestStatusLineSaysRefreshingWhileALoadAfterTheFirstIsInFlight(t *testing.T)
 	if !strings.Contains(status, "refreshing…") || strings.Contains(status, "updated") {
 		t.Fatalf("status line = %q while loading, was %q", status, updated)
 	}
+
 	plugintest.Settle(t, model, command)
+
 	if status := statusLine(model); !strings.Contains(status, "updated") || strings.Contains(status, "refreshing…") {
 		t.Fatalf("status line = %q after the load landed", status)
 	}
