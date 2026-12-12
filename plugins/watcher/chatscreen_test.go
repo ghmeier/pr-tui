@@ -14,8 +14,6 @@ func chatOf(fixture *harness) *chatScreen {
 	return newChatScreen(plugin.Selection{}, fixture.loop, func(string) bool { return true })
 }
 
-// cacheSentinel replaces the cached reply of the newest turn, so that a View shows it only when the
-// reply was served from the cache, which a redraw of the lines does.
 func cacheSentinel(screen *chatScreen, fixture *harness) string {
 	sentinel := "cached sentinel"
 	screen.replies[fixture.loop.conversation().turns[0].sequence] = []string{sentinel}

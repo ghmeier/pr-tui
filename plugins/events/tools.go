@@ -21,7 +21,6 @@ type searchInput struct {
 	Limit int    `json:"limit,omitempty" jsonschema:"how many events to return at most; default 50, at most 500"`
 }
 
-// foundEvent is one event in the answer an agent reads.
 type foundEvent struct {
 	Time    string `json:"time"`
 	Board   string `json:"board"`

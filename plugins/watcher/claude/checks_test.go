@@ -9,7 +9,6 @@ import (
 	"github.com/ghmeier/pr-tui/internal/shell"
 )
 
-// withClaudeOnThePath replaces the lookup of programs so that claude is found or not.
 func withClaudeOnThePath(t *testing.T, installed bool) {
 	t.Helper()
 	original := shell.LookPath
@@ -30,23 +29,17 @@ func runChecks(provider *provider) []plugin.Finding {
 	return findings
 }
 
-func TestChecksReportClaudeMissingFromThePathAsAProblemWithAFix(t *testing.T) {
+func TestChecksReportClaudeMissingFromThePathAsAProblemWithAFixAndPassWhenItIsThere(t *testing.T) {
 	withClaudeOnThePath(t, false)
-
-	findings := runChecks(newProvider())
-
-	if len(findings) != 1 || findings[0].Severity != plugin.Problem || findings[0].Fix == "" {
-		t.Fatalf("findings = %+v", findings)
-	}
-}
-
-func TestChecksPassWhenClaudeIsOnThePath(t *testing.T) {
+	missing := runChecks(newProvider())
 	withClaudeOnThePath(t, true)
+	found := runChecks(newProvider())
 
-	findings := runChecks(newProvider())
-
-	if len(findings) != 1 || findings[0].Severity != plugin.Passed {
-		t.Fatalf("findings = %+v", findings)
+	if len(missing) != 1 || missing[0].Severity != plugin.Problem || missing[0].Fix == "" {
+		t.Fatalf("without claude: %+v", missing)
+	}
+	if len(found) != 1 || found[0].Severity != plugin.Passed {
+		t.Fatalf("with claude: %+v", found)
 	}
 }
 

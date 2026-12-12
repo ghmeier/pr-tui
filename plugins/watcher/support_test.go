@@ -19,8 +19,6 @@ import (
 	"github.com/ghmeier/pr-tui/plugins/pullrequests"
 )
 
-// fakeProvider answers every turn with a fixed reply or error and reports each prompt it was woken
-// with. A turn waits for release when the test makes one.
 type fakeProvider struct {
 	mutex    sync.Mutex
 	reply    string
@@ -28,14 +26,9 @@ type fakeProvider struct {
 	err      error
 	settings ProviderSettings
 
-	// prompts receives the prompt of every turn as it starts.
-	prompts chan string
-	// release, when set, holds each turn until the test sends on it or the turn's context ends.
-	release chan struct{}
-	// contextErr is why the last turn's context ended, when it did while the turn was held.
-	contextErr error
-	// lingerAfterCancel, when set, keeps a turn from returning after its context ends until the test
-	// closes it, as an agent that takes time to stop does.
+	prompts           chan string
+	release           chan struct{}
+	contextErr        error
 	lingerAfterCancel chan struct{}
 }
 
@@ -81,8 +74,6 @@ func (provider *fakeProvider) setOutcome(reply string, err error) {
 	provider.reply, provider.err = reply, err
 }
 
-// registerFake makes the provider selectable as "fake" for the length of the test and keeps the
-// settings it was built with.
 func registerFake(t *testing.T, provider *fakeProvider) {
 	t.Helper()
 	RegisterProvider("fake", func(settings ProviderSettings) (Provider, error) {
@@ -102,7 +93,6 @@ func replyEvent(summary string) plugin.Event {
 	return plugin.Event{Board: "agent_sessions", Kind: agentsessions.EventSessionReply, Summary: summary, Time: reportedAt}
 }
 
-// publishedEvents collects what the loop publishes.
 type publishedEvents struct {
 	mutex  sync.Mutex
 	all    []plugin.Event
@@ -128,9 +118,6 @@ func (published *publishedEvents) kinds() []string {
 	return kinds
 }
 
-// harness runs a turn loop whose clock and waits the test controls: every wait lasts until the test
-// calls tick, which ends the newest wait and moves the clock forward by its length. A wait that the
-// loop replaced with a newer one never ends.
 type harness struct {
 	t        *testing.T
 	loop     *turnLoop
@@ -176,7 +163,6 @@ func (fixture *harness) wait(duration time.Duration) <-chan time.Time {
 	return fixture.pending.arrived
 }
 
-// tick ends the wait that the loop is in, or the next one it starts.
 func (fixture *harness) tick() {
 	fixture.t.Helper()
 	eventually(fixture.t, "the loop never waited", func() bool {
@@ -193,14 +179,12 @@ func (fixture *harness) tick() {
 	})
 }
 
-// advance moves the clock without ending any wait.
 func (fixture *harness) advance(duration time.Duration) {
 	fixture.mutex.Lock()
 	defer fixture.mutex.Unlock()
 	fixture.current = fixture.current.Add(duration)
 }
 
-// awaitWaits blocks until the loop has asked for the given number of waits in all.
 func (fixture *harness) awaitWaits(count int) {
 	fixture.t.Helper()
 	eventually(fixture.t, fmt.Sprintf("the loop did not ask for %d waits", count), func() bool {
@@ -208,7 +192,6 @@ func (fixture *harness) awaitWaits(count int) {
 	})
 }
 
-// eventually polls until the condition holds, and fails the test if it does not within a few seconds.
 func eventually(t *testing.T, failure string, condition func() bool) {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
@@ -226,7 +209,6 @@ func (fixture *harness) requestedWaits() []time.Duration {
 	return append([]time.Duration(nil), fixture.waits...)
 }
 
-// nextPrompt is the prompt of the next turn to start.
 func (fixture *harness) nextPrompt() string {
 	fixture.t.Helper()
 	select {
@@ -238,7 +220,6 @@ func (fixture *harness) nextPrompt() string {
 	}
 }
 
-// nextPublished is the next event the loop publishes.
 func (fixture *harness) nextPublished() plugin.Event {
 	fixture.t.Helper()
 	select {
@@ -250,7 +231,6 @@ func (fixture *harness) nextPublished() plugin.Event {
 	}
 }
 
-// completeTurn feeds the event, lets the settle time pass, and waits for the turn's result.
 func (fixture *harness) completeTurn(event plugin.Event) (prompt string, result plugin.Event) {
 	fixture.t.Helper()
 	fixture.loop.receive([]plugin.Event{event})
@@ -259,8 +239,6 @@ func (fixture *harness) completeTurn(event plugin.Event) (prompt string, result 
 	return prompt, fixture.nextPublished()
 }
 
-// publisherPlugin is a plugin that keeps its host, so that a test can publish events as a board would,
-// and passes on the kinds of the events it sees, so that a test can wait for one.
 type publisherPlugin struct {
 	host *plugin.Host
 	seen chan string

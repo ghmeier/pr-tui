@@ -13,40 +13,25 @@ import (
 	"github.com/ghmeier/pr-tui/internal/ui"
 )
 
-// chatRefresh is how often the chat draws again while the loop has work, so that a turn starting
-// or ending shows up. With no work nothing changes without a message, so the chat does not tick.
 const chatRefresh = time.Second
 
-// chatTick is the message that the chat's own timer delivers.
 type chatTick struct{}
 
-// chatWake tells the chat that the loop may have work, so that it starts ticking if it is not.
 type chatWake struct{}
 
-// wakeChat is the command that delivers chatWake to the screens. Whatever hands the loop work
-// returns it, because the chat stops ticking when the loop has none.
 func wakeChat() tea.Msg { return chatWake{} }
 
-// nothingToDo is what the agent replies when a wake needs no action.
 const nothingToDo = "nothing to do"
 
-// chatScreen is the conversation with the watcher: what the person said, what the watcher
-// replied, and the actions it took. It reads the loop each time it draws.
 type chatScreen struct {
 	selection plugin.Selection
 	loop      *turnLoop
 	readOnly  func(name string) bool
 	input     textinput.Model
 	scrollBody
-	// following keeps the newest line in view until the person scrolls up.
-	following bool
-	// ticking is whether a tick is on its way, so that a second timer never starts.
-	ticking bool
-	// replies are the rendered replies of finished turns by sequence, because rendering markdown
-	// is slow and a finished turn never changes. They are for builtWidth.
-	replies map[int][]string
-	// builtVersion and builtWidth are the loop's version and the width the lines were drawn at, so that
-	// nothing is wrapped again until one changes. A version of -1 means they were not drawn yet.
+	following    bool
+	ticking      bool
+	replies      map[int][]string
 	builtVersion int
 	builtWidth   int
 }
@@ -55,7 +40,6 @@ func newChatScreen(selection plugin.Selection, loop *turnLoop, readOnly func(nam
 	input := textinput.New()
 	input.Prompt = "> "
 	input.Placeholder = "Message the watcher"
-	// A static cursor needs no timer, so the input starts no background commands.
 	input.Cursor.SetMode(cursor.CursorStatic)
 	screen := &chatScreen{
 		selection: selection, loop: loop, readOnly: readOnly, input: input,
@@ -67,7 +51,6 @@ func newChatScreen(selection plugin.Selection, loop *turnLoop, readOnly func(nam
 
 func (screen *chatScreen) Init() tea.Cmd { return screen.startTicking() }
 
-// startTicking starts the timer when the loop has work and none is running.
 func (screen *chatScreen) startTicking() tea.Cmd {
 	if screen.ticking || !screen.loop.hasWork() {
 		return nil
@@ -76,8 +59,6 @@ func (screen *chatScreen) startTicking() tea.Cmd {
 	return tea.Tick(chatRefresh, func(time.Time) tea.Msg { return chatTick{} })
 }
 
-// Update ignores messages that are not its own, because screens are given every message that the
-// host does not handle.
 func (screen *chatScreen) Update(message tea.Msg) (plugin.Screen, tea.Cmd) {
 	next, command := screen.update(message)
 	if next == nil {
@@ -112,7 +93,6 @@ func (screen *chatScreen) handleKey(message tea.KeyMsg) (plugin.Screen, tea.Cmd)
 		return screen, nil
 	}
 	if !screen.Typing() {
-		// The host handles the other keys, such as q and the arrows, until enter asks for the input.
 		if key == "enter" {
 			screen.input.Focus()
 		}
@@ -135,20 +115,15 @@ func (screen *chatScreen) handleKey(message tea.KeyMsg) (plugin.Screen, tea.Cmd)
 	return screen, command
 }
 
-// refresh redraws the lines from the loop's state when it or the width changed since they were last
-// drawn, and stays at the bottom while following. Replies of turns that the loop no longer keeps
-// are forgotten, so the cache does not outgrow the conversation.
 func (screen *chatScreen) refresh() {
 	if screen.builtVersion != screen.loop.currentVersion() || screen.builtWidth != screen.width {
 		screen.rebuild()
 	}
-	// The height changes how many lines fit, so the bottom is found again even when nothing was drawn.
 	if screen.following {
 		screen.viewport.Offset = max(len(screen.lines)-screen.rows(), 0)
 	}
 }
 
-// rebuild wraps the conversation again and clears what depended on the old width.
 func (screen *chatScreen) rebuild() {
 	if screen.builtWidth != screen.width {
 		screen.replies = map[int][]string{}
@@ -160,7 +135,6 @@ func (screen *chatScreen) rebuild() {
 	screen.builtVersion, screen.builtWidth = state.version, screen.width
 }
 
-// View adopts the size it is drawn at, which wraps everything again when the width changed.
 func (screen *chatScreen) View(width, height int) string {
 	screen.width, screen.height = width, height
 	screen.input.Width = max(width-ansi.StringWidth(screen.input.Prompt)-1, 1)
@@ -184,8 +158,6 @@ func (screen *chatScreen) dropRepliesOfForgottenTurns(kept []turn) {
 	}
 }
 
-// Typing is whether the input has the keyboard, so the host leaves it the keys that would move the
-// focus or quit.
 func (screen *chatScreen) Typing() bool { return screen.input.Focused() }
 
 func (screen *chatScreen) Help() []string {
@@ -195,8 +167,6 @@ func (screen *chatScreen) Help() []string {
 	return []string{"enter", "message", "↑/↓", "scroll"}
 }
 
-// conversationLines draws the turns oldest first, then the messages still waiting, then what the
-// watcher is doing. Entries are separated by one blank line.
 func (screen *chatScreen) conversationLines(state conversation) []string {
 	var entries [][]string
 	for index := len(state.turns) - 1; index >= 0; index-- {
@@ -232,8 +202,6 @@ func (screen *chatScreen) conversationLines(state conversation) []string {
 	return lines
 }
 
-// worthShowing is false for a turn that only found nothing to do after events, which would fill
-// the chat with turns nobody asked for.
 func (screen *chatScreen) worthShowing(finished turn) bool {
 	if len(finished.messages) > 0 || finished.failure != "" || len(screen.actingToolUses(finished)) > 0 {
 		return true
@@ -256,7 +224,6 @@ func chatHeader(speaker, when string) string {
 	return ui.BoldStyle.Render(speaker + " · " + when)
 }
 
-// entryIndent sets an entry's text in from its header, as rendered markdown is.
 const entryIndent = "  "
 
 // wrapped breaks text into indented lines that fit the width, without the escape codes that could
@@ -294,7 +261,6 @@ func (screen *chatScreen) watcherEntry(finished turn, when string) []string {
 	return entry
 }
 
-// toolUseLine is the tool's name and its input cut to fit, with a mark when the tool failed.
 func (screen *chatScreen) toolUseLine(use ToolUse) string {
 	failedMark := ""
 	if use.Failed {

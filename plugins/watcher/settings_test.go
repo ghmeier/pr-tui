@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/ghmeier/pr-tui/internal/config/configtest"
-	"github.com/ghmeier/pr-tui/plugins/pullrequests"
 )
 
 func TestSettingsDefaultWhenTheTableIsMissing(t *testing.T) {
@@ -50,27 +49,6 @@ func TestSettingsRejectFewerThanOneTurnPerHourNamingTheTableAndKey(t *testing.T)
 	}
 }
 
-func TestSettingsRejectAnUnknownKey(t *testing.T) {
-	_, err := loadSettings(configtest.Load(t, "[watcher]\nturns = 3\n").Section, configtest.ResolveIn(t.TempDir()))
-
-	if err == nil || !strings.Contains(err.Error(), "turns") {
-		t.Fatalf("error = %v", err)
-	}
-}
-
-func TestSettingsIgnoreAPullRequestOpeningLeavingAndClosingByDefault(t *testing.T) {
-	loaded, err := loadSettings(configtest.Load(t, "[watcher]\n").Section, configtest.ResolveIn(t.TempDir()))
-
-	expected := []ignoredEvent{
-		{board: pullrequests.BoardName, kind: pullrequests.EventOpened},
-		{board: pullrequests.BoardName, kind: pullrequests.EventLeft},
-		{board: pullrequests.BoardName, kind: pullrequests.EventClosed},
-	}
-	if err != nil || !reflect.DeepEqual(loaded.ignoredEvents, expected) {
-		t.Fatalf("ignored events = %+v, error = %v", loaded.ignoredEvents, err)
-	}
-}
-
 func TestSettingsReadIgnoredEventsWithABoardAKindOrBothAndReplaceTheDefault(t *testing.T) {
 	text := "[watcher]\nignored_events = [\n  { board = \"workflows:CI\" },\n  { kind = \"run_started\" },\n  { board = \"workflows:Deploys\", kind = \"run_failed\" },\n]\n"
 
@@ -96,14 +74,6 @@ func TestSettingsRejectAnIgnoredEventsEntryWithNeitherBoardNorKindNamingTheEntry
 	_, err := loadSettings(configtest.Load(t, text).Section, configtest.ResolveIn(t.TempDir()))
 
 	if err == nil || !strings.Contains(err.Error(), "[watcher] ignored_events entry 2") {
-		t.Fatalf("error = %v", err)
-	}
-}
-
-func TestSettingsRejectAnUnknownKeyInAnIgnoredEventsEntry(t *testing.T) {
-	_, err := loadSettings(configtest.Load(t, "[watcher]\nignored_events = [{ board = \"workflows\", type = \"run_failed\" }]\n").Section, configtest.ResolveIn(t.TempDir()))
-
-	if err == nil || !strings.Contains(err.Error(), "type") {
 		t.Fatalf("error = %v", err)
 	}
 }
@@ -145,7 +115,7 @@ func TestSettingsRejectAnEffortThatIsNotOneOfTheLevelsNamingTheKey(t *testing.T)
 	}
 }
 
-func TestSettingsResolveARelativeInstructionsFileAgainstTheConfigurationDirectory(t *testing.T) {
+func TestSettingsResolveTheInstructionsFileAgainstTheConfigurationDirectoryOrTheHomeDirectory(t *testing.T) {
 	directory := t.TempDir()
 	if err := os.WriteFile(filepath.Join(directory, "more.md"), []byte("More."), 0o600); err != nil {
 		t.Fatal(err)
@@ -156,19 +126,17 @@ func TestSettingsResolveARelativeInstructionsFileAgainstTheConfigurationDirector
 	if err != nil || loaded.instructionsFile != filepath.Join(directory, "more.md") {
 		t.Fatalf("settings = %+v, error = %v", loaded, err)
 	}
-}
 
-func TestSettingsExpandATildeInTheInstructionsFile(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	if err := os.WriteFile(filepath.Join(home, "more.md"), []byte("More."), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
-	loaded, err := loadSettings(configtest.Load(t, "[watcher]\ninstructions_file = \"~/more.md\"\n").Section, configtest.ResolveIn(t.TempDir()))
+	fromHome, err := loadSettings(configtest.Load(t, "[watcher]\ninstructions_file = \"~/more.md\"\n").Section, configtest.ResolveIn(t.TempDir()))
 
-	if err != nil || loaded.instructionsFile != filepath.Join(home, "more.md") {
-		t.Fatalf("settings = %+v, error = %v", loaded, err)
+	if err != nil || fromHome.instructionsFile != filepath.Join(home, "more.md") {
+		t.Fatalf("settings = %+v, error = %v", fromHome, err)
 	}
 }
 

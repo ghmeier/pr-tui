@@ -16,8 +16,6 @@ import (
 	"github.com/ghmeier/pr-tui/plugins/pullrequests/pullrequeststest"
 )
 
-// liveWatcher is the pull request board and the Watcher board running together over a fake
-// provider, with the tools served.
 type liveWatcher struct {
 	t        *testing.T
 	provider *fakeProvider
@@ -30,15 +28,11 @@ type liveWatcher struct {
 	tidy     pullrequests.PullRequest
 }
 
-// startWatcher runs both boards, with turns that start a millisecond after the first event. The
-// extra plugins run beside them.
 func startWatcher(t *testing.T, watcherSettings string, extras ...plugin.Plugin) *liveWatcher {
 	t.Helper()
 	return startWatcherWithPlugins(t, watcherSettings, nil, extras...)
 }
 
-// startWatcherWithPlugins is startWatcher with more plugins switched on by name, for plugins that
-// are already registered, and with the tables that those plugins read in watcherSettings.
 func startWatcherWithPlugins(t *testing.T, watcherSettings string, registeredNames []string, extras ...plugin.Plugin) *liveWatcher {
 	t.Helper()
 	original := settleDelay
@@ -76,20 +70,17 @@ func startWatcherWithPlugins(t *testing.T, watcherSettings string, registeredNam
 	return live
 }
 
-// press sends the keys in order.
 func (live *liveWatcher) press(keys ...string) {
 	for _, key := range keys {
 		live.program.Send(plugintest.KeyMessage(key))
 	}
 }
 
-// waitFor waits until the screen shows the text.
 func (live *liveWatcher) waitFor(text string) {
 	live.t.Helper()
 	live.observed.WaitForScreen(live.t, text)
 }
 
-// waitUntilGone waits until the screen no longer shows the text.
 func (live *liveWatcher) waitUntilGone(text string) {
 	live.t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
@@ -101,33 +92,27 @@ func (live *liveWatcher) waitUntilGone(text string) {
 	}
 }
 
-// showWatcher moves from the pull request board to the Watcher tab, where the chat has the focus
-// but is not typing.
 func (live *liveWatcher) showWatcher() {
 	live.press("tab")
 	live.waitFor(summaryHeader)
 	live.waitFor("Message the watcher")
 }
 
-// focusSuggestions leaves the chat for the suggestions, whose keys then apply.
 func (live *liveWatcher) focusSuggestions() {
 	live.press("right")
 }
 
-// showPullRequests moves back to the pull request board.
 func (live *liveWatcher) showPullRequests() {
 	live.press("shift+tab")
 	live.waitFor(live.signIn.Title)
 }
 
-// wakeWith publishes a pull request event, which starts a turn.
 func (live *liveWatcher) wakeWith(kind string) plugin.Event {
 	event := plugin.Event{Board: pullrequests.BoardName, RowKey: live.signIn.URL, Kind: kind, Summary: "storefront #1: " + kind}
 	live.publish(event)
 	return event
 }
 
-// waitForEvent waits until an event of the kind is published.
 func (live *liveWatcher) waitForEvent(kind string) {
 	live.t.Helper()
 	deadline := time.After(5 * time.Second)
@@ -159,14 +144,10 @@ func (live *liveWatcher) suggest(action, reason string) (string, bool) {
 	return live.client.Call(live.t, "suggest", map[string]any{"pull_request": live.signIn.URL, "action": action, "reason": reason})
 }
 
-// summaryHeader is a column header that only the Watcher board draws. The words "Pull request" are
-// no sign of it, because the pull request board's tab says "Pull requests".
 const summaryHeader = "Summary"
 
-// pausedRowText is part of the row that says waking is paused.
 const pausedRowText = "Press p to resume"
 
-// say starts typing in the chat, types the text, sends it, and stops typing.
 func (live *liveWatcher) say(text string) {
 	live.press("enter")
 	for _, character := range text {
@@ -176,10 +157,8 @@ func (live *liveWatcher) say(text string) {
 	live.press("esc")
 }
 
-// actingToolUse is a call of a tool that changes something, which the chat shows.
 var actingToolUse = ToolUse{Name: "enable_auto_merge", Input: `{"pull_request":"https://example.test/pull/1"}`}
 
-// readOnlyToolUse is a call of a tool that only reads, which the chat leaves out.
 var readOnlyToolUse = ToolUse{Name: "list_pull_requests"}
 
 func TestMessageTypedInTheChatStartsATurnAtOnceEvenWhenTheHourlyCapIsReached(t *testing.T) {
@@ -201,9 +180,14 @@ func TestMessageTypedInTheChatStartsATurnAtOnceEvenWhenTheHourlyCapIsReached(t *
 	}
 }
 
-func TestEnterInTheChatStartsTypingWithoutSending(t *testing.T) {
+func TestEnterInTheChatStartsTypingWithoutSendingAndLettersBeforeItAreNotTyped(t *testing.T) {
 	live := startWatcher(t, "")
 	live.showWatcher()
+	live.press("z", "x", "y")
+	live.waitFor("Message the watcher")
+	if screen := live.observed.Screen(); strings.Contains(screen, "> zxy") {
+		t.Fatalf("the input took the letters:\n%s", screen)
+	}
 
 	live.press("enter")
 
@@ -234,18 +218,6 @@ func TestEscapeWhileTypingStopsTypingAndKeepsTheDraftUnsent(t *testing.T) {
 	live.waitFor("enter message")
 	live.waitFor("> draft")
 	live.assertNoTurn()
-}
-
-func TestLettersPressedWhileNotTypingDoNotReachTheChatInput(t *testing.T) {
-	live := startWatcher(t, "")
-	live.showWatcher()
-
-	live.press("z", "x", "y")
-
-	live.waitFor("Message the watcher")
-	if screen := live.observed.Screen(); strings.Contains(screen, "> zxy") {
-		t.Fatalf("the input took the letters:\n%s", screen)
-	}
 }
 
 func TestBlankMessageInTheChatSendsNothing(t *testing.T) {
@@ -377,7 +349,6 @@ func TestSuggestionLongerThanThePaneWrapsInsteadOfBeingCut(t *testing.T) {
 	live.waitFor("now.")
 }
 
-// lineContaining is the first line of the screen with the text.
 func lineContaining(t *testing.T, screen, text string) string {
 	t.Helper()
 	for _, line := range strings.Split(screen, "\n") {
@@ -428,10 +399,15 @@ func TestSuggestAddsARowAndAMarkOnThePullRequestAndAnEventClearsBoth(t *testing.
 	live.waitUntilGone("Suggests: merge")
 	live.showPullRequests()
 	live.waitUntilGone(suggestionMark)
+
+	live.suggest("merge", "Approved and CI passed.")
+	live.waitFor(suggestionMark)
+	live.publish(plugin.Event{Board: pullrequests.BoardName, RowKey: live.signIn.URL, Kind: pullrequests.EventLeft, Summary: "storefront #1: merged or closed"})
+
+	live.showWatcher()
+	live.waitUntilGone("Suggests: merge")
 }
 
-// departedPullRequest is a pull request that is no longer on the board, by the viewer unless the
-// change says otherwise.
 func (live *liveWatcher) departedPullRequest(change func(*pullrequests.PullRequest)) pullrequests.Row {
 	pullRequest := live.signIn
 	pullRequest.Number = 9
@@ -466,6 +442,10 @@ func TestMergedPullRequestOfTheTiersWakesTheWatcherAfterItLeftTheBoard(t *testin
 	if !strings.Contains(prompt, pullrequests.EventMerged+" "+merged.PullRequest.Title) {
 		t.Fatalf("prompt = %q", prompt)
 	}
+
+	live.publishAbout(merged, pullrequests.EventLeft)
+
+	live.assertNoTurn()
 }
 
 func TestMergedPullRequestOutsideTheTiersDoesNotWakeTheWatcher(t *testing.T) {
@@ -475,25 +455,6 @@ func TestMergedPullRequestOutsideTheTiersDoesNotWakeTheWatcher(t *testing.T) {
 	live.publishAbout(merged, pullrequests.EventMerged)
 
 	live.assertNoTurn()
-}
-
-func TestPullRequestThatLeftWithoutAKnownOutcomeDoesNotWakeTheWatcher(t *testing.T) {
-	live := startWatcher(t, "")
-
-	live.publishAbout(live.departedPullRequest(nil), pullrequests.EventLeft)
-
-	live.assertNoTurn()
-}
-
-func TestEventForAPullRequestThatLeftClearsItsSuggestion(t *testing.T) {
-	live := startWatcher(t, "")
-	live.suggest("merge", "Approved and CI passed.")
-	live.waitFor(suggestionMark)
-
-	live.publish(plugin.Event{Board: pullrequests.BoardName, RowKey: live.signIn.URL, Kind: pullrequests.EventLeft, Summary: "storefront #1: merged or closed"})
-
-	live.showWatcher()
-	live.waitUntilGone("Suggests: merge")
 }
 
 func TestEventForAnotherPullRequestLeavesTheSuggestionAlone(t *testing.T) {
@@ -547,39 +508,24 @@ func TestEnterOnASuggestionShowsItsReason(t *testing.T) {
 	live.waitFor(live.signIn.URL)
 }
 
-func TestWOnAPullRequestWithASuggestionShowsItsReason(t *testing.T) {
+func TestWOnAPullRequestShowsEverySuggestionOfItAndIsNotOfferedWithoutOne(t *testing.T) {
 	live := startWatcher(t, "")
+	live.press("w")
+	live.showWatcher()
+	if screen := live.observed.Screen(); strings.Contains(screen, "watcher suggestion") || strings.Contains(screen, live.signIn.URL) {
+		t.Fatalf("screen = %s", screen)
+	}
+	live.showPullRequests()
+	live.suggest("ready", "The draft is complete.")
 	live.suggest("merge", "Approved, and every comment is answered.")
 	live.waitFor(suggestionMark)
 	live.waitFor("watcher suggestion")
 
 	live.press("w")
 
+	live.waitFor("The draft is complete.")
 	live.waitFor("every comment is answered")
 	live.waitFor(live.signIn.URL)
-}
-
-func TestWIsNotOfferedOnAPullRequestWithoutASuggestion(t *testing.T) {
-	live := startWatcher(t, "")
-
-	live.press("w")
-	live.showWatcher()
-
-	if screen := live.observed.Screen(); strings.Contains(screen, "watcher suggestion") || strings.Contains(screen, live.signIn.URL) {
-		t.Fatalf("screen = %s", screen)
-	}
-}
-
-func TestWShowsBothTheReadyAndTheMergeSuggestionOfAPullRequest(t *testing.T) {
-	live := startWatcher(t, "")
-	live.suggest("ready", "The draft is complete.")
-	live.suggest("merge", "Approved and CI passed.")
-	live.waitFor(suggestionMark)
-
-	live.press("w")
-
-	live.waitFor("The draft is complete.")
-	live.waitFor("Approved and CI passed.")
 }
 
 func TestSuggestForAPullRequestNotOnTheBoardIsAToolError(t *testing.T) {
@@ -606,19 +552,7 @@ func TestSuggestWithAnotherActionIsAToolError(t *testing.T) {
 	}
 }
 
-func TestEventAboutAPullRequestOutsideTheWatchersTiersDoesNotWakeIt(t *testing.T) {
-	live := startWatcher(t, "tiers = [\"my_drafts\"]\n")
-
-	live.wakeWith(pullrequests.EventCIFailed)
-
-	select {
-	case prompt := <-live.provider.prompts:
-		t.Fatalf("a turn started for a pull request outside the tiers: %q", prompt)
-	case <-time.After(200 * time.Millisecond):
-	}
-}
-
-func TestEventAboutAPullRequestInsideTheWatchersTiersWakesIt(t *testing.T) {
+func TestEventAboutAPullRequestWakesTheWatcherOnlyInsideItsTiers(t *testing.T) {
 	live := startWatcher(t, "tiers = [\"my_awaiting_review\"]\n")
 
 	event := live.wakeWith(pullrequests.EventCIFailed)
@@ -626,6 +560,10 @@ func TestEventAboutAPullRequestInsideTheWatchersTiersWakesIt(t *testing.T) {
 	if prompt := live.nextPrompt(); !strings.Contains(prompt, event.Summary) {
 		t.Fatalf("prompt = %q", prompt)
 	}
+
+	live.publishAbout(live.departedPullRequest(func(pullRequest *pullrequests.PullRequest) { pullRequest.Author = "someone-else" }), pullrequests.EventCIFailed)
+
+	live.assertNoTurn()
 }
 
 func TestEventAboutAPullRequestThatLeftTheBoardIsDroppedButASessionReplyStillWakes(t *testing.T) {

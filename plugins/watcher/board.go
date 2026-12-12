@@ -7,42 +7,31 @@ import (
 	"github.com/ghmeier/pr-tui/internal/ui"
 )
 
-// BoardName is the name of the board of suggestions, for plugins that add to it.
 const BoardName = pluginName
 
-// chatBoardName is the name of the board whose pane is the chat.
 const chatBoardName = pluginName + "_chat"
 
-// tabTitle is the title of the tab that the chat and the suggestions share.
 const tabTitle = "Watcher"
 
-// The sections of the board, which Board.Section ranks from first to last.
 const (
 	sectionPause = iota
 	sectionSuggestions
 )
 
-// suggestionRow is a suggestion as a row of the board.
 type suggestionRow struct{ suggestion }
 
 func (row suggestionRow) Key() string { return "suggestion-" + row.action + "-" + row.url }
 
-// pausedRow is the single row that says waking is paused. The board has no status of its own for
-// it, and a row stays in view until the person resumes.
 type pausedRow struct{ since time.Time }
 
 func (pausedRow) Key() string { return "paused" }
 
-// watcherBoard is what the Watcher tab shows: the suggestions board, which also says whether waking is
-// paused, and beside it the chat, the conversation with the watcher.
 type watcherBoard struct {
 	loop        *turnLoop
 	suggestions *suggestionBook
-	// readOnly says whether the named tool only reads, so the chat can leave out its calls.
-	readOnly func(name string) bool
+	readOnly    func(name string) bool
 }
 
-// load lists the rows. It runs on a background goroutine, which is why the suggestions are locked.
 func (board *watcherBoard) load() ([]plugin.Row, error) {
 	var rows []plugin.Row
 	if paused, since := board.loop.pauseState(); paused {
@@ -62,7 +51,6 @@ func section(row plugin.Row) int {
 	return sectionSuggestions
 }
 
-// chatSpec is the chat pane, which takes two thirds of the tab's width.
 func (board *watcherBoard) chatSpec() plugin.Board {
 	return plugin.Board{
 		Name:   chatBoardName,
@@ -75,7 +63,6 @@ func (board *watcherBoard) chatSpec() plugin.Board {
 	}
 }
 
-// suggestionsSpec is the board of suggestions, which takes one third of the tab's width.
 func (board *watcherBoard) suggestionsSpec() plugin.Board {
 	return plugin.Board{
 		Name:    BoardName,
@@ -132,8 +119,6 @@ func timeOf(row plugin.Row) time.Time {
 	return time.Time{}
 }
 
-// view opens the screen for a suggestion. The paused row has nothing more to show, and
-// an empty board has no row.
 func (board *watcherBoard) view(selection plugin.Selection) plugin.Effect {
 	switch row := selection.Row.(type) {
 	case suggestionRow:

@@ -10,7 +10,7 @@ import (
 
 func TestStoreLoadsEventsRecordedByAnotherStoreOnTheSameFile(t *testing.T) {
 	path := databasePathIn(t)
-	recorded := plugin.Event{Board: "pull_requests", RowKey: "storefront#12", Kind: "ci_failed", Summary: "CI failed", Detail: "lint step", Time: time.Now()}
+	recorded := plugin.Event{Board: "pull_requests", RowKey: "storefront#12", Kind: "ci_failed", Summary: "CI failed", Detail: "lint step", Actor: "reviewer", Time: time.Now()}
 	if err := openedStore(t, path).record([]plugin.Event{recorded}); err != nil {
 		t.Fatal(err)
 	}
@@ -21,7 +21,7 @@ func TestStoreLoadsEventsRecordedByAnotherStoreOnTheSameFile(t *testing.T) {
 		t.Fatalf("loaded = %+v, error = %v", loaded, err)
 	}
 	if got := loaded[0]; got.Board != recorded.Board || got.RowKey != recorded.RowKey || got.Kind != recorded.Kind ||
-		got.Summary != recorded.Summary || got.Detail != recorded.Detail || !got.Time.Equal(recorded.Time) {
+		got.Summary != recorded.Summary || got.Detail != recorded.Detail || got.Actor != recorded.Actor || !got.Time.Equal(recorded.Time) {
 		t.Fatalf("loaded %+v, expected %+v", got.Event, recorded)
 	}
 }
@@ -39,20 +39,6 @@ func TestStoreSharesNewEventsBetweenStoresOpenAtTheSameTime(t *testing.T) {
 
 	loaded, err := first.latest(10)
 	if err != nil || len(loaded) != 2 || loaded[0].Summary != "from the second" {
-		t.Fatalf("loaded = %+v, error = %v", loaded, err)
-	}
-}
-
-func TestStoreKeepsWhoDidIt(t *testing.T) {
-	recorded := plugin.Event{Kind: "commented", Actor: "reviewer", Summary: "storefront #12: reviewer commented", Time: time.Now()}
-	history := openedStore(t, databasePathIn(t))
-	if err := history.record([]plugin.Event{recorded}); err != nil {
-		t.Fatal(err)
-	}
-
-	loaded, err := history.latest(10)
-
-	if err != nil || len(loaded) != 1 || loaded[0].Actor != recorded.Actor {
 		t.Fatalf("loaded = %+v, error = %v", loaded, err)
 	}
 }

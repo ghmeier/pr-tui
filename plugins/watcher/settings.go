@@ -17,48 +17,36 @@ const (
 	defaultMaxTurnsPerHour = 30
 )
 
-// ignoredEvent matches events by board and kind. An empty field matches every value.
 type ignoredEvent struct {
 	board string
 	kind  string
 }
 
-// matches says whether the event is on the ignored board and of the ignored kind.
 func (ignored ignoredEvent) matches(event plugin.Event) bool {
 	return (ignored.board == "" || ignored.board == event.Board) && (ignored.kind == "" || ignored.kind == event.Kind)
 }
 
-// defaultIgnoredEvents are a pull request appearing, leaving before it is known whether it was
-// merged or closed, and being closed without merging.
 var defaultIgnoredEvents = []ignoredEvent{
 	{board: pullrequests.BoardName, kind: pullrequests.EventOpened},
 	{board: pullrequests.BoardName, kind: pullrequests.EventLeft},
 	{board: pullrequests.BoardName, kind: pullrequests.EventClosed},
 }
 
-// efforts are the values that [watcher] effort accepts besides leaving it out.
 var efforts = []string{"low", "medium", "high", "xhigh", "max"}
 
-// defaultTiers are the tiers the watcher acts on until the table sets them, which are the ones agents
-// may change by default.
 var defaultTiers = pullrequests.DefaultAgentTierNames()
 
 type settings struct {
-	providerName    string
-	model           string
-	effort          string
-	maxTurnsPerHour int
-	// tiers are the pull request tiers the watcher acts on and wakes for.
-	tiers []string
-	// ignoredEvents are the events that never wake the watcher.
-	ignoredEvents []ignoredEvent
-	// instructionsFile is the absolute path of the file with more instructions, or empty.
+	providerName     string
+	model            string
+	effort           string
+	maxTurnsPerHour  int
+	tiers            []string
+	ignoredEvents    []ignoredEvent
 	instructionsFile string
 	instructions     string
 }
 
-// loadSettings reads the [watcher] table. The table is optional. A relative instructions_file is
-// found from the directory of the configuration file.
 func loadSettings(decodeSection func(name string, target any) error, resolvePath func(path string) (string, error)) (settings, error) {
 	var section struct {
 		Provider        string    `toml:"provider"`
@@ -125,7 +113,6 @@ func loadSettings(decodeSection func(name string, target any) error, resolvePath
 	return loaded, nil
 }
 
-// instructionsPath resolves the path and checks that the file is there.
 func instructionsPath(path string, resolvePath func(path string) (string, error)) (string, error) {
 	expanded, err := resolvePath(path)
 	if err != nil {

@@ -12,12 +12,9 @@ import (
 
 	"github.com/ghmeier/pr-tui/internal/plugin"
 
-	// The driver is pure Go, because releases are built without cgo.
 	_ "modernc.org/sqlite"
 )
 
-// eventRow is a stored event as a row of the board. The database id makes its key unique, because
-// two events can be about the same row at the same moment.
 type eventRow struct {
 	plugin.Event
 	id int64
@@ -25,8 +22,6 @@ type eventRow struct {
 
 func (row eventRow) Key() string { return strconv.FormatInt(row.id, 10) }
 
-// store keeps events in a SQLite file that several prs processes may share. Its methods block on
-// the file, so they are only for background goroutines.
 type store struct {
 	database *sql.DB
 }
@@ -44,21 +39,13 @@ CREATE TABLE IF NOT EXISTS events (
 CREATE INDEX IF NOT EXISTS events_time ON events (time);
 `
 
-// addedColumns are the columns added to the table after it was first made. They are added to every
-// database, new or old, that lacks them.
 var addedColumns = []string{
 	"actor TEXT NOT NULL DEFAULT ''",
 	"source_id TEXT NOT NULL DEFAULT ''",
 }
 
-// sourceIDIndex keeps an event that a source reports again, such as by two prs processes that
-// poll the same feed, from being stored twice. An ID only has to be unique within its board.
-// Events without a source ID are never repeats. It is created after the columns are added, because
-// an older database lacks the column until then.
 const sourceIDIndex = `CREATE UNIQUE INDEX IF NOT EXISTS events_board_source_id ON events (board, source_id) WHERE source_id != ''`
 
-// addMissingColumns adds each column an older database lacks. Another process may add one between
-// the check and the ALTER TABLE, so a duplicate column error after a negative check is ignored.
 func addMissingColumns(database *sql.DB) error {
 	for _, column := range addedColumns {
 		name, _, _ := strings.Cut(column, " ")
@@ -76,7 +63,6 @@ func addMissingColumns(database *sql.DB) error {
 	return nil
 }
 
-// prepareSchema creates the table and brings a database made by an older version up to date.
 func prepareSchema(database *sql.DB) error {
 	if _, err := database.Exec(schema); err != nil {
 		return err
@@ -109,7 +95,6 @@ func openStore(path string) (*store, error) {
 	return &store{database: database}, nil
 }
 
-// record adds the events in one transaction, in the order given.
 func (history *store) record(batch []plugin.Event) error {
 	transaction, err := history.database.Begin()
 	if err != nil {
@@ -133,26 +118,20 @@ func (history *store) record(batch []plugin.Event) error {
 	return transaction.Commit()
 }
 
-// latest returns the newest events, newest first.
 func (history *store) latest(limit int) ([]eventRow, error) {
 	return history.search(searchFilter{limit: limit})
 }
 
-// searchFilter narrows a search. Every field is optional except the limit.
 type searchFilter struct {
-	// words must each appear in the summary or the detail; the match ignores case for the letters A to Z only.
 	words []string
 	board string
 	kind  string
-	// since is the earliest time to return; zero means no limit.
 	since time.Time
 	limit int
 }
 
-// likeEscaper makes a word match itself literally inside a LIKE pattern.
 var likeEscaper = strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`)
 
-// search returns the matching events, newest first.
 func (history *store) search(filter searchFilter) ([]eventRow, error) {
 	var conditions []string
 	var arguments []any
@@ -198,7 +177,6 @@ func (history *store) search(filter searchFilter) ([]eventRow, error) {
 	return found, rows.Err()
 }
 
-// prune deletes the events older than the given time.
 func (history *store) prune(before time.Time) error {
 	_, err := history.database.Exec("DELETE FROM events WHERE time < ?", before.UnixNano())
 	return err

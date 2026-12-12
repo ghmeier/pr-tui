@@ -12,7 +12,6 @@ import (
 	"github.com/ghmeier/pr-tui/internal/plugin/plugintest"
 )
 
-// searchClient serves the tools of a host whose database holds the events.
 func searchClient(t *testing.T, events ...plugin.Event) *plugintest.ToolClient {
 	t.Helper()
 	path := databasePathIn(t)
@@ -27,7 +26,6 @@ func searchClient(t *testing.T, events ...plugin.Event) *plugintest.ToolClient {
 	return plugintest.ServeTools(t, host.ToolServerURL(), host.Model())
 }
 
-// summariesFound calls search_events and returns the summaries of the events it returns.
 func summariesFound(t *testing.T, client *plugintest.ToolClient, arguments map[string]any) []string {
 	t.Helper()
 	text, failed := client.Call(t, "search_events", arguments)
@@ -67,15 +65,16 @@ func TestSearchEventsLooksInTheDetailAndTakesPercentSignsLiterally(t *testing.T)
 }
 
 func TestSearchEventsFiltersByBoardAndKind(t *testing.T) {
-	wanted := plugin.Event{Board: "pull_requests", Kind: "ci_failed", Summary: "wanted", Time: time.Now()}
+	wanted := plugin.Event{Board: "pull_requests", Kind: "ci_failed", Actor: "reviewer", Summary: "wanted", Time: time.Now()}
 	otherBoard := plugin.Event{Board: "workflows", Kind: "ci_failed", Summary: "other board", Time: time.Now()}
 	otherKind := plugin.Event{Board: "pull_requests", Kind: "merged", Summary: "other kind", Time: time.Now()}
 	client := searchClient(t, wanted, otherBoard, otherKind)
 
-	found := summariesFound(t, client, map[string]any{"board": wanted.Board, "kind": wanted.Kind})
+	text, failed := client.Call(t, "search_events", map[string]any{"board": wanted.Board, "kind": wanted.Kind})
 
-	if len(found) != 1 || found[0] != wanted.Summary {
-		t.Fatalf("found = %v, expected only %q", found, wanted.Summary)
+	var found []foundEvent
+	if err := json.Unmarshal([]byte(text), &found); failed || err != nil || len(found) != 1 || found[0].Summary != wanted.Summary || found[0].Actor != wanted.Actor {
+		t.Fatalf("search_events = %q, failed = %v, err = %v, expected only %q by %q", text, failed, err, wanted.Summary, wanted.Actor)
 	}
 }
 
@@ -114,17 +113,5 @@ func TestSearchEventsRejectsASinceThatIsNotRFC3339NamingTheField(t *testing.T) {
 
 	if !failed || !strings.Contains(text, "since") {
 		t.Fatalf("search_events = %q, failed = %v", text, failed)
-	}
-}
-
-func TestSearchEventsReturnsWhoDidIt(t *testing.T) {
-	recorded := plugin.Event{Kind: "commented", Actor: "reviewer", Summary: "reviewer commented", Time: time.Now()}
-	client := searchClient(t, recorded)
-
-	text, failed := client.Call(t, "search_events", map[string]any{})
-
-	var found []foundEvent
-	if err := json.Unmarshal([]byte(text), &found); failed || err != nil || len(found) != 1 || found[0].Actor != recorded.Actor {
-		t.Fatalf("search_events = %q, failed = %v, err = %v", text, failed, err)
 	}
 }

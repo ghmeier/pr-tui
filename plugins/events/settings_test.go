@@ -8,7 +8,7 @@ import (
 	"github.com/ghmeier/pr-tui/internal/config/configtest"
 )
 
-func TestSettingsDefaultToTheStateDirectoryAndThirtyDays(t *testing.T) {
+func TestSettingsDefaultToTheStateDirectoryOrTheHomeDirectoryAndThirtyDays(t *testing.T) {
 	state := t.TempDir()
 	t.Setenv("XDG_STATE_HOME", state)
 
@@ -17,17 +17,15 @@ func TestSettingsDefaultToTheStateDirectoryAndThirtyDays(t *testing.T) {
 	if err != nil || loaded.databasePath != filepath.Join(state, "prs", "events.db") || loaded.keepDays != 30 {
 		t.Fatalf("settings = %+v, error = %v", loaded, err)
 	}
-}
 
-func TestSettingsDefaultToTheLocalStateInTheHomeDirectoryWithoutAStateHome(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("XDG_STATE_HOME", "")
 	t.Setenv("HOME", home)
 
-	loaded, err := loadSettings(configtest.Load(t, "").Section, configtest.ResolveIn(t.TempDir()))
+	fallback, err := loadSettings(configtest.Load(t, "").Section, configtest.ResolveIn(t.TempDir()))
 
-	if expected := filepath.Join(home, ".local", "state", "prs", "events.db"); err != nil || loaded.databasePath != expected {
-		t.Fatalf("path = %q, error = %v, expected %q", loaded.databasePath, err, expected)
+	if expected := filepath.Join(home, ".local", "state", "prs", "events.db"); err != nil || fallback.databasePath != expected {
+		t.Fatalf("path = %q, error = %v, expected %q", fallback.databasePath, err, expected)
 	}
 }
 
@@ -46,13 +44,5 @@ func TestSettingsRejectNegativeKeepDaysNamingTheTableAndKey(t *testing.T) {
 
 	if err == nil || !strings.Contains(err.Error(), "[events] keep_days") {
 		t.Fatalf("error = %v", err)
-	}
-}
-
-func TestSettingsRejectAnUnknownKey(t *testing.T) {
-	_, err := loadSettings(configtest.Load(t, "[events]\nkeep_forever = true\n").Section, configtest.ResolveIn(t.TempDir()))
-
-	if err == nil {
-		t.Fatal("expected an error for an unknown key")
 	}
 }

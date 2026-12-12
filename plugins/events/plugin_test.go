@@ -19,12 +19,10 @@ import (
 	"github.com/ghmeier/pr-tui/internal/ui"
 )
 
-// itemRow is a row of the board that reports events.
 type itemRow string
 
 func (row itemRow) Key() string { return string(row) }
 
-// reporter is a plugin whose board reports an event for every row that appears.
 type reporter struct {
 	mutex sync.Mutex
 	items []plugin.Row
@@ -65,20 +63,16 @@ func (source *reporter) Setup(host *plugin.Host) error {
 	return nil
 }
 
-// databasePathIn is a database path in a directory that the test owns.
 func databasePathIn(t *testing.T) string {
 	t.Helper()
 	return filepath.Join(t.TempDir(), "events.db")
 }
 
-// configurationText enables the reporter and the events plugin, with the given database and the
-// extra lines in the [events] table.
 func configurationText(t *testing.T, databasePath, extraSettings string) string {
 	t.Helper()
 	return fmt.Sprintf("plugins = [\"reporter\", \"events\"]\n[events]\ndatabase = %q\n%s\n", databasePath, extraSettings)
 }
 
-// openedStore opens a store on the path and closes it when the test ends.
 func openedStore(t *testing.T, path string) *store {
 	t.Helper()
 	opened, err := openStore(path)
@@ -89,7 +83,6 @@ func openedStore(t *testing.T, path string) *store {
 	return opened
 }
 
-// printedAfterSetup sets up the plugin on the database and returns what the events board prints.
 func printedAfterSetup(t *testing.T, databasePath, extraSettings string) string {
 	t.Helper()
 	host, err := plugin.NewHost("config.toml", configtest.Load(t, configurationText(t, databasePath, extraSettings)), []plugin.Plugin{&reporter{}, &eventsPlugin{}})
@@ -103,8 +96,6 @@ func printedAfterSetup(t *testing.T, databasePath, extraSettings string) string 
 	return out.String()
 }
 
-// eventsAfterLoads loads the reporter's board with each of the counts of items in turn and returns
-// the lines that the events board prints.
 func eventsAfterLoads(t *testing.T, counts ...int) []string {
 	t.Helper()
 	source := &reporter{}

@@ -9,8 +9,6 @@ import (
 	"github.com/ghmeier/pr-tui/internal/plugin"
 )
 
-// fixedInstructions are added to the agent's system prompt ahead of the person's own. They name
-// the tiers of pull requests the agent may act on.
 func fixedInstructions(tiers []string) string {
 	scope := "- Act on no pull request, because none are in your tiers. Read pull requests only for context."
 	if len(tiers) > 0 {
@@ -30,9 +28,6 @@ func fixedInstructions(tiers []string) string {
 - End every turn with a summary: one line for each action you took, saying what you did and why, or only "Nothing to do" when you took none.`
 }
 
-// instructionsFor is the system prompt text for a turn: the fixed instructions, then the text of
-// the instructions file, then the person's own, leaving out what is empty. The file is read each
-// time, so an edit applies to the next turn.
 func instructionsFor(loaded settings) (string, error) {
 	parts := []string{fixedInstructions(loaded.tiers)}
 	if loaded.instructionsFile != "" {
@@ -52,8 +47,6 @@ func instructionsFor(loaded settings) (string, error) {
 	return strings.Join(present, "\n\n"), nil
 }
 
-// promptFor gives the time the turn starts, then what the person said, then the events, one line
-// each with its detail indented below. When events were dropped from a full queue, it says how many.
 func promptFor(now time.Time, events []plugin.Event, messages []string, droppedEvents int) string {
 	var prompt strings.Builder
 	fmt.Fprintf(&prompt, "The time is %s.\n\n", now.Format("2006-01-02 15:04:05 MST"))
@@ -78,8 +71,6 @@ func promptFor(now time.Time, events []plugin.Event, messages []string, droppedE
 	return prompt.String()
 }
 
-// eventTime formats when an event happened. An event from another day than the prompt's time, such
-// as one that appeared while prs was closed, also gives its date.
 func eventTime(at, now time.Time) string {
 	const dateLayout = "2006-01-02"
 	if at.Local().Format(dateLayout) == now.Local().Format(dateLayout) {

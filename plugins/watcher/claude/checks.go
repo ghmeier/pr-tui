@@ -10,8 +10,6 @@ func init() {
 	watcher.RegisterAdvice(suggestWatcher)
 }
 
-// Checks is claude on the PATH, which runs every turn. The watcher gives each turn its own tools
-// configuration, so Claude Code's own list of servers does not matter to it.
 func (*provider) Checks() []plugin.Check {
 	return []plugin.Check{{Title: "claude", Run: func() []plugin.Finding {
 		return []plugin.Finding{plugin.ProgramFinding("claude", plugin.Finding{
@@ -22,7 +20,6 @@ func (*provider) Checks() []plugin.Check {
 	}}}
 }
 
-// suggestWatcher offers the plugin to anyone who has claude.
 func suggestWatcher() []plugin.Finding {
 	if _, err := shell.LookPath("claude"); err != nil {
 		return nil
