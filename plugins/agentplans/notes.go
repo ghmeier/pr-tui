@@ -9,11 +9,8 @@ import (
 	"github.com/ghmeier/pr-tui/internal/shell"
 )
 
-// note is a note that apl log recorded about a document.
 type note struct {
-	// Hash is the commit that holds the note, which stays the same across refreshes.
-	Hash string
-	// Doc is the document's file, relative to the checkout's .apl directory.
+	Hash    string
 	Doc     string
 	Author  string
 	Written time.Time
@@ -30,8 +27,6 @@ type noteListing struct {
 	} `json:"entries"`
 }
 
-// notesIn runs apl log in the checkout at directory. An empty doc lists the notes of every
-// document. It may block, so it runs on a background goroutine.
 func notesIn(directory, doc string, limit int) ([]note, error) {
 	arguments := []string{"apl", "log"}
 	if doc != "" {

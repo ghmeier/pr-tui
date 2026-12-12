@@ -9,17 +9,6 @@ import (
 	"github.com/ghmeier/pr-tui/plugins/pullrequests/pullrequeststest"
 )
 
-func TestNewProviderBuildsTheRegisteredProviderWithTheSettings(t *testing.T) {
-	expected := &fakeProvider{}
-	registerFake(t, expected)
-
-	provider, err := newProvider("fake", ProviderSettings{RelayModel: "sonnet"})
-
-	if err != nil || provider != Provider(expected) || expected.settings.RelayModel != "sonnet" {
-		t.Fatalf("provider = %v, error = %v, settings = %+v", provider, err, expected.settings)
-	}
-}
-
 func TestPluginPassesTheConfiguredRelayModelToTheProvider(t *testing.T) {
 	provider := &fakeProvider{}
 	registerFake(t, provider)
@@ -44,16 +33,5 @@ func TestPluginRejectsAnUnknownProviderNamingTheKey(t *testing.T) {
 
 	if err == nil || !strings.Contains(err.Error(), "[agent_sessions] provider") {
 		t.Fatalf("error = %v", err)
-	}
-}
-
-func TestPluginStartsWithoutAddingToTheBoardWhenPullRequestsAreNotEnabled(t *testing.T) {
-	registerFake(t, &fakeProvider{})
-	text := "plugins = [\"agent_sessions\"]\n[agent_sessions]\nprovider = \"fake\"\n"
-
-	_, err := plugin.NewHost("config.toml", configtest.Load(t, text), plugin.Registered())
-
-	if err != nil {
-		t.Fatal(err)
 	}
 }

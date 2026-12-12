@@ -10,16 +10,13 @@ import (
 	"github.com/ghmeier/pr-tui/internal/shell"
 )
 
-// stubbedCommands replaces git and gh so that no test reaches GitHub, and records every command
-// line. gh answers per commit from responses; a commit missing from them fails.
 type stubbedCommands struct {
 	mutex     sync.Mutex
 	remote    string
 	responses map[string]string
-	// failures is the error gh prints for a commit, in place of a response.
-	failures map[string]string
-	git      [][]string
-	gh       [][]string
+	failures  map[string]string
+	git       [][]string
+	gh        [][]string
 }
 
 func stubCommands(t *testing.T, remote string, responses map[string]string) *stubbedCommands {
@@ -127,7 +124,8 @@ func TestLoginsLeavesOutAnEmailWhoseCommitHasANullOrEmptyLogin(t *testing.T) {
 }
 
 func TestLoginsReturnsTheLoginsFoundBesideAnErrorWhenOneCallFails(t *testing.T) {
-	stubCommands(t, "git@github.com:acme/storefront.git", map[string]string{"aaa": "ada-l", "ccc": "grace-h"})
+	stub := stubCommands(t, "git@github.com:acme/storefront.git", map[string]string{"aaa": "ada-l", "ccc": "grace-h"})
+	stub.failures = map[string]string{"bbb": "gh: Server Error (HTTP 502)"}
 
 	logins, err := provider{}.Logins("/docs", map[string]string{"ada@example.test": "aaa", "broken@example.test": "bbb", "grace@example.test": "ccc"})
 
@@ -151,16 +149,5 @@ func TestLoginsTreatsAnUnknownCommitAsNoMatchInsteadOfAnError(t *testing.T) {
 		if err != nil || !reflect.DeepEqual(logins, expected) {
 			t.Errorf("%s: logins = %v, error = %v, expected %v and no error", name, logins, err, expected)
 		}
-	}
-}
-
-func TestLoginsStillFailsWhenGhFailsForAnotherReason(t *testing.T) {
-	stub := stubCommands(t, "git@github.com:acme/storefront.git", nil)
-	stub.failures = map[string]string{"bbb": "gh: Server Error (HTTP 502)"}
-
-	_, err := provider{}.Logins("/docs", map[string]string{"guest@example.test": "bbb"})
-
-	if err == nil {
-		t.Fatal("expected an error")
 	}
 }

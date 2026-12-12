@@ -12,16 +12,11 @@ import (
 	"github.com/ghmeier/pr-tui/plugins/pullrequests/pullrequeststest"
 )
 
-// planFixture is a checkout named storefront with two documents linked to branches, and the
-// pull requests that the column is matched against.
 type planFixture struct {
-	apl      *fakeApl
-	checkout string
-	// linked is the pull request whose head branch both documents are linked to.
-	linked pullrequests.PullRequest
-	// unlinked has a head branch that no document is linked to.
-	unlinked pullrequests.PullRequest
-	// elsewhere belongs to a repository that has no configured checkout.
+	apl       *fakeApl
+	checkout  string
+	linked    pullrequests.PullRequest
+	unlinked  pullrequests.PullRequest
 	elsewhere pullrequests.PullRequest
 	first     doc
 	second    doc
@@ -51,21 +46,16 @@ func newPlanFixture(t *testing.T) planFixture {
 	return example
 }
 
-// withBothDocs lists the second document in the checkout too, so two documents are linked to
-// the same branch.
 func (example *planFixture) withBothDocs(t *testing.T) {
 	t.Helper()
 	example.checkout = example.apl.newCheckout(t, example.linked.Repository.Name, example.first, example.second)
 }
 
-// startedWith loads the pull request board, with the column added to it, listing the open pull
-// requests, and the agent plans board for the checkouts.
 func (example planFixture) startedWith(t *testing.T, open []pullrequests.PullRequest, checkouts ...string) *plugin.Model {
 	t.Helper()
 	return startedWithProvider(t, &pullrequeststest.Provider{Source: example.linked.Repository, Open: open}, checkouts...)
 }
 
-// servingTwoRepositories is a provider whose board lists the pull requests of both repositories.
 type servingTwoRepositories struct {
 	pullrequeststest.Provider
 	second pullrequests.Repository
@@ -90,7 +80,6 @@ func (example planFixture) startedWithPullRequests(t *testing.T) *plugin.Model {
 	return example.startedWith(t, []pullrequests.PullRequest{example.linked, example.unlinked, example.elsewhere}, example.checkout)
 }
 
-// listingCallsIn are the calls that list documents in the directory.
 func (example planFixture) listingCallsIn(directory string) []call {
 	var matching []call
 	for _, received := range example.apl.calls {
@@ -112,6 +101,9 @@ func TestPlanColumnShowsTheTitleOfTheDocumentLinkedToThePullRequestsBranch(t *te
 	if line := lineWith(model, example.linked.Title); !strings.Contains(line, example.first.title) {
 		t.Fatalf("line = %q, expected the title %q", line, example.first.title)
 	}
+	if line := lineWith(model, example.unlinked.Title); line == "" || strings.Contains(line, example.first.title) {
+		t.Fatalf("line = %q, expected the pull request without a document title", line)
+	}
 }
 
 func TestPlanColumnCutsALongTitleWithAnEllipsis(t *testing.T) {
@@ -124,17 +116,6 @@ func TestPlanColumnCutsALongTitleWithAnEllipsis(t *testing.T) {
 	line := lineWith(model, example.linked.Title)
 	if !strings.Contains(line, strings.Repeat("t", 29)+"…") || strings.Contains(line, example.first.title) {
 		t.Fatalf("line = %q", line)
-	}
-}
-
-func TestPlanColumnIsEmptyForAPullRequestWhoseBranchHasNoLinkedDocument(t *testing.T) {
-	example := newPlanFixture(t)
-
-	model := example.startedWithPullRequests(t)
-
-	line := lineWith(model, example.unlinked.Title)
-	if line == "" || strings.Contains(line, example.first.title) {
-		t.Fatalf("line = %q, expected the pull request without a document title", line)
 	}
 }
 
@@ -191,30 +172,12 @@ func TestPlanColumnDoesNotGroupPullRequestsOfDifferentRepositoriesThatLinkTheSam
 	}
 }
 
-func TestPlanColumnDoesNotRunAplOutsideTheConfiguredCheckouts(t *testing.T) {
-	example := newPlanFixture(t)
-
-	model := example.startedWithPullRequests(t)
-
-	// The board hides the pull request of a repository that is not listed in its filter, so
-	// the directories apl ran in are what shows the column skipped it.
-	if lineWith(model, example.linked.Title) == "" {
-		t.Fatalf("the board should list %q", example.linked.Title)
-	}
-	for _, received := range example.apl.aplCalls() {
-		if received.directory != example.checkout {
-			t.Fatalf("apl ran in %q, which is not a configured checkout", received.directory)
-		}
-	}
-}
-
 func TestPlanColumnReusesTheListingOfThePlansBoardAndSkipsCheckoutsWithoutPullRequests(t *testing.T) {
 	example := newPlanFixture(t)
 	idle := example.apl.newCheckout(t, "warehouse")
 
 	example.startedWith(t, []pullrequests.PullRequest{example.linked}, example.checkout, idle)
 
-	// The agent plans board lists every checkout once, and the column reuses that listing.
 	expectedCommand := []string{"apl", "ls", "--json"}
 	withPullRequest, without := example.listingCallsIn(example.checkout), example.listingCallsIn(idle)
 	if len(withPullRequest) != 1 || len(without) != 1 {

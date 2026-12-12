@@ -9,7 +9,6 @@ import (
 
 var loginClockStart = time.Date(2026, 12, 8, 9, 0, 0, 0, time.UTC)
 
-// resolverWithClock returns a resolver over the provider and the function that moves its clock.
 func resolverWithClock(provider Provider) (*loginResolver, func(time.Duration)) {
 	resolver := newLoginResolver(provider)
 	now := loginClockStart
@@ -66,7 +65,6 @@ func TestLoginsRemembersAnEmailTheForgeCouldNotMatchAndNeverAsksAgain(t *testing
 	}
 }
 
-// blockingProvider holds every lookup until released, to show what else can run meanwhile.
 type blockingProvider struct {
 	started chan struct{}
 	release chan struct{}

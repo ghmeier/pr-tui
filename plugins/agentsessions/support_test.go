@@ -19,7 +19,6 @@ import (
 	"github.com/ghmeier/pr-tui/plugins/pullrequests/pullrequeststest"
 )
 
-// fakeProvider serves a fixed list of sessions and records what it is asked to send.
 type fakeProvider struct {
 	mutex    sync.Mutex
 	sessions []Session
@@ -50,14 +49,12 @@ func (provider *fakeProvider) StartCommand(name, prompt string) []string {
 	return []string{"fake-agent", "--name", name, prompt}
 }
 
-// registerTestProvider makes a provider selectable under the name for the length of the test.
 func registerTestProvider(t *testing.T, name string, factory ProviderFactory) {
 	t.Helper()
 	RegisterProvider(name, factory)
 	t.Cleanup(func() { providers.Unregister(name) })
 }
 
-// registerFake makes the provider selectable as "fake" and keeps the settings it was built with.
 func registerFake(t *testing.T, provider *fakeProvider) {
 	t.Helper()
 	registerTestProvider(t, "fake", func(settings ProviderSettings) (Provider, error) {
@@ -66,25 +63,15 @@ func registerFake(t *testing.T, provider *fakeProvider) {
 	})
 }
 
-// boardFixture is a repository named storefront with two open pull requests, and the sessions
-// that tests say work on them.
 type boardFixture struct {
-	// toolAddress is the [mcp] address, or empty to leave it out of the configuration.
-	toolAddress string
-	source      pullrequests.Repository
-	// now replaces the plugin's clock, or is nil to keep the real one.
-	now func() time.Time
-	// cloneRoot is [pull_requests] clone_root, or empty to leave it out.
-	cloneRoot string
-	// windowCommand is [agent_sessions] window_command, or empty to leave it out.
+	toolAddress   string
+	source        pullrequests.Repository
+	now           func() time.Time
+	cloneRoot     string
 	windowCommand []string
-	// signIn is on the branch feature/sign-in.
-	signIn pullrequests.PullRequest
-	// tidy is on a branch that no session is on.
-	tidy pullrequests.PullRequest
-	// planSettings is the [agent_plans] table that lists documents on the agent plans board, or
-	// empty to leave that board out.
-	planSettings string
+	signIn        pullrequests.PullRequest
+	tidy          pullrequests.PullRequest
+	planSettings  string
 }
 
 func newBoardFixture() boardFixture {
@@ -101,7 +88,6 @@ func newBoardFixture() boardFixture {
 	}
 }
 
-// mentioning is a session on the main branch that has mentioned the pull request's address.
 func (fixture boardFixture) mentioning(name string, pullRequest pullrequests.PullRequest) Session {
 	return Session{
 		ID: "id-" + name, Name: name, Repository: fixture.source.Name, Branch: "main", Status: StatusIdle,
@@ -110,18 +96,15 @@ func (fixture boardFixture) mentioning(name string, pullRequest pullrequests.Pul
 	}
 }
 
-// onBranch is a session that has mentioned nothing and works on the branch in the repository.
 func onBranch(name, repository, branch string) Session {
 	return Session{ID: "id-" + name, Name: name, Repository: repository, Branch: branch, Status: StatusIdle, LastActive: time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)}
 }
 
-// start loads the pull request board with the column and the action, over the sessions.
 func (fixture boardFixture) start(t *testing.T, provider *fakeProvider) *plugin.Model {
 	t.Helper()
 	return fixture.startWith(t, provider)
 }
 
-// startWith is start with more plugins enabled after the others.
 func (fixture boardFixture) startWith(t *testing.T, provider *fakeProvider, others ...plugin.Plugin) *plugin.Model {
 	t.Helper()
 	model := fixture.host(t, provider, others...).Model()
@@ -130,8 +113,6 @@ func (fixture boardFixture) startWith(t *testing.T, provider *fakeProvider, othe
 	return model
 }
 
-// serve runs the board with its tools served on a free address, and returns a client for them.
-// The board starts itself, so a test waits for what it needs to have loaded.
 func (fixture boardFixture) serve(t *testing.T, provider *fakeProvider, others ...plugin.Plugin) *plugintest.ToolClient {
 	t.Helper()
 	fixture.toolAddress = plugintest.FreeAddress(t)
@@ -139,7 +120,6 @@ func (fixture boardFixture) serve(t *testing.T, provider *fakeProvider, others .
 	return plugintest.ServeTools(t, host.ToolServerURL(), host.Model())
 }
 
-// host sets up the plugins over the sessions, without starting the board.
 func (fixture boardFixture) host(t *testing.T, provider *fakeProvider, others ...plugin.Plugin) *plugin.Host {
 	t.Helper()
 	registerFake(t, provider)
@@ -189,7 +169,6 @@ func screenLines(model *plugin.Model) []string {
 	return strings.Split(ansi.Strip(model.View()), "\n")
 }
 
-// lineWith returns the screen line that contains the text, or "".
 func lineWith(model *plugin.Model, text string) string {
 	for _, line := range screenLines(model) {
 		if strings.Contains(line, text) {
@@ -204,13 +183,10 @@ func statusLine(model *plugin.Model) string {
 	return lines[len(lines)-2]
 }
 
-// editorSession records what the replaced editor was opened with.
 type editorSession struct {
 	opened []string
 }
 
-// editorWrites replaces the editor with one that saves the text, or leaves the file as it was
-// when the text is empty.
 func editorWrites(t *testing.T, text string) *editorSession {
 	t.Helper()
 	session := &editorSession{}

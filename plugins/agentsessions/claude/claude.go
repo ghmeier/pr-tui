@@ -1,5 +1,3 @@
-// Package claude is the agent session provider for Claude Code. It is the only place in the
-// agent sessions plugin that runs claude or reads its files under ~/.claude.
 package claude
 
 import (
@@ -27,21 +25,16 @@ func init() {
 	})
 }
 
-// homeDirectory is where the transcripts live under. Tests replace it.
 var homeDirectory = os.UserHomeDir
 
 type provider struct {
 	relayModel    string
 	toolServerURL string
-	// cache is shared by every copy of the provider, so that each listing builds on the last.
-	cache *discoveryCache
-	// recent is shared like cache, so that boards that refresh together list the sessions once. A nil
-	// recent lists every time.
-	recent *recentListing
+	cache         *discoveryCache
+	recent        *recentListing
 }
 
-// agent is one entry of what "claude agents --json" prints. A session that runs in the
-// background reports a state instead of a status.
+// A session that runs in the background reports a state instead of a status.
 type agent struct {
 	SessionID string `json:"sessionId"`
 	Name      string `json:"name"`
@@ -75,26 +68,19 @@ func statusOf(entry agent) agentsessions.Status {
 	return agentsessions.StatusUnknown
 }
 
-// listingLifetime is how long a listing of the sessions is reused. Listing runs a separate program
-// that takes about as long as a refresh, and several boards ask at each refresh.
 const listingLifetime = 5 * time.Second
 
-// recentListing is the last successful listing of the sessions and when it was made.
 type recentListing struct {
-	// mutex is held while listing, so that callers that arrive together share one run.
 	mutex    sync.Mutex
 	sessions []agentsessions.Session
 	listedAt time.Time
-	// now tells the time that the listing's age is measured against.
-	now func() time.Time
+	now      func() time.Time
 }
 
 func newRecentListing() *recentListing {
 	return &recentListing{now: time.Now}
 }
 
-// Sessions lists the live sessions, reusing a listing made a few seconds ago. Each caller gets its
-// own slice, because callers sort it.
 func (provider provider) Sessions() ([]agentsessions.Session, error) {
 	recent := provider.recent
 	if recent == nil {
@@ -113,8 +99,6 @@ func (provider provider) Sessions() ([]agentsessions.Session, error) {
 	return slices.Clone(sessions), nil
 }
 
-// listSessions lists the live sessions. Reading each session's transcript is independent of the
-// others, so they are read at the same time.
 func (provider provider) listSessions() ([]agentsessions.Session, error) {
 	agents, err := listAgents()
 	if err != nil {
@@ -141,9 +125,6 @@ func (provider provider) listSessions() ([]agentsessions.Session, error) {
 	return sessions, nil
 }
 
-// describe adds what the transcript says to what the listing says, and returns the directory the
-// session's repository was looked up from. A session whose transcript cannot be found or read is
-// still listed, with only what the listing says.
 func (provider provider) describe(entry agent) (agentsessions.Session, string) {
 	started := time.UnixMilli(entry.StartedAt)
 	session := agentsessions.Session{ID: entry.SessionID, Name: entry.Name, Status: statusOf(entry), LastActive: started}
@@ -163,9 +144,6 @@ func (provider provider) describe(entry agent) (agentsessions.Session, string) {
 	return session, directory
 }
 
-// repositoryName is the base name of the checkout that owns the directory, which is the main
-// checkout when the directory is in a worktree. It is empty outside a git repository. Only a name
-// that was found is remembered, because a directory that is not a repository now may become one.
 func repositoryName(cache *discoveryCache, directory string) string {
 	if directory == "" {
 		return ""
@@ -182,28 +160,18 @@ func repositoryName(cache *discoveryCache, directory string) string {
 	return repository
 }
 
-// StartCommand starts an interactive session, which shows in the list of sessions once it is
-// running. The prompt follows --, so a prompt that starts with a dash is not read as a flag.
 func (provider) StartCommand(name, prompt string) []string {
 	return []string{"claude", "--name", name, "--", prompt}
 }
 
-// relayName is what the recipient sees as the sender. It must not start with a name a real session
-// has, or an answer sent to the name by prefix lands in that session instead.
+// A message addressed by name prefix lands in a real session whose name starts the same way.
 const relayName = "prs board relay (answer with the prs reply tool)"
 
-// relayTimeout is how long a relay may run, so that a hung one cannot leave the tool call waiting.
 const relayTimeout = 5 * time.Minute
 
-// relayInstructions replace Claude Code's own system prompt, so a send costs few tokens.
 const relayInstructions = "You relay one message. Call SendMessage once, with to set to the Recipient and message set to " +
 	"everything after Message:, unchanged. Then reply with only the word sent, or the error SendMessage returned."
 
-// Send hands the message to a one-shot Claude Code run whose only tool is SendMessage, because
-// Claude Code has no command that sends one. A session is addressed by its name, so a name that
-// two live sessions share cannot be sent to, which is why the sessions are listed afresh here and
-// not taken from a reused listing. The run's prompt goes on standard input, because
-// the lists that --tools and --allowed-tools take would swallow a prompt given as an argument.
 func (relay provider) Send(session agentsessions.Session, message string) error {
 	agents, err := listAgents()
 	if err != nil {
@@ -220,6 +188,7 @@ func (relay provider) Send(session agentsessions.Session, message string) error 
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), relayTimeout)
 	defer cancel()
+	// The prompt goes on standard input because --tools and --allowed-tools take lists that swallow an argument.
 	output, err := shell.RunInWithInputContext(ctx, "", "Recipient: "+session.Name+"\nMessage:\n"+message,
 		"claude", "-p", "--safe-mode", "--model", relay.relayModel, "--effort", "low", "--no-session-persistence",
 		"--name", relayName, "--strict-mcp-config", "--tools=SendMessage", "--allowed-tools=SendMessage",

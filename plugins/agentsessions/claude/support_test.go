@@ -15,24 +15,18 @@ import (
 	"github.com/ghmeier/pr-tui/internal/shell"
 )
 
-// fakeClaude stands in for the claude and git programs, and records the calls it received.
 type fakeClaude struct {
-	mutex sync.Mutex
-	// agents is what "claude agents --json" lists.
-	agents []map[string]any
-	// commonDirectories is what git prints as the common directory, by the directory it runs in.
-	// A directory that is not listed is not a git repository.
+	mutex             sync.Mutex
+	agents            []map[string]any
 	commonDirectories map[string]string
 	relayOutput       string
 	relayError        error
 
-	relayRuns [][]string
-	// relayLimited is whether the last relay ran under a context that ends in the future.
+	relayRuns      [][]string
 	relayLimited   bool
 	relayInputs    []string
 	gitDirectories []string
-	// home is the temporary home directory that transcripts are written under.
-	home string
+	home           string
 }
 
 func installFakeClaude(t *testing.T) *fakeClaude {
@@ -76,15 +70,12 @@ func installFakeClaude(t *testing.T) *fakeClaude {
 	return fake
 }
 
-// listed is the listing's entry for an interactive session.
 func listed(id, name, directory, status string) map[string]any {
 	return map[string]any{"sessionId": id, "name": name, "cwd": directory, "kind": "interactive", "startedAt": startedAt.UnixMilli(), "status": status}
 }
 
 var startedAt = time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)
 
-// writeTranscript saves the lines as the transcript of the session, in a directory named like a
-// project, and returns its path.
 func (fake *fakeClaude) writeTranscript(t *testing.T, sessionID string, lines ...string) string {
 	t.Helper()
 	directory := filepath.Join(fake.home, ".claude", "projects", "-Users-someone-project")
@@ -98,17 +89,14 @@ func (fake *fakeClaude) writeTranscript(t *testing.T, sessionID string, lines ..
 	return path
 }
 
-// entry is one transcript line.
 func entry(directory, branch string, at time.Time, text string) string {
 	return rawEntry(directory, branch, at, map[string]any{"type": "user", "message": map[string]any{"content": text}})
 }
 
-// conversationFields is the fields of a transcript line whose message holds the given content blocks.
 func conversationFields(entryType string, blocks ...map[string]any) map[string]any {
 	return map[string]any{"type": entryType, "message": map[string]any{"content": blocks}}
 }
 
-// rawEntry is one transcript line with the given fields besides the directory, branch, and time.
 func rawEntry(directory, branch string, at time.Time, fields map[string]any) string {
 	fields["cwd"], fields["gitBranch"], fields["timestamp"] = directory, branch, at.Format(time.RFC3339Nano)
 	line, _ := json.Marshal(fields)

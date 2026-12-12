@@ -18,13 +18,8 @@ import (
 	"github.com/ghmeier/pr-tui/plugins/pullrequests"
 )
 
-// startCooldown is how long a started session may take to show in the provider's list. Until
-// then a second start would open a duplicate.
 const startCooldown = 10 * time.Minute
 
-// sessionStarter opens terminal windows with new sessions. The record of starts is written on the
-// update loop when a call passes its checks, and a command removes its record when it fails, so
-// it has a lock.
 type sessionStarter struct {
 	provider      Provider
 	windowCommand []string
@@ -45,21 +40,14 @@ type startSessionInput struct {
 	Prompt      string `json:"prompt" jsonschema:"what happened and what the session should do"`
 }
 
-// startTarget is what a session is started for, resolved from the tool's input to what the shared
-// start path needs.
 type startTarget struct {
-	checkout    string
-	sessionName string
-	// subject is how a refusal names the target.
-	subject string
-	// introduction is the sentence of the session's prompt that says what prs started it for.
+	checkout     string
+	sessionName  string
+	subject      string
 	introduction string
-	// cooldownKey tells starts of the same target apart for the rule that spaces out starts.
-	cooldownKey string
-	result      map[string]any
-	// worksOn is whether a live session already works on the target, or nil when no session can
-	// be said to.
-	worksOn func(Session) bool
+	cooldownKey  string
+	result       map[string]any
+	worksOn      func(Session) bool
 }
 
 func (starter *sessionStarter) tool() plugin.Tool {
@@ -100,8 +88,6 @@ func (starter *sessionStarter) run(call plugin.ToolCall) plugin.ToolResult {
 	}}
 }
 
-// resolve finds the board row that the input names and describes the session to start for it,
-// or returns the refusal.
 func (starter *sessionStarter) resolve(call plugin.ToolCall, input startSessionInput, prompt string) (startTarget, error) {
 	switch {
 	case input.PullRequest != "" && (input.Repository != "" || input.File != ""):
@@ -193,8 +179,6 @@ func (starter *sessionStarter) repositoryTarget(call plugin.ToolCall, repository
 	}, nil
 }
 
-// claim records a start for the target now, unless one is recent. It records before the
-// command runs, so a second call that comes in while the window opens is refused.
 func (starter *sessionStarter) claim(key string) (recentStart time.Time, recent bool) {
 	starter.mutex.Lock()
 	defer starter.mutex.Unlock()
@@ -206,7 +190,6 @@ func (starter *sessionStarter) claim(key string) (recentStart time.Time, recent 
 	return time.Time{}, false
 }
 
-// release forgets a start that did not happen, so that the next call may try again.
 func (starter *sessionStarter) release(key string) {
 	starter.mutex.Lock()
 	defer starter.mutex.Unlock()

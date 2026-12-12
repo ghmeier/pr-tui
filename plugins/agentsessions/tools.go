@@ -10,12 +10,8 @@ import (
 	"github.com/ghmeier/pr-tui/internal/ui"
 )
 
-// EventSessionReply is the kind of the event that the reply tool publishes, which a session sends
-// to answer a message it got from prs.
 const EventSessionReply = "session_reply"
 
-// replyLineProvider ends every message it sends with how the session can answer, for the case that
-// prs serves tools and the session has them added.
 type replyLineProvider struct {
 	Provider
 }
@@ -24,7 +20,6 @@ func (provider replyLineProvider) Send(session Session, message string) error {
 	return provider.Provider.Send(session, strings.TrimRight(message, "\n")+"\n\n"+answerLine(session.Name))
 }
 
-// answerLine tells a session how to answer prs.
 func answerLine(sessionName string) string {
 	return fmt.Sprintf("To answer, call the prs tool reply with session %q. "+
 		"Do not answer with SendMessage: this message came through a relay that has already exited, and sessions with names like prs-… are unrelated. "+
@@ -61,7 +56,6 @@ func tools(host *plugin.Host, provider Provider) []plugin.Tool {
 	}
 }
 
-// sessionSummary is one session in the list an agent reads.
 type sessionSummary struct {
 	ID           string    `json:"id"`
 	Name         string    `json:"name"`
@@ -122,7 +116,6 @@ type replyInput struct {
 	PullRequest string `json:"pull_request,omitempty" jsonschema:"the URL of the pull request the answer is about, if any"`
 }
 
-// publishReply turns a reply into an event, which shows the first line and keeps all of it.
 func publishReply(host *plugin.Host, input replyInput) plugin.ToolResult {
 	message := strings.TrimSpace(input.Message)
 	if input.Session == "" || message == "" {

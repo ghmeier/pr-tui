@@ -36,26 +36,18 @@ func TestSessionColumnMarksThePullRequestOnWhoseBranchASessionWorksInTheSameRepo
 	}
 }
 
-func TestSessionColumnIgnoresASessionOnTheSameBranchInAnotherRepository(t *testing.T) {
+func TestSessionColumnIgnoresASessionOnTheSameBranchInAnotherRepositoryAndASessionWithoutABranch(t *testing.T) {
 	fixture := newBoardFixture()
 	session := onBranch("warehouse-1", "warehouse", fixture.signIn.HeadBranch)
+	scratch := Session{ID: "id-scratch", Name: "scratch-1"}
+	fixture.tidy.HeadBranch = ""
 
-	model := fixture.start(t, &fakeProvider{sessions: []Session{session}})
+	model := fixture.start(t, &fakeProvider{sessions: []Session{session, scratch}})
 
-	if line := lineWith(model, fixture.signIn.Title); line == "" || strings.Contains(line, sessionMark) {
-		t.Fatalf("line = %q, expected the pull request without the session", line)
-	}
-}
-
-func TestSessionColumnIgnoresASessionWithoutABranchWhoseRepositoryIsUnknown(t *testing.T) {
-	fixture := newBoardFixture()
-	session := Session{ID: "id-scratch", Name: "scratch-1"}
-	fixture.signIn.HeadBranch = ""
-
-	model := fixture.start(t, &fakeProvider{sessions: []Session{session}})
-
-	if line := lineWith(model, fixture.signIn.Title); strings.Contains(line, sessionMark) {
-		t.Fatalf("line = %q", line)
+	for _, pullRequest := range []string{fixture.signIn.Title, fixture.tidy.Title} {
+		if line := lineWith(model, pullRequest); line == "" || strings.Contains(line, sessionMark) {
+			t.Fatalf("line = %q, expected the pull request without a session", line)
+		}
 	}
 }
 

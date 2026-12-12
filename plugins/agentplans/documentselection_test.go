@@ -8,7 +8,6 @@ import (
 	"github.com/ghmeier/pr-tui/internal/ui"
 )
 
-// rowOf is the terminal row that shows the text.
 func rowOf(t *testing.T, lines []string, text string) int {
 	t.Helper()
 	for row, line := range lines {

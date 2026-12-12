@@ -13,8 +13,6 @@ import (
 	"github.com/ghmeier/pr-tui/internal/plugin/plugintest"
 )
 
-// servedDocuments runs the board over one checkout holding the documents, waits for the board to
-// list the first of them, and connects a tool client.
 func servedDocuments(t *testing.T, docs ...doc) (*plugintest.ToolClient, string) {
 	t.Helper()
 	apl := installFakeApl(t, false)

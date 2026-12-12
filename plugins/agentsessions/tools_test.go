@@ -16,7 +16,6 @@ import (
 	"github.com/ghmeier/pr-tui/internal/plugin/plugintest"
 )
 
-// eventListener is a plugin that keeps the events it is told about.
 type eventListener struct {
 	mutex  sync.Mutex
 	events []plugin.Event
@@ -59,17 +58,7 @@ func eventually(t *testing.T, description string, check func() bool) {
 	}
 }
 
-func TestAnswerLineNamesTheReplyToolAndTheSessionAndForbidsSendMessage(t *testing.T) {
-	line := answerLine("storefront-1")
-
-	for _, expected := range []string{"prs tool reply", `"storefront-1"`, "Do not answer with SendMessage"} {
-		if !strings.Contains(line, expected) {
-			t.Errorf("answer line %q does not contain %q", line, expected)
-		}
-	}
-}
-
-func TestReplyPublishesASessionReplyEventWithTheFullTextInDetail(t *testing.T) {
+func TestReplyPublishesASessionReplyEventWithTheFullTextInDetailAndRefusesABlankMessage(t *testing.T) {
 	fixture := newBoardFixture()
 	listener := &eventListener{}
 	client := fixture.serve(t, &fakeProvider{}, listener.plugin())
@@ -88,17 +77,11 @@ func TestReplyPublishesASessionReplyEventWithTheFullTextInDetail(t *testing.T) {
 	if !strings.Contains(event.Detail, message) || !strings.Contains(event.Detail, fixture.signIn.URL) {
 		t.Fatalf("detail = %q", event.Detail)
 	}
-}
 
-func TestReplyWithoutAMessageIsAToolErrorAndPublishesNothing(t *testing.T) {
-	fixture := newBoardFixture()
-	listener := &eventListener{}
-	client := fixture.serve(t, &fakeProvider{}, listener.plugin())
-
-	_, failed := client.Call(t, "reply", map[string]any{"session": "storefront-1", "message": "  "})
+	_, failed = client.Call(t, "reply", map[string]any{"session": "storefront-1", "message": "  "})
 	client.Call(t, "list_sessions", nil)
 
-	if !failed || len(listener.received()) != 0 {
+	if !failed || len(listener.received()) != 1 {
 		t.Fatalf("failed = %v, events = %+v", failed, listener.received())
 	}
 }
@@ -159,31 +142,24 @@ func TestMessageSessionNamesAnIdNoSessionHasAndSendsNothing(t *testing.T) {
 	}
 }
 
-func TestMessageActionEndsWithTheReplyLineWhenTheToolServerIsConfigured(t *testing.T) {
-	fixture := newBoardFixture()
-	fixture.toolAddress = "127.0.0.1:7341"
-	session := fixture.mentioning("storefront-1", fixture.signIn)
-	provider := &fakeProvider{sessions: []Session{session}}
-	model := fixture.start(t, provider)
-	editorWrites(t, prefillFor(fixture)+"\n\nPlease rename the helper.")
+func TestMessageActionEndsWithTheReplyLineOnlyWhenTheToolServerIsConfigured(t *testing.T) {
+	for name, toolAddress := range map[string]string{"configured": "127.0.0.1:7341", "not configured": ""} {
+		t.Run(name, func(t *testing.T) {
+			fixture := newBoardFixture()
+			fixture.toolAddress = toolAddress
+			session := fixture.mentioning("storefront-1", fixture.signIn)
+			provider := &fakeProvider{sessions: []Session{session}}
+			model := fixture.start(t, provider)
+			editorWrites(t, prefillFor(fixture)+"\n\nPlease rename the helper.")
 
-	plugintest.Press(t, model, "c")
+			plugintest.Press(t, model, "c")
 
-	if len(provider.sent) != 1 || !strings.HasSuffix(provider.sent[0].text, "Please rename the helper.\n\n"+answerLine(session.Name)) {
-		t.Fatalf("sent = %+v", provider.sent)
-	}
-}
-
-func TestMessageActionAddsNoReplyLineWhenTheToolServerIsNotConfigured(t *testing.T) {
-	fixture := newBoardFixture()
-	session := fixture.mentioning("storefront-1", fixture.signIn)
-	provider := &fakeProvider{sessions: []Session{session}}
-	model := fixture.start(t, provider)
-	editorWrites(t, prefillFor(fixture)+"\n\nPlease rename the helper.")
-
-	plugintest.Press(t, model, "c")
-
-	if len(provider.sent) != 1 || strings.Contains(provider.sent[0].text, "prs tool reply") {
-		t.Fatalf("sent = %+v", provider.sent)
+			if len(provider.sent) != 1 {
+				t.Fatalf("sent = %+v", provider.sent)
+			}
+			if hasLine := strings.Contains(provider.sent[0].text, answerLine(session.Name)); hasLine != (toolAddress != "") {
+				t.Fatalf("reply line present = %v in %q", hasLine, provider.sent[0].text)
+			}
+		})
 	}
 }

@@ -7,10 +7,6 @@ import (
 	"github.com/ghmeier/pr-tui/plugins/agentplans"
 )
 
-// worksOnDocument is true when the session has mentioned the document while working in a
-// checkout of the same repository. The repository is compared by name, because that is all a
-// session knows of its checkout, and a file name like plan/2026-11-25-x.md recurs across
-// repositories.
 func worksOnDocument(session Session, row agentplans.Row) bool {
 	return session.Repository == row.Repository && slices.Contains(session.Documents, row.Doc.File)
 }

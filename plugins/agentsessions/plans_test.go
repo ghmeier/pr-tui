@@ -10,10 +10,8 @@ import (
 	"github.com/ghmeier/pr-tui/plugins/agentplans/agentplanstest"
 )
 
-// samplePlan is the document that the sessions in these tests mention.
 const samplePlan = "plan/2026-11-25-sign-in.md"
 
-// planFixture is a fixture whose agent plans board lists one plan in a checkout named storefront.
 func planFixture(t *testing.T) boardFixture {
 	t.Helper()
 	_, settings := agentplanstest.List(t, agentplanstest.Plan{File: samplePlan, Title: "Plan the sign-in form", Updated: "2026-11-25"})
@@ -22,7 +20,6 @@ func planFixture(t *testing.T) boardFixture {
 	return fixture
 }
 
-// startOnPlans loads the boards and shows the agent plans board.
 func startOnPlans(t *testing.T, fixture boardFixture, provider *fakeProvider) *plugin.Model {
 	t.Helper()
 	model := fixture.start(t, provider)
@@ -30,7 +27,6 @@ func startOnPlans(t *testing.T, fixture boardFixture, provider *fakeProvider) *p
 	return model
 }
 
-// mentioningPlan is a session in the repository that has mentioned the plan.
 func mentioningPlan(name, repository string) Session {
 	session := onBranch(name, repository, "main")
 	session.Documents = []string{samplePlan}

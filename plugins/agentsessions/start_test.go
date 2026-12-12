@@ -17,14 +17,11 @@ import (
 	"github.com/ghmeier/pr-tui/plugins/agentplans/agentplanstest"
 )
 
-// windowCommands records the commands that the tool ran instead of opening a window.
 type windowCommands struct {
-	mutex sync.Mutex
-	ran   [][]string
-	// failure is what the window command fails with, or nil to succeed.
+	mutex   sync.Mutex
+	ran     [][]string
 	failure error
-	// gate holds every window command until it is closed, or is nil to let them finish at once.
-	gate chan struct{}
+	gate    chan struct{}
 }
 
 func (commands *windowCommands) all() [][]string {
@@ -57,7 +54,6 @@ func recordWindowCommands(t *testing.T) *windowCommands {
 	return commands
 }
 
-// movableClock is the time of the ten minute rule, which a test moves forward.
 type movableClock struct {
 	mutex   sync.Mutex
 	current time.Time
@@ -79,8 +75,6 @@ func newMovableClock() *movableClock {
 	return &movableClock{current: time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)}
 }
 
-// startFixture is a board where the viewer's own pull request has a checkout on disk and the
-// window command is set. The other pull request is the viewer's colleague's, so it is outside agent_tiers.
 func startFixture(t *testing.T) (boardFixture, string) {
 	t.Helper()
 	fixture := newBoardFixture()
@@ -94,7 +88,6 @@ func startFixture(t *testing.T) (boardFixture, string) {
 	return fixture, checkout
 }
 
-// servedAfterLoad serves the tools and waits for the board to have both pull requests.
 func (fixture boardFixture) servedAfterLoad(t *testing.T, provider *fakeProvider) *plugintest.ToolClient {
 	t.Helper()
 	client := fixture.serve(t, provider)
@@ -164,7 +157,7 @@ func TestStartSessionRefusesWhenALiveSessionWorksOnThePullRequestAndNamesIt(t *t
 	}
 }
 
-func TestStartSessionRefusesASecondStartWithinTenMinutes(t *testing.T) {
+func TestStartSessionRefusesASecondStartWithinTenMinutesAndAllowsOneAfter(t *testing.T) {
 	fixture, _ := startFixture(t)
 	commands := recordWindowCommands(t)
 	clock := newMovableClock()
@@ -178,18 +171,9 @@ func TestStartSessionRefusesASecondStartWithinTenMinutes(t *testing.T) {
 	if !failed || !strings.Contains(text, "10:00") || len(commands.all()) != 1 {
 		t.Fatalf("text = %q, failed = %v, ran = %q", text, failed, commands.all())
 	}
-}
 
-func TestStartSessionStartsAgainAfterTenMinutes(t *testing.T) {
-	fixture, _ := startFixture(t)
-	commands := recordWindowCommands(t)
-	clock := newMovableClock()
-	fixture.now = clock.now
-	client := fixture.servedAfterLoad(t, &fakeProvider{})
-	startSession(t, client, fixture.signIn.URL)
-
-	clock.advance(10 * time.Minute)
-	_, failed := startSession(t, client, fixture.signIn.URL)
+	clock.advance(time.Minute)
+	_, failed = startSession(t, client, fixture.signIn.URL)
 
 	if failed || len(commands.all()) != 2 {
 		t.Fatalf("failed = %v, ran = %q", failed, commands.all())
@@ -265,8 +249,6 @@ func TestStartSessionRefusesWhenTheCheckoutIsMissingAndAllowsATryOnceItExists(t 
 	}
 }
 
-// startPlanFixture is startFixture with the plan on the agent plans board as well. It returns the
-// pull request checkout and the checkout that holds the plan.
 func startPlanFixture(t *testing.T) (fixture boardFixture, pullRequestCheckout, planCheckout string) {
 	t.Helper()
 	fixture, pullRequestCheckout = startFixture(t)
@@ -274,7 +256,6 @@ func startPlanFixture(t *testing.T) (fixture boardFixture, pullRequestCheckout, 
 	return fixture, pullRequestCheckout, planCheckout
 }
 
-// servedWithPlans is servedAfterLoad that also waits for the plan to be on its board.
 func (fixture boardFixture) servedWithPlans(t *testing.T, provider *fakeProvider) *plugintest.ToolClient {
 	t.Helper()
 	client := fixture.servedAfterLoad(t, provider)

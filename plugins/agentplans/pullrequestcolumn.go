@@ -9,12 +9,8 @@ import (
 	"github.com/ghmeier/pr-tui/plugins/pullrequests"
 )
 
-// linkedDocs are the documents linked to one pull request's head branch, in the order apl
-// lists them.
 type linkedDocs []Doc
 
-// pullRequestColumn is the Plan column of the pull request board. A cell stays empty until the
-// fetch has delivered documents, and for a pull request whose branch has none linked.
 func (settings settings) pullRequestColumn() plugin.Column {
 	return plugin.Column{
 		Header:   "Plan",
@@ -31,8 +27,6 @@ func (settings settings) pullRequestColumn() plugin.Column {
 			}
 			return segments
 		},
-		// Pull requests linked to the same document sit together on the board. A document's file is
-		// only unique within its checkout, so the repository is part of the key.
 		Group: func(row plugin.Row, data any) string {
 			docs, _ := data.(linkedDocs)
 			pullRequestRow, isPullRequest := row.(pullrequests.Row)
@@ -41,8 +35,6 @@ func (settings settings) pullRequestColumn() plugin.Column {
 			}
 			return pullRequestRow.PullRequest.Repository.Name + "/" + docs[0].File
 		},
-		// Load runs on the update loop, so it only reads names and branches off the rows. Each
-		// fetch lists one checkout's documents on a background goroutine.
 		Load: func(rows []plugin.Row) []plugin.Fetch {
 			branchesByRepository := map[string]map[string]string{}
 			for _, row := range rows {
@@ -67,7 +59,6 @@ func (settings settings) pullRequestColumn() plugin.Column {
 	}
 }
 
-// fetchLinkedDocs delivers, for each pull request key, the documents linked to its branch.
 func (checkout checkout) fetchLinkedDocs(branchesByKey map[string]string) plugin.Fetch {
 	return func() (map[string]any, error) {
 		docs, err := checkout.docs()

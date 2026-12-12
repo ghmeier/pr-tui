@@ -1,5 +1,3 @@
-// Package agentplanstest lists a document on the agent plans board without running apl, for the
-// tests of plugins that add actions or columns to that board.
 package agentplanstest
 
 import (
@@ -14,14 +12,12 @@ import (
 	"github.com/ghmeier/pr-tui/plugins/agentplans"
 )
 
-// Plan is the one document that the board lists.
 type Plan struct {
 	File    string
 	Title   string
 	Updated string
 }
 
-// noAccounts names nobody, because no test of the plans board needs an author's account.
 type noAccounts struct{}
 
 func (noAccounts) Logins(string, map[string]string) (map[string]string, error) {
@@ -32,8 +28,6 @@ const providerName = "no-accounts"
 
 var registerProviderOnce sync.Once
 
-// List makes the board list the plan in a new checkout named storefront, until the test ends. It
-// returns the checkout's path and the [agent_plans] table to put in the configuration file.
 func List(t *testing.T, plan Plan) (checkout, settings string) {
 	t.Helper()
 	registerProviderOnce.Do(func() {

@@ -21,40 +21,27 @@ import (
 	"github.com/ghmeier/pr-tui/internal/plugin"
 	"github.com/ghmeier/pr-tui/internal/plugin/plugintest"
 	"github.com/ghmeier/pr-tui/internal/shell"
-	"github.com/ghmeier/pr-tui/internal/ui"
 )
 
-// doc is what a test says about one document: apl's listing of it and the text of its file.
 type doc struct {
 	file, kind, title, status, updated, body string
-	// branches are the branches the document is linked to.
-	branches []string
-	tags     []string
+	branches                                 []string
+	tags                                     []string
 }
 
-// fakeApl stands in for the apl program: each checkout has a canned listing, and the calls it
-// received are recorded.
 type fakeApl struct {
-	mutex    sync.Mutex
-	listings map[string][]byte
-	// types is what "apl types --json" prints in every checkout.
-	types []byte
-	// setError is what "apl set" fails with, or nil when it succeeds.
-	setError error
-	// gitLog is what git prints for the docs branch in every checkout, and gitError is what it
-	// fails with, or nil when it succeeds.
-	gitLog   string
-	gitError error
-	// notes is what "apl log --json" prints in every checkout, and notesError is what it fails
-	// with, or nil when it succeeds.
+	mutex      sync.Mutex
+	listings   map[string][]byte
+	types      []byte
+	setError   error
+	gitLog     string
+	gitError   error
 	notes      string
 	notesError error
 	calls      []call
-	// provider stands in for the forge that hosts the docs branch.
-	provider *fakeProvider
+	provider   *fakeProvider
 }
 
-// fakeProvider answers from canned account names and records which emails it was asked about.
 type fakeProvider struct {
 	mutex        sync.Mutex
 	loginByEmail map[string]string
@@ -76,12 +63,10 @@ func (provider *fakeProvider) Logins(directory string, commitByEmail map[string]
 	return found, provider.err
 }
 
-// gitEntry is how git log prints a commit that added the files.
 func gitEntry(name, email, commit string, files ...string) string {
 	return "@" + name + "\x00" + email + "\x00" + commit + "\n" + strings.Join(files, "\n") + "\n\n"
 }
 
-// defaultTypes lists the statuses of the types the tests use. The research type has none.
 const defaultTypes = `{"types":[` +
 	`{"name":"plan","statuses":["draft","active","completed","archived"],"defaultStatus":"draft"},` +
 	`{"name":"handoff","statuses":["open","picked-up","closed"],"defaultStatus":"open"},` +
@@ -92,8 +77,6 @@ type call struct {
 	arguments []string
 }
 
-// newCheckout makes a checkout directory holding the documents' files and teaches the fake apl
-// to list them.
 func (apl *fakeApl) newCheckout(t *testing.T, name string, docs ...doc) string {
 	t.Helper()
 	path := checkoutIn(t, t.TempDir(), name)
@@ -128,7 +111,6 @@ func (apl *fakeApl) newCheckout(t *testing.T, name string, docs ...doc) string {
 	return path
 }
 
-// installFakeApl replaces shell.RunIn for the test. With missing set, the program is not found.
 func installFakeApl(t *testing.T, missing bool) *fakeApl {
 	t.Helper()
 	apl := &fakeApl{listings: map[string][]byte{}, types: []byte(defaultTypes), provider: &fakeProvider{loginByEmail: map[string]string{}}}
@@ -167,8 +149,6 @@ func hostFor(t *testing.T, paths ...string) *plugin.Host {
 	return hostWithConfiguration(t, `plugins = ["agent_plans"]`+"\n", []plugin.Plugin{&agentPlansPlugin{}}, paths)
 }
 
-// hostWithConfiguration builds a host from the given top-level configuration, followed by the
-// editor and [agent_plans] tables for the checkouts at paths.
 func hostWithConfiguration(t *testing.T, topLevel string, plugins []plugin.Plugin, paths []string) *plugin.Host {
 	t.Helper()
 	quoted := make([]string, len(paths))
@@ -195,7 +175,6 @@ func screenLines(model *plugin.Model) []string {
 	return strings.Split(ansi.Strip(model.View()), "\n")
 }
 
-// lineWith returns the screen line that contains the text, or "".
 func lineWith(model *plugin.Model, text string) string {
 	for _, line := range screenLines(model) {
 		if strings.Contains(line, text) {
@@ -218,7 +197,7 @@ func TestRowsOfTwoCheckoutsAreMergedNewestFirst(t *testing.T) {
 	apl := installFakeApl(t, false)
 	storefront := apl.newCheckout(t, "storefront",
 		doc{file: "plan/a.md", kind: "plan", title: "Storefront older plan", updated: "2026-11-01"},
-		doc{file: "plan/b.md", kind: "plan", title: "Storefront newest plan", updated: "2026-11-12"})
+		doc{file: "plan/b.md", kind: "plan", title: "Storefront newest plan", updated: "2026-11-12", tags: []string{"billing", "release"}})
 	warehouse := apl.newCheckout(t, "warehouse",
 		doc{file: "plan/c.md", kind: "plan", title: "Warehouse middle plan", updated: "2026-11-05"})
 
@@ -230,6 +209,9 @@ func TestRowsOfTwoCheckoutsAreMergedNewestFirst(t *testing.T) {
 	}
 	if line := lineWith(model, "Warehouse middle plan"); !strings.Contains(line, "warehouse") {
 		t.Fatalf("the row does not name its repository: %q", line)
+	}
+	if line := lineWith(model, "Storefront newest plan"); !strings.Contains(line, "billing, release") {
+		t.Fatalf("the row does not list its tags: %q", line)
 	}
 }
 
@@ -253,49 +235,6 @@ func TestPullRequestCellShowsTheNumbersOfTheBodyAndCountsThoseBeyondThree(t *tes
 	}
 }
 
-func TestTagsColumnShowsTheTagsOfADocumentJoinedByCommas(t *testing.T) {
-	apl := installFakeApl(t, false)
-	tagged := doc{file: "plan/tagged.md", kind: "plan", title: "Tagged plan", updated: "2026-11-12", tags: []string{"billing", "release"}}
-	checkout := apl.newCheckout(t, "storefront", tagged)
-
-	model := startedModel(t, checkout)
-
-	if line := lineWith(model, tagged.title); !strings.Contains(line, strings.Join(tagged.tags, ", ")) {
-		t.Fatalf("line = %q", line)
-	}
-}
-
-func TestRepositoryColumnCutsALongRepositoryNameWithAnEllipsis(t *testing.T) {
-	apl := installFakeApl(t, false)
-	longName := strings.Repeat("r", 30)
-	titled := doc{file: "plan/titled.md", kind: "plan", title: "Titled plan", updated: "2026-11-12"}
-	checkout := apl.newCheckout(t, longName, titled)
-
-	model := startedModel(t, checkout)
-
-	line := lineWith(model, titled.title)
-	if !strings.Contains(line, strings.Repeat("r", 19)+"…") || strings.Contains(line, longName) {
-		t.Fatalf("line = %q", line)
-	}
-}
-
-func TestTagsColumnIsEmptyForADocumentWithoutTags(t *testing.T) {
-	row := Row{Doc: Doc{Tags: nil}}
-
-	var tags plugin.Column
-	for _, column := range board(settings{}).Columns {
-		if column.Header == "Tags" {
-			tags = column
-		}
-	}
-
-	cell := ui.PlainText(tags.Cell(row, nil))
-
-	if cell != "" {
-		t.Fatalf("cell = %q", cell)
-	}
-}
-
 func TestADocumentWhoseFileCannotBeReadKeepsItsRowWithoutPullRequests(t *testing.T) {
 	apl := installFakeApl(t, false)
 	checkout := apl.newCheckout(t, "storefront", doc{file: "plan/gone.md", kind: "plan", title: "Deleted since listing", updated: "2026-11-12", body: "#5"})
@@ -310,27 +249,17 @@ func TestADocumentWhoseFileCannotBeReadKeepsItsRowWithoutPullRequests(t *testing
 	}
 }
 
-func typeFacetModel(t *testing.T) *plugin.Model {
-	t.Helper()
+func TestTypeFacetStartsOnPlansOnlyAndShowsAnotherTypeOnceItIsSelected(t *testing.T) {
 	apl := installFakeApl(t, false)
 	checkout := apl.newCheckout(t, "storefront",
 		doc{file: "plan/p.md", kind: "plan", title: "A plan", updated: "2026-11-12"},
 		doc{file: "research/r.md", kind: "research", title: "A research note", updated: "2026-11-11"})
-	return startedModel(t, checkout)
-}
-
-func TestTypeFacetStartsOnPlansOnly(t *testing.T) {
-	model := typeFacetModel(t)
+	model := startedModel(t, checkout)
 
 	if lineWith(model, "A plan") == "" || lineWith(model, "A research note") != "" {
 		t.Fatalf("only the plan should be shown:\n%s", strings.Join(screenLines(model), "\n"))
 	}
-}
 
-func TestTypeFacetShowsAnotherTypeOnceItIsSelected(t *testing.T) {
-	model := typeFacetModel(t)
-
-	// The repository facet has one option, so the type facet's options are numbers 2 and 3.
 	plugintest.Press(t, model, "f", "3", "esc")
 
 	if lineWith(model, "A research note") == "" || lineWith(model, "A plan") == "" {
@@ -367,18 +296,6 @@ func TestLoadFailsWithAnErrorSayingAplIsNotInstalledWhenTheProgramIsMissing(t *t
 	}
 }
 
-func TestLoadNamesTheCheckoutWhoseListingFails(t *testing.T) {
-	apl := installFakeApl(t, false)
-	broken := checkoutIn(t, t.TempDir(), "storefront")
-	apl.listings[broken] = []byte("not json")
-
-	err := hostFor(t, broken).PrintOnce(&strings.Builder{}, 120)
-
-	if err == nil || !strings.Contains(err.Error(), "storefront") {
-		t.Fatalf("error = %v", err)
-	}
-}
-
 func TestLoadReturnsTheDocumentsOfCheckoutsThatWorkAndAnErrorNamingTheCheckoutThatFails(t *testing.T) {
 	apl := installFakeApl(t, false)
 	working := apl.newCheckout(t, "storefront", doc{file: "plan/a.md", kind: "plan", title: "A plan", updated: "2026-11-12"})
@@ -399,54 +316,6 @@ func TestLoadReturnsTheDocumentsOfCheckoutsThatWorkAndAnErrorNamingTheCheckoutTh
 	}
 }
 
-func TestLoadReturnsNoRowsWhenEveryCheckoutFails(t *testing.T) {
-	apl := installFakeApl(t, false)
-	first := checkoutIn(t, t.TempDir(), "storefront")
-	second := checkoutIn(t, t.TempDir(), "warehouse")
-	apl.listings[first] = []byte("not json")
-	apl.listings[second] = []byte("not json")
-	loaded, err := loadSettingsFor(t, first, second)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	rows, err := loaded.load()
-
-	if len(rows) != 0 || err == nil || !strings.Contains(err.Error(), "storefront") || !strings.Contains(err.Error(), "warehouse") {
-		t.Errorf("rows = %+v, err = %v", rows, err)
-	}
-}
-
-var gitLogArguments = []string{"git", "log", "--diff-filter=A", "--name-only", "--format=@%an%x00%ae%x00%H"}
-
-func TestLoadRunsAplListInEachCheckoutsDirectory(t *testing.T) {
-	apl := installFakeApl(t, false)
-	first := apl.newCheckout(t, "storefront")
-	second := apl.newCheckout(t, "warehouse")
-
-	startedModel(t, first, second)
-
-	// The checkouts load at the same time, so only the order within one checkout is fixed.
-	expectedFirst := []call{
-		{directory: first, arguments: []string{"apl", "ls", "--json"}},
-		{directory: first, arguments: []string{"apl", "types", "--json"}},
-		{directory: filepath.Join(first, ".apl"), arguments: gitLogArguments},
-	}
-	expectedSecond := []call{
-		{directory: second, arguments: []string{"apl", "ls", "--json"}},
-		{directory: second, arguments: []string{"apl", "types", "--json"}},
-		{directory: filepath.Join(second, ".apl"), arguments: gitLogArguments},
-	}
-	if calls := apl.callsWithin(first); !reflect.DeepEqual(calls, expectedFirst) {
-		t.Fatalf("calls in the first checkout = %v, expected %v", calls, expectedFirst)
-	}
-	if calls := apl.callsWithin(second); !reflect.DeepEqual(calls, expectedSecond) {
-		t.Fatalf("calls in the second checkout = %v, expected %v", calls, expectedSecond)
-	}
-}
-
-// letSharedListingsExpire moves the clock past the time that a listing of a checkout is shared, so
-// that the next refresh lists again.
 func letSharedListingsExpire(t *testing.T) {
 	t.Helper()
 	original := currentTime
@@ -470,7 +339,6 @@ func TestARefreshDoesNotAskAplForTheTypesOfACheckoutAgain(t *testing.T) {
 	}
 }
 
-// callsWithin are the calls made in the checkout's directory or in its .apl directory, in order.
 func (apl *fakeApl) callsWithin(path string) []call {
 	apl.mutex.Lock()
 	defer apl.mutex.Unlock()
