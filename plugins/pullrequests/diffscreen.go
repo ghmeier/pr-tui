@@ -17,7 +17,7 @@ import (
 type (
 	diffLoadedMessage struct {
 		pullRequest PullRequest
-		files       []diffFile
+		diff        loadedDiff
 		err         error
 	}
 	commentsLoadedMessage struct {
@@ -36,29 +36,37 @@ type (
 	}
 )
 
+// loadedDiff is a pull request's files as loaded, with the commit that the diff was taken from.
+// A line comment has to name that commit, because the pull request on the board may have moved
+// on since.
+type loadedDiff struct {
+	files      []diffFile
+	headCommit string
+}
+
 // diffCache holds the last diff loaded for each pull request, to show while a newer one loads.
 // It outlives the diff screens, and is written by the command that loads a diff, which may
 // finish after its screen was closed. The mutex is what makes that safe.
 type diffCache struct {
 	mutex   sync.Mutex
-	entries map[string][]diffFile
+	entries map[string]loadedDiff
 }
 
 func newDiffCache() *diffCache {
-	return &diffCache{entries: map[string][]diffFile{}}
+	return &diffCache{entries: map[string]loadedDiff{}}
 }
 
-func (cache *diffCache) lookup(pr PullRequest) ([]diffFile, bool) {
+func (cache *diffCache) lookup(pr PullRequest) (loadedDiff, bool) {
 	cache.mutex.Lock()
 	defer cache.mutex.Unlock()
-	files, found := cache.entries[pr.URL]
-	return files, found
+	diff, found := cache.entries[pr.URL]
+	return diff, found
 }
 
-func (cache *diffCache) store(pr PullRequest, files []diffFile) {
+func (cache *diffCache) store(pr PullRequest, diff loadedDiff) {
 	cache.mutex.Lock()
 	defer cache.mutex.Unlock()
-	cache.entries[pr.URL] = files
+	cache.entries[pr.URL] = diff
 }
 
 // forget drops a pull request's diff, for a pull request that left the board.
@@ -86,12 +94,12 @@ func (cache *diffCache) retainOnly(pullRequests []PullRequest) {
 
 func (board *pullRequestBoard) loadDiff(pr PullRequest) tea.Cmd {
 	return func() tea.Msg {
-		text, err := board.provider.Diff(pr)
-		files := parseDiff(text)
+		text, headCommit, err := board.provider.Diff(pr)
+		diff := loadedDiff{files: parseDiff(text), headCommit: headCommit}
 		if err == nil {
-			board.diffs.store(pr, files)
+			board.diffs.store(pr, diff)
 		}
-		return diffLoadedMessage{pullRequest: pr, files: files, err: err}
+		return diffLoadedMessage{pullRequest: pr, diff: diff, err: err}
 	}
 }
 
@@ -159,12 +167,21 @@ func (board *pullRequestBoard) newDiffScreen(selection plugin.Selection) *diffSc
 		commentOutbox: newCommentOutbox(board, selection), lineCount: selection.Data(linesHeader),
 		splitDiff: true, width: 120, height: 30, seenSubmissions: board.reviews.submissions(pr.URL),
 	}
-	if files, cached := board.diffs.lookup(pr); cached {
-		screen.files, screen.refreshing = files, true
+	if diff, cached := board.diffs.lookup(pr); cached {
+		screen.files, screen.refreshing = diff.files, true
+		screen.useHeadCommit(diff.headCommit)
 	} else {
 		screen.loading = true
 	}
 	return screen
+}
+
+// useHeadCommit makes the screen's pull request carry the commit that the diff on screen was
+// taken from, so that a line comment lands on the line that was shown.
+func (screen *diffScreen) useHeadCommit(commit string) {
+	if commit != "" {
+		screen.pullRequest.HeadCommit = commit
+	}
 }
 
 func (screen *diffScreen) Init() tea.Cmd {
@@ -587,7 +604,8 @@ func (screen *diffScreen) update(message tea.Msg) (plugin.Screen, tea.Cmd) {
 			return screen, screen.say("Diff failed: " + ui.FirstLine(message.err))
 		}
 		screen.loading, screen.refreshing = false, false
-		screen.replaceFiles(message.files)
+		screen.useHeadCommit(message.diff.headCommit)
+		screen.replaceFiles(message.diff.files)
 	case commentPostedMessage:
 		if message.url != screen.pullRequest.URL {
 			return screen, nil

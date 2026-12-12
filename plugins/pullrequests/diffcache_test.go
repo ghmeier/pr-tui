@@ -9,8 +9,8 @@ func TestDiffCacheDropsTheDiffsOfPullRequestsThatAreNoLongerOnTheBoard(t *testin
 	provider := newFakeProvider()
 	staying, leaving := provider.pullRequest(1), provider.pullRequest(3)
 	cache := newDiffCache()
-	cache.store(staying, parseDiff(fixtureDiff))
-	cache.store(leaving, parseDiff(fixtureDiff))
+	cache.store(staying, loadedDiff{files: parseDiff(fixtureDiff)})
+	cache.store(leaving, loadedDiff{files: parseDiff(fixtureDiff)})
 
 	cache.retainOnly([]PullRequest{staying})
 
@@ -26,7 +26,7 @@ func TestBoardLoadDropsTheDiffOfAPullRequestThatWasMerged(t *testing.T) {
 	provider := newFakeProvider()
 	merged := provider.pullRequest(3)
 	board := &pullRequestBoard{provider: provider, diffs: newDiffCache(), members: newTeamMemberCache(func() time.Time { return time.Time{} })}
-	board.diffs.store(merged, parseDiff(fixtureDiff))
+	board.diffs.store(merged, loadedDiff{files: parseDiff(fixtureDiff)})
 	provider.close(merged, true)
 
 	if _, err := board.load(); err != nil {

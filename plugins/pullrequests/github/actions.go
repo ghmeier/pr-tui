@@ -15,9 +15,33 @@ import (
 	"github.com/ghmeier/pr-tui/plugins/pullrequests"
 )
 
-func (github *provider) Diff(pr pullrequests.PullRequest) (string, error) {
+// Diff returns the diff with the head commit it belongs to. The head commit is read before and
+// after the diff, and the diff is fetched again once when a push landed in between, so that the
+// commit is not older than the diff it is returned with.
+func (github *provider) Diff(pr pullrequests.PullRequest) (string, string, error) {
+	before, err := headCommitOf(pr)
+	if err != nil {
+		return "", "", err
+	}
 	output, err := shell.Run("gh", "pr", "diff", pr.URL)
-	return string(output), err
+	if err != nil {
+		return "", "", err
+	}
+	after, err := headCommitOf(pr)
+	if err != nil {
+		return "", "", err
+	}
+	if after != before {
+		if output, err = shell.Run("gh", "pr", "diff", pr.URL); err != nil {
+			return "", "", err
+		}
+	}
+	return string(output), after, nil
+}
+
+func headCommitOf(pr pullrequests.PullRequest) (string, error) {
+	output, err := shell.Run("gh", "pr", "view", pr.URL, "--json", "headRefOid", "--jq", ".headRefOid")
+	return strings.TrimSpace(string(output)), err
 }
 
 // ChangedFiles lists the files the pull request touches that still exist on its branch.

@@ -60,6 +60,7 @@ type recordedCall struct {
 	url      string
 	flag     bool
 	body     string
+	commit   string
 	title    string
 	target   CommentTarget
 	review   Review
@@ -95,7 +96,7 @@ func saveDescriptionCall(pr PullRequest, description Description) recordedCall {
 }
 
 func postCommentCall(pr PullRequest, target CommentTarget, body string) recordedCall {
-	return recordedCall{method: "PostComment", url: pr.URL, target: target, body: body}
+	return recordedCall{method: "PostComment", url: pr.URL, target: target, body: body, commit: pr.HeadCommit}
 }
 
 // fakeProvider serves fixture data and records the changes it is asked to make. The board
@@ -123,6 +124,9 @@ type fakeProvider struct {
 	failures    map[string]error
 	calls       []recordedCall
 	diffFetches int
+	// diffCommit is the head commit that Diff reports. It is the pull request's own head commit
+	// when empty.
+	diffCommit string
 	// timeline is what the provider lists as having happened, and timelineRequests counts the calls
 	// made for each repository.
 	timeline         []TimelineItem
@@ -342,11 +346,15 @@ func (fake *fakeProvider) timelinePolls() int {
 	return total
 }
 
-func (fake *fakeProvider) Diff(PullRequest) (string, error) {
+func (fake *fakeProvider) Diff(pr PullRequest) (string, string, error) {
 	fake.mutex.Lock()
 	defer fake.mutex.Unlock()
 	fake.diffFetches++
-	return fake.diff, fake.failures["Diff"]
+	commit := fake.diffCommit
+	if commit == "" {
+		commit = pr.HeadCommit
+	}
+	return fake.diff, commit, fake.failures["Diff"]
 }
 
 func (fake *fakeProvider) ChangedFiles(PullRequest) ([]string, error) {
@@ -407,7 +415,7 @@ func (fake *fakeProvider) Conversation(PullRequest) ([]ConversationEntry, error)
 }
 
 func (fake *fakeProvider) PostComment(pr PullRequest, target CommentTarget, body string) error {
-	return fake.change("PostComment", recordedCall{url: pr.URL, target: target, body: body})
+	return fake.change("PostComment", recordedCall{url: pr.URL, target: target, body: body, commit: pr.HeadCommit})
 }
 
 // SetDraft also changes the stored pull request when it succeeds, so that the next refresh

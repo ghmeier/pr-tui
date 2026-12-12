@@ -26,16 +26,45 @@ const cannedComments = `{"id": 10, "in_reply_to_id": null, "path": "first.py", "
   {"id": 13, "in_reply_to_id": null, "path": "first.py", "line": null, "side": null, "subject_type": "file",
    "user": {"login": "reviewer"}, "body": "Split this file", "created_at": "2026-11-08T09:00:00Z"}`
 
-func TestDiffReturnsTheTextOfGhPrDiff(t *testing.T) {
+func TestDiffReturnsTheTextOfGhPrDiffWithTheHeadCommitItWasTakenFrom(t *testing.T) {
 	pr := fixturePullRequest(storefront)
-	stub := stubShell(t, "diff --git a/x b/x\n")
+	stub := stubShellWith(t, func(arguments []string) ([]byte, error) {
+		if arguments[2] == "view" {
+			return []byte("abc123\n"), nil
+		}
+		return []byte("diff --git a/x b/x\n"), nil
+	})
 
-	text, err := providerFor(storefront).Diff(pr)
+	text, headCommit, err := providerFor(storefront).Diff(pr)
 
-	if err != nil || text != "diff --git a/x b/x\n" {
-		t.Fatalf("text = %q, err = %v", text, err)
+	if err != nil || text != "diff --git a/x b/x\n" || headCommit != "abc123" {
+		t.Fatalf("text = %q, headCommit = %q, err = %v", text, headCommit, err)
 	}
-	stub.assertCommands(t, []string{"gh", "pr", "diff", pr.URL})
+	view := []string{"gh", "pr", "view", pr.URL, "--json", "headRefOid", "--jq", ".headRefOid"}
+	stub.assertCommands(t, view, []string{"gh", "pr", "diff", pr.URL}, view)
+}
+
+func TestDiffFetchesTheDiffAgainWhenAPushLandedWhileItWasLoading(t *testing.T) {
+	pr := fixturePullRequest(storefront)
+	commits, diffs := []string{"old-commit", "new-commit"}, []string{"old diff", "new diff"}
+	stub := stubShellWith(t, func(arguments []string) ([]byte, error) {
+		var next *[]string = &diffs
+		if arguments[2] == "view" {
+			next = &commits
+		}
+		output := (*next)[0]
+		*next = (*next)[1:]
+		return []byte(output), nil
+	})
+
+	text, headCommit, err := providerFor(storefront).Diff(pr)
+
+	if err != nil || text != "new diff" || headCommit != "new-commit" {
+		t.Fatalf("text = %q, headCommit = %q, err = %v", text, headCommit, err)
+	}
+	if len(stub.commands) != 4 {
+		t.Fatalf("commands = %v, expected two reads of the head commit around two diffs", stub.commands)
+	}
 }
 
 func TestChangedFilesListsOnlyFilesThatStillExistOnTheBranch(t *testing.T) {
@@ -424,7 +453,7 @@ func TestEveryMethodReturnsTheFailureOfTheCommandItRan(t *testing.T) {
 		"PullRequests": func(p *provider) error { _, _, err := p.PullRequests(); return err },
 		"LineCounts":   func(p *provider) error { _, err := p.LineCounts(storefront); return err },
 		"CIStates":     func(p *provider) error { _, err := p.CIStates(storefront); return err },
-		"Diff":         func(p *provider) error { _, err := p.Diff(pr); return err },
+		"Diff":         func(p *provider) error { _, _, err := p.Diff(pr); return err },
 		"ChangedFiles": func(p *provider) error { _, err := p.ChangedFiles(pr); return err },
 		"Description":  func(p *provider) error { _, err := p.Description(pr); return err },
 		"SaveDescription": func(p *provider) error {

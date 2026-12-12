@@ -107,6 +107,19 @@ func TestChoosingToPostPostsTheNewCommentOnItsLine(t *testing.T) {
 	assertDoesNotShow(t, model, "pending")
 }
 
+func TestPostingALineCommentNamesTheCommitTheDiffWasTakenFrom(t *testing.T) {
+	provider := newFakeProvider()
+	provider.diffCommit = "commit-of-the-diff"
+	editorWrites(t, "Looks good")
+	model := loadedBoardWith(t, provider)
+
+	press(t, model, append(pressToTheAddedLine(), "c", "p")...)
+
+	diffed := provider.pullRequest(1)
+	diffed.HeadCommit = provider.diffCommit
+	assertCalls(t, provider, postCommentCall(diffed, addedLineTarget, "Looks good"))
+}
+
 func TestPostingACommentReloadsItsPullRequestSoTheBoardCanReportIt(t *testing.T) {
 	provider := newFakeProvider()
 	editorWrites(t, "Looks good")

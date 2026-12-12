@@ -18,8 +18,9 @@ type Provider interface {
 	// Timeline is what happened recently on the repository's open pull requests: the last few
 	// items of each, in no particular order across pull requests.
 	Timeline(repository Repository) ([]TimelineItem, error)
-	// Diff is the pull request's changes as unified diff text.
-	Diff(pullRequest PullRequest) (string, error)
+	// Diff is the pull request's changes as unified diff text, and the head commit that text was
+	// taken from. A line comment posted with PostComment has to name that commit.
+	Diff(pullRequest PullRequest) (text string, headCommit string, err error)
 	// ChangedFiles lists the files the pull request touches that still exist on its branch.
 	ChangedFiles(pullRequest PullRequest) ([]string, error)
 	Description(pullRequest PullRequest) (Description, error)
