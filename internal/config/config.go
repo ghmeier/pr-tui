@@ -176,6 +176,7 @@ func (file *File) Section(name string, target any) error {
 	if !present {
 		return nil
 	}
+	// toml reports unread keys only for text it decoded, so the table is decoded from its own text.
 	var encoded bytes.Buffer
 	if err := toml.NewEncoder(&encoded).Encode(table); err != nil {
 		return fmt.Errorf("[%s] %w", name, err)
