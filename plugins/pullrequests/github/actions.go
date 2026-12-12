@@ -46,15 +46,11 @@ func headCommitOf(pr pullrequests.PullRequest) (string, error) {
 
 // ChangedFiles lists the files the pull request touches that still exist on its branch.
 func (github *provider) ChangedFiles(pr pullrequests.PullRequest) ([]string, error) {
-	output, err := shell.Run("gh", "api", apiEndpoint(pr)+"/files?per_page=100")
-	if err != nil {
-		return nil, err
-	}
-	var files []struct {
+	files, err := listEach[struct {
 		Filename string
 		Status   string
-	}
-	if err := json.Unmarshal(output, &files); err != nil {
+	}](apiEndpoint(pr) + "/files?per_page=100")
+	if err != nil {
 		return nil, err
 	}
 	var names []string

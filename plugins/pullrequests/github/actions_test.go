@@ -10,11 +10,10 @@ import (
 	"github.com/ghmeier/pr-tui/plugins/pullrequests"
 )
 
-const cannedChangedFiles = `[
-  {"filename": "kept.py", "status": "modified"},
-  {"filename": "deleted.py", "status": "removed"},
-  {"filename": "tests/added.py", "status": "added"}
-]`
+// cannedChangedFiles is what gh prints with --jq '.[]': one object for each file, across every page.
+const cannedChangedFiles = `{"filename": "kept.py", "status": "modified"}
+{"filename": "deleted.py", "status": "removed"}
+{"filename": "tests/added.py", "status": "added"}`
 
 // cannedComments is what gh prints with --jq '.[]': one object for each comment, across every page.
 const cannedComments = `{"id": 10, "in_reply_to_id": null, "path": "first.py", "line": 2, "side": "RIGHT",
@@ -76,7 +75,7 @@ func TestChangedFilesListsOnlyFilesThatStillExistOnTheBranch(t *testing.T) {
 	if expected := []string{"kept.py", "tests/added.py"}; err != nil || !reflect.DeepEqual(files, expected) {
 		t.Fatalf("files = %v, err = %v, expected %v", files, err, expected)
 	}
-	stub.assertCommands(t, []string{"gh", "api", "repos/" + partners.FullName() + "/pulls/7/files?per_page=100"})
+	stub.assertCommands(t, []string{"gh", "api", "--paginate", "repos/" + partners.FullName() + "/pulls/7/files?per_page=100", "--jq", ".[]"})
 }
 
 func TestDescriptionReadsTheTitleAndTheBodyWithUnixLineEndings(t *testing.T) {
