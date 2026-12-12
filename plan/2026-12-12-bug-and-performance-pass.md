@@ -1,6 +1,6 @@
 ---
 title: Bug and performance pass
-status: active
+status: completed
 next_step: Four implementers run in parallel, one per branch below; then a refactor pass on each, verification, and pull requests.
 tags: [host, pull-requests, watcher, workflows, agent-plans]
 created: 2026-12-12
