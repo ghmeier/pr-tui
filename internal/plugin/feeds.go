@@ -32,15 +32,17 @@ type pendingFeed struct {
 // that has never run only records which events the source already lists, so the events that
 // existed before are not delivered; every later poll delivers the events whose ID it has not seen.
 //
-// The host remembers each feed by its Name in feeds.json in the state directory ($XDG_STATE_HOME/prs,
-// or ~/.local/state/prs), so the first poll after prs starts again also delivers the events that
-// appeared while it was closed. It delivers an event whose ID it has not seen and that is dated
-// within the last 24 hours and after the last poll that finished before prs closed, less a small
-// margin for a clock that runs behind. An event with no Time is recorded and not delivered then,
-// because it cannot be placed. Keep the Name of a feed stable, and give an event the ID the source
-// gives it, since a changed name loses what was remembered and an event without an ID cannot be
-// recognised as seen. Call it from Setup. A feed without a Name or a Poll, with a negative Interval,
-// or with the name of another feed is an error when the host starts.
+// The host remembers each feed by its Name in a file of its own for each configuration file, in the
+// state directory ($XDG_STATE_HOME/prs, or ~/.local/state/prs). It saves the IDs the feed has seen
+// and when its last successful poll started, so the first poll after prs starts again also delivers
+// the events that appeared while it was closed. It delivers an event whose ID it has not seen and
+// that is dated within the last 24 hours and no earlier than the saved start, less a small margin
+// for a clock that runs behind. The saved start is that of the last successful poll that was saved,
+// which can be older than the last poll itself. An event with no Time is recorded and not delivered
+// then, because it cannot be placed. Keep the Name of a feed stable, and give an event the ID the source gives it,
+// since a changed name loses what was remembered and an event without an ID cannot be recognised as
+// seen. Call it from Setup. A feed without a Name or a Poll, with a negative Interval, or with the
+// name of another feed is an error when the host starts.
 func (host *Host) AddFeed(feed Feed) {
 	host.feeds = append(host.feeds, pendingFeed{plugin: host.current, feed: feed})
 }

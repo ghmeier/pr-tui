@@ -591,9 +591,11 @@ started. Other plugins can subscribe to the same events through `Host.Subscribe`
 
 What the feeds report, which are the comments, reviews, and pushes on a pull request and the
 workflow runs, is also caught up when `prs` starts again: it reports the events that were listed
-while it was closed, from up to 24 hours back. To do that it saves, for each feed, when its last
-poll started and which events it had seen, in `feeds.json` in `$XDG_STATE_HOME/prs` (or
-`~/.local/state/prs`). A feed with no saved state, or a file that cannot be read, starts from a
+while it was closed, from up to 24 hours back. To do that it saves, for each feed, which events it
+had seen and when its last successful poll started, in a file in `$XDG_STATE_HOME/prs` (or
+`~/.local/state/prs`). Each configuration file has its own saved state, named
+`feeds-<twelve characters>.json` after a hash of the file's path, so `--config` and `$PRS_CONFIG`
+do not share it. A feed with no saved state, or a file that cannot be read, starts from a
 baseline as before. A change of state on a board, such as CI turning red, is not caught up. Run
 with `--once`, `prs` neither reads nor writes the file.
 
