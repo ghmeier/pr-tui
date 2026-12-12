@@ -19,30 +19,19 @@ const StatusColumn = "Status"
 // noStatus is the facet value of a document that has no status.
 const noStatus = "none"
 
-// tabTitle is the title of the tab that the documents and the notes share.
-const tabTitle = "Agent plans"
-
-// repositoryOptions has one option for each configured checkout.
-func repositoryOptions(settings settings) []plugin.FacetOption {
-	options := make([]plugin.FacetOption, len(settings.checkouts))
-	for index, checkout := range settings.checkouts {
-		options[index] = plugin.FacetOption{Value: checkout.name, Label: checkout.name}
-	}
-	return options
-}
-
-// board is the documents pane, which takes two thirds of the tab's width.
 func board(settings settings) plugin.Board {
+	repositories := make([]plugin.FacetOption, len(settings.checkouts))
+	for index, checkout := range settings.checkouts {
+		repositories[index] = plugin.FacetOption{Value: checkout.name, Label: checkout.name}
+	}
 	return plugin.Board{
 		Name:    BoardName,
-		Title:   "Documents",
-		Tab:     tabTitle,
-		Weight:  2,
+		Title:   "Agent plans",
 		RowNoun: "docs",
 		Load:    settings.load,
 		Actions: []plugin.Action{
 			{Key: "enter", Label: "view", Run: func(selection plugin.Selection) plugin.Effect {
-				return plugin.Effect{Screen: newDocumentScreen(settings, selection.Row.(Row), selection)}
+				return plugin.Effect{Screen: newDocumentScreen(settings, selection)}
 			}},
 			{Key: "v", Label: settings.editor.Name, Run: func(selection plugin.Selection) plugin.Effect {
 				return settings.openInEditor(selection.Row.(Row))
@@ -66,7 +55,7 @@ func board(settings settings) plugin.Board {
 		Facets: []plugin.Facet{
 			{
 				Title:   "Repositories",
-				Options: repositoryOptions(settings),
+				Options: repositories,
 				Value:   func(row plugin.Row) string { return row.(Row).Repository },
 			},
 			{
