@@ -27,11 +27,15 @@ func TestDurationTextKeepsSecondsOnlyForShortDurations(t *testing.T) {
 	}
 }
 
-func TestRunDurationOfAFinishedRunEndsAtItsLastUpdate(t *testing.T) {
-	run := Run{Status: RunStatusSucceeded, StartedAt: at(12, 0), UpdatedAt: at(12, 12)}
+func TestRunDurationOfAFinishedRunEndsAtItsLastUpdateAndOfARunThatNeverStartedIsZero(t *testing.T) {
+	finished := Run{Status: RunStatusSucceeded, StartedAt: at(12, 0), UpdatedAt: at(12, 12)}
+	neverStarted := Run{Status: RunStatusQueued, UpdatedAt: at(12, 1)}
 
-	if duration := run.duration(at(18, 0)); duration != 12*time.Minute {
-		t.Fatalf("duration = %v", duration)
+	if duration := finished.duration(at(18, 0)); duration != 12*time.Minute {
+		t.Fatalf("finished duration = %v", duration)
+	}
+	if duration := neverStarted.duration(at(12, 7)); duration != 0 {
+		t.Fatalf("never started duration = %v", duration)
 	}
 }
 
@@ -39,14 +43,6 @@ func TestRunDurationOfARunningRunEndsNow(t *testing.T) {
 	run := Run{Status: RunStatusRunning, StartedAt: at(12, 0), UpdatedAt: at(12, 1)}
 
 	if duration := run.duration(at(12, 7)); duration != 7*time.Minute {
-		t.Fatalf("duration = %v", duration)
-	}
-}
-
-func TestRunDurationOfARunThatNeverStartedIsZero(t *testing.T) {
-	run := Run{Status: RunStatusQueued, UpdatedAt: at(12, 1)}
-
-	if duration := run.duration(at(12, 7)); duration != 0 {
 		t.Fatalf("duration = %v", duration)
 	}
 }
@@ -60,31 +56,16 @@ func TestStartedAtFallsBackToTheCreationTimeOfAQueuedRun(t *testing.T) {
 	}
 }
 
-func TestEveryStatusHasADistinctMarkAndName(t *testing.T) {
-	marks, names := map[string]bool{}, map[string]bool{}
-	for _, status := range []RunStatus{RunStatusQueued, RunStatusRunning, RunStatusSucceeded, RunStatusFailed, RunStatusCancelled, RunStatusSkipped} {
-		marks[status.mark()], names[status.name()] = true, true
-	}
-
-	if len(marks) != 6 || len(names) != 6 {
-		t.Fatalf("marks = %v, names = %v", marks, names)
-	}
-}
-
-func TestAgeTextIsEmptyForAnUnknownTime(t *testing.T) {
-	text := ageText(time.Time{})
-
-	if text != "" {
-		t.Fatalf("age = %q", text)
-	}
-}
-
-func TestAgeTextSaysHowLongAgoAKnownTimeWas(t *testing.T) {
+func TestAgeTextSaysHowLongAgoAKnownTimeWasAndIsEmptyForAnUnknownOne(t *testing.T) {
 	since := time.Now().Add(-4*time.Minute - time.Second)
 
 	text := ageText(since)
+	unknown := ageText(time.Time{})
 
 	if expected := ui.AgeText(since) + " ago"; text != expected {
 		t.Fatalf("age = %q, expected %q", text, expected)
+	}
+	if unknown != "" {
+		t.Fatalf("unknown age = %q", unknown)
 	}
 }

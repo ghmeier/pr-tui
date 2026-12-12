@@ -12,19 +12,14 @@ import (
 
 const lastRunHeader = "Last run"
 
-// WorkflowRow is a workflow as a row of a workflows section. Other plugins that add columns or
-// actions to the board receive these.
 type WorkflowRow struct {
 	Workflow Workflow
 }
 
-// Key is the workflow's repository and file, which stay the same across refreshes.
 func (row WorkflowRow) Key() string {
 	return row.Workflow.Repository.FullName() + "/" + row.Workflow.File
 }
 
-// lastRun is what the Last run column loads for a workflow. A workflow that has never run is
-// loaded, with Exists false. Its fields are exported so that the column can save it.
 type lastRun struct {
 	Run    Run
 	Exists bool
@@ -86,10 +81,6 @@ func loadWorkflows(provider Provider, configured section) ([]plugin.Row, error) 
 	return rowsOf(workflows, func(workflow Workflow) plugin.Row { return WorkflowRow{Workflow: workflow} }), nil
 }
 
-// fetchLastRuns makes two fetches for each repository, so that a slow repository leaves only its
-// own cells loading. The first delivers the workflows that the repository's recent runs answer,
-// which is most of them. The second looks up the latest run of each workflow that had none among
-// them, which takes longer, so that those lookups do not hold back the first fetch's cells.
 func fetchLastRuns(provider Provider, fallbacks *latestRunFallbacks, rows []plugin.Row) []plugin.Fetch {
 	var repositories []Repository
 	rowsByRepository := map[Repository][]plugin.Row{}
@@ -102,7 +93,6 @@ func fetchLastRuns(provider Provider, fallbacks *latestRunFallbacks, rows []plug
 	}
 	var fetches []plugin.Fetch
 	for _, repository := range repositories {
-		// Both fetches need the recent runs, and the provider is asked once for them.
 		recent := sync.OnceValues(func() (map[string]Run, error) { return provider.LatestRuns(repository) })
 		repositoryRows := rowsByRepository[repository]
 		fetches = append(fetches,
@@ -113,7 +103,6 @@ func fetchLastRuns(provider Provider, fallbacks *latestRunFallbacks, rows []plug
 	return fetches
 }
 
-// lastRunsFromRecentRuns loads the last run of the rows' workflows that the recent runs include.
 func lastRunsFromRecentRuns(recent func() (map[string]Run, error), rows []plugin.Row) (map[string]any, error) {
 	runs, err := recent()
 	if err != nil {
@@ -128,8 +117,6 @@ func lastRunsFromRecentRuns(recent func() (map[string]Run, error), rows []plugin
 	return values, nil
 }
 
-// lastRunsFromLookups loads the last run of the rows' workflows that the recent runs do not
-// include. A workflow whose own lookup fails is left out, so that it alone stays unloaded.
 func lastRunsFromLookups(recent func() (map[string]Run, error), fallbacks *latestRunFallbacks, rows []plugin.Row) (map[string]any, error) {
 	runs, err := recent()
 	if err != nil {
@@ -155,24 +142,16 @@ func lastRunsFromLookups(recent func() (map[string]Run, error), fallbacks *lates
 	return values, nil
 }
 
-// latestRunFallbacks answers the Last run of a workflow that is missing from its repository's
-// recent runs, and remembers each answer, including that the workflow never ran, so that a
-// refresh does not ask again for a workflow that has not had a run in a long time.
 type latestRunFallbacks struct {
 	provider Provider
-	// now tells the time that an answer's age is measured against.
-	now func() time.Time
-	// slots bounds the lookups in flight across all repositories.
-	slots   slots
-	mutex   sync.Mutex
-	answers map[string]latestRunAnswer
+	now      func() time.Time
+	slots    slots
+	mutex    sync.Mutex
+	answers  map[string]latestRunAnswer
 }
 
-// latestRunAnswerLifetime is how long an answer is reused before the provider is asked again.
 const latestRunAnswerLifetime = time.Hour
 
-// concurrentLatestRunLookups bounds the lookups of workflows that are missing from the recent
-// runs, because each one is a request and a repository can have many such workflows.
 const concurrentLatestRunLookups = 8
 
 type latestRunAnswer struct {
@@ -189,8 +168,6 @@ func newLatestRunFallbacks(provider Provider) *latestRunFallbacks {
 	}
 }
 
-// latestRun is the workflow's last run. It reports false when the lookup failed, which is not
-// remembered, so that the next refresh tries again.
 func (fallbacks *latestRunFallbacks) latestRun(workflow Workflow) (lastRun, bool) {
 	key := WorkflowRow{Workflow: workflow}.Key()
 	fallbacks.mutex.Lock()

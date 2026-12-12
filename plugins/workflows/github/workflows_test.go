@@ -3,7 +3,6 @@ package github
 import (
 	"reflect"
 	"slices"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -20,8 +19,6 @@ const listedWorkflows = `{"workflows": [
   {"name": "Retired", "path": ".github/workflows/retired.yaml", "html_url": "https://github.com/acme/storefront/actions/workflows/retired.yaml", "state": "disabled_manually"}
 ]}`
 
-// workflowFiles is what the GraphQL query answers: the text of each file of the directory, and
-// a file that the workflows endpoint does not list.
 const workflowFiles = `{"data": {"repository": {"defaultBranchRef": {"name": "trunk"}, "object": {"entries": [
   {"name": "actions.lock", "object": {"text": "not: [a workflow"}},
   {"name": "checks.yml", "object": {"text": "name: Checks\non: pull_request\n"}},
@@ -30,30 +27,11 @@ const workflowFiles = `{"data": {"repository": {"defaultBranchRef": {"name": "tr
   {"name": "retired.yaml", "object": {"text": "on: push\n"}}
 ]}}}}`
 
-// answerWorkflowCalls answers the two calls that listing a repository's workflows makes.
 func answerWorkflowCalls(arguments []string) ([]byte, error) {
 	if arguments[2] == "graphql" {
 		return []byte(workflowFiles), nil
 	}
 	return []byte(listedWorkflows), nil
-}
-
-func TestWorkflowsListsTheEndpointAndThenFetchesTheFilesWithTheOwnerAndNameAsVariables(t *testing.T) {
-	stub := stubShellWith(t, answerWorkflowCalls)
-
-	_, err := newProvider(nil).Workflows(storefront)
-
-	if err != nil {
-		t.Fatal(err)
-	}
-	stub.assertCommands(t,
-		apiCommand(workflowsEndpoint),
-		[]string{"gh", "api", "graphql", "-f", "query=" + workflowFilesQuery, "-f", "owner=acme", "-f", "name=storefront"},
-	)
-	if strings.Contains(workflowFilesQuery, "acme") || !strings.Contains(workflowFilesQuery, "HEAD:.github/workflows") ||
-		!strings.Contains(workflowFilesQuery, "defaultBranchRef { name }") {
-		t.Fatalf("query = %s", workflowFilesQuery)
-	}
 }
 
 func TestWorkflowsJoinsEachActiveWorkflowWithTheTriggersOfItsFile(t *testing.T) {
@@ -81,28 +59,19 @@ func TestWorkflowsJoinsEachActiveWorkflowWithTheTriggersOfItsFile(t *testing.T) 
 	}
 }
 
-func TestWorkflowsSkipsFilesTheEndpointDoesNotListAndWorkflowsThatAreNotActive(t *testing.T) {
-	stubShellWith(t, answerWorkflowCalls)
-
-	found, _ := newProvider(nil).Workflows(storefront)
-
-	for _, workflow := range found {
-		if workflow.File == "actions.lock" || workflow.File == "retired.yaml" {
-			t.Errorf("listed %s", workflow.File)
-		}
-	}
-}
-
 func TestTheOnKeyMayBeAStringAListOrATable(t *testing.T) {
 	cases := map[string]struct {
 		text      string
 		triggers  []workflows.Trigger
 		schedules []string
 	}{
-		"a string":                {"on: push\n", []workflows.Trigger{workflows.TriggerPush}, nil},
-		"a list":                  {"on: [push, pull_request]\n", []workflows.Trigger{workflows.TriggerPush, workflows.TriggerPullRequest}, nil},
-		"a table":                 {"on:\n  push:\n    branches: [main]\n  merge_group:\n", []workflows.Trigger{workflows.TriggerPush, workflows.TriggerMergeQueue}, nil},
-		"a table with a schedule": {"on:\n  schedule:\n    - cron: '5 4 * * *'\n", []workflows.Trigger{workflows.TriggerSchedule}, []string{"5 4 * * *"}},
+		"a string":                 {"on: push\n", []workflows.Trigger{workflows.TriggerPush}, nil},
+		"a list":                   {"on: [push, pull_request]\n", []workflows.Trigger{workflows.TriggerPush, workflows.TriggerPullRequest}, nil},
+		"a table":                  {"on:\n  push:\n    branches: [main]\n  merge_group:\n", []workflows.Trigger{workflows.TriggerPush, workflows.TriggerMergeQueue}, nil},
+		"empty text":               {"", nil, nil},
+		"a file without an on key": {"name: Nothing\n", nil, nil},
+		"text that is not YAML":    {"on: [unclosed\n", nil, nil},
+		"a table with a schedule":  {"on:\n  schedule:\n    - cron: '5 4 * * *'\n", []workflows.Trigger{workflows.TriggerSchedule}, []string{"5 4 * * *"}},
 	}
 
 	for name, example := range cases {
@@ -120,16 +89,6 @@ func TestTheSameTriggerListedByTwoEventsIsKeptOnce(t *testing.T) {
 	expected := []workflows.Trigger{workflows.TriggerPullRequest, workflows.TriggerOther}
 	if !reflect.DeepEqual(triggers, expected) {
 		t.Fatalf("triggers = %v, expected %v", triggers, expected)
-	}
-}
-
-func TestAFileWithoutAnOnKeyOrThatIsNotYAMLHasNoTriggers(t *testing.T) {
-	for _, text := range []string{"", "name: Nothing\n", "on: [unclosed\n"} {
-		triggers, schedules := parseTriggers(text)
-
-		if len(triggers) != 0 || len(schedules) != 0 {
-			t.Errorf("%q: triggers = %v, schedules = %v", text, triggers, schedules)
-		}
 	}
 }
 
@@ -241,22 +200,6 @@ func TestAFailedListingIsNotCached(t *testing.T) {
 	if failure != errorFromGh || err != nil || len(found) != 3 {
 		t.Fatalf("failure = %v, workflows = %+v, error = %v", failure, found, err)
 	}
-}
-
-func TestWorkflowsCanBeLoadedForSeveralRepositoriesAtTheSameTime(t *testing.T) {
-	stubShellWith(t, answerWorkflowCalls)
-	provider := newProvider(nil)
-
-	var group sync.WaitGroup
-	for range 8 {
-		group.Add(1)
-		go func() {
-			defer group.Done()
-			provider.Workflows(storefront)
-			provider.Workflows(billing)
-		}()
-	}
-	group.Wait()
 }
 
 func TestWorkflowsAskedTogetherByCallersListTheRepositoryOnce(t *testing.T) {

@@ -27,23 +27,18 @@ var (
 
 var errorForTests = errors.New("provider failed\nsecond line")
 
-// fakeProvider answers from canned runs and workflows, and records the queries it received.
 type fakeProvider struct {
-	mutex     sync.Mutex
-	runs      map[Repository][]Run
-	workflows map[Repository][]Workflow
-	// latestRuns is by workflow file and repository; a workflow without an entry has never run.
-	latestRuns map[string]Run
-	jobs       map[int64][]Job
-	queues     map[Repository][]QueueEntry
-	failures   map[string]error
-	queries    []RunQuery
-	// outsideRecentRuns names, by workflow file and repository, the workflows that have a latest
-	// run but none among the repository's recent runs.
+	mutex             sync.Mutex
+	runs              map[Repository][]Run
+	workflows         map[Repository][]Workflow
+	latestRuns        map[string]Run
+	jobs              map[int64][]Job
+	queues            map[Repository][]QueueEntry
+	failures          map[string]error
+	queries           []RunQuery
 	outsideRecentRuns map[string]bool
 	recentRunLookups  []Repository
 	latestRunLookups  []string
-	jobLoads          int
 	started           []startedWorkflow
 	reruns            []rerunRequest
 }
@@ -67,9 +62,6 @@ func at(hour, minute int) time.Time {
 	return time.Date(2026, 11, 10, hour, minute, 0, 0, time.UTC)
 }
 
-// newFakeProvider has four runs, newest first: a running deploy and a failed pull request run
-// in the storefront, then a successful deploy and a queued scheduled run in billing. The
-// storefront has three workflows and billing two, one of which has never run.
 func newFakeProvider() *fakeProvider {
 	storefrontDeploy := Run{
 		Repository: storefrontRepository, ID: 101, URL: "https://example.test/storefront/runs/101", Workflow: "Deploy",
@@ -131,7 +123,6 @@ func newFakeProvider() *fakeProvider {
 			},
 		},
 		queues: map[Repository][]QueueEntry{
-			// The storefront's queue is stored out of order, to show that the board orders it.
 			storefrontRepository: {
 				{
 					Repository: storefrontRepository, Position: 2, State: QueueStateAwaitingChecks, Checks: RunStatusRunning, Number: 502,
@@ -175,14 +166,6 @@ func (fake *fakeProvider) addRun(run Run) {
 	fake.runs[run.Repository] = append(fake.runs[run.Repository], run)
 }
 
-func (fake *fakeProvider) loadsOfJobs() int {
-	fake.mutex.Lock()
-	defer fake.mutex.Unlock()
-	return fake.jobLoads
-}
-
-// Runs returns every run of the repository, or of the workflow the query names, whatever else
-// the query asks, so that what the plugin filters is visible.
 func (fake *fakeProvider) Runs(query RunQuery) ([]Run, error) {
 	fake.mutex.Lock()
 	defer fake.mutex.Unlock()
@@ -240,7 +223,6 @@ func (fake *fakeProvider) LatestRun(workflow Workflow) (Run, bool, error) {
 	return run, exists, fake.failures["LatestRun"]
 }
 
-// Run answers with the run as the provider lists it now, so that changeRun shows through.
 func (fake *fakeProvider) Run(run Run) (Run, error) {
 	fake.mutex.Lock()
 	defer fake.mutex.Unlock()
@@ -255,7 +237,6 @@ func (fake *fakeProvider) Run(run Run) (Run, error) {
 func (fake *fakeProvider) Jobs(run Run) ([]Job, error) {
 	fake.mutex.Lock()
 	defer fake.mutex.Unlock()
-	fake.jobLoads++
 	return fake.jobs[run.ID], fake.failures["Jobs"]
 }
 
@@ -299,8 +280,6 @@ func registerTestProvider(t *testing.T, name string, factory ProviderFactory) {
 
 const bothRepositories = `repositories = ["acme/storefront", "acme/billing"]`
 
-// hostFor builds a host whose [workflows] table has the repositories, followed by the given
-// sections, over the provider, with other plugins enabled beside the workflows plugin.
 func hostFor(t *testing.T, provider *fakeProvider, sections string, others ...plugin.Plugin) (*plugin.Host, error) {
 	t.Helper()
 	registerTestProvider(t, "fake", func([]Repository) (Provider, error) { return provider, nil })
@@ -324,7 +303,6 @@ func startedModel(t *testing.T, provider *fakeProvider, sections string, others 
 	return model
 }
 
-// eventRecorder is a plugin that keeps the events it sees.
 type eventRecorder struct {
 	mutex  sync.Mutex
 	events []plugin.Event
@@ -344,7 +322,6 @@ func (recorder *eventRecorder) Setup(host *plugin.Host) error {
 	return nil
 }
 
-// take returns the events seen since the last call.
 func (recorder *eventRecorder) take() []plugin.Event {
 	recorder.mutex.Lock()
 	defer recorder.mutex.Unlock()
@@ -353,7 +330,6 @@ func (recorder *eventRecorder) take() []plugin.Event {
 	return events
 }
 
-// changeRun changes the run with the URL wherever the provider lists it.
 func (fake *fakeProvider) changeRun(url string, change func(run *Run)) {
 	fake.mutex.Lock()
 	defer fake.mutex.Unlock()
@@ -385,7 +361,6 @@ func lineWith(model *plugin.Model, text string) string {
 	return ""
 }
 
-// order is the positions of the texts on the screen, so that a test can say which comes first.
 func order(model *plugin.Model, texts ...string) []int {
 	view := screen(model)
 	positions := make([]int, len(texts))
@@ -395,8 +370,6 @@ func order(model *plugin.Model, texts ...string) []int {
 	return positions
 }
 
-// stubOpen replaces shell.Run so that no test opens a browser, and returns the arguments of
-// every call. It fixes the operating system so that the opener is the same everywhere.
 func stubOpen(t *testing.T) *[][]string {
 	t.Helper()
 	var mutex sync.Mutex

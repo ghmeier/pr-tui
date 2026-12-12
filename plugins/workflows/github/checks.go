@@ -16,13 +16,10 @@ func init() {
 	workflows.RegisterAdvice(suggestWorkflows)
 }
 
-// Checks is one check that reads every repository the plugin shows runs of.
 func (github *provider) Checks() []plugin.Check {
 	return []plugin.Check{{Title: "[workflows] repositories", Run: github.checkRepositories}}
 }
 
-// checkRepositories reads every repository at once. A gh that is not installed is one problem
-// instead of one for each repository.
 func (github *provider) checkRepositories() []plugin.Finding {
 	failures := make([]error, len(github.repositories))
 	var group sync.WaitGroup
@@ -59,7 +56,6 @@ func (github *provider) checkRepositories() []plugin.Finding {
 	return findings
 }
 
-// suggestWorkflows offers the plugin to anyone whose gh is signed in.
 func suggestWorkflows() []plugin.Finding {
 	login, err := shell.Run("gh", "api", "user", "--jq", ".login")
 	if err != nil {

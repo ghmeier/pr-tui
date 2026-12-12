@@ -16,15 +16,12 @@ import (
 )
 
 const (
-	branchLabel = "Branch"
-	// formHeaderLines are the lines above the fields: the title and a blank line.
+	branchLabel     = "Branch"
 	formHeaderLines = 2
 	textInputWidth  = 60
 )
 
-// formField is one value the form asks for.
 type formField struct {
-	// name is the input's name, and empty for the branch.
 	name        string
 	label       string
 	description string
@@ -34,12 +31,9 @@ type formField struct {
 	selected    int
 	checked     bool
 	input       textinput.Model
-	// problem is why the field blocks submitting, and empty when it does not.
-	problem string
+	problem     string
 }
 
-// edit applies a key to the field: typing for text, left and right for a choice, and space for a
-// boolean.
 func (field *formField) edit(message tea.KeyMsg) {
 	switch field.kind {
 	case InputKindChoice:
@@ -75,13 +69,10 @@ func (field *formField) value() string {
 	return strings.TrimSpace(field.input.Value())
 }
 
-// validate sets the problem of a field that cannot be submitted as it is.
 func (field *formField) validate() {
 	field.problem = inputProblem(field.kind, field.required, field.value())
 }
 
-// inputProblem says why a value cannot be submitted for an input of the kind, or is empty when it
-// can.
 func inputProblem(kind InputKind, required bool, value string) string {
 	switch {
 	case value == "" && required:
@@ -113,11 +104,9 @@ func newInputField(input WorkflowInput) formField {
 	return field
 }
 
-// formScreen asks for the branch and the inputs of a manual run, and starts it once confirmed.
 type formScreen struct {
-	provider Provider
-	workflow Workflow
-	// selection is what the screen was opened from, and how it hands the run to the board.
+	provider  Provider
+	workflow  Workflow
 	selection plugin.Selection
 	fields    []formField
 	focused   int
@@ -139,8 +128,6 @@ func (screen *formScreen) Init() tea.Cmd {
 	return nil
 }
 
-// Update ignores everything but keys, because screens are given every message that the host
-// does not handle.
 func (screen *formScreen) Update(message tea.Msg) (plugin.Screen, tea.Cmd) {
 	if key, isKey := message.(tea.KeyMsg); isKey {
 		return screen.handleKey(key)
@@ -175,8 +162,6 @@ func (screen *formScreen) focus(index int) {
 	screen.fields[index].input.Focus()
 }
 
-// submit hands the run to the board as an effect, which asks before anything starts. A field
-// that cannot be submitted is marked, and the form stays open.
 func (screen *formScreen) submit() (plugin.Screen, tea.Cmd) {
 	firstProblem := -1
 	for index := range screen.fields {
@@ -214,8 +199,6 @@ func (screen *formScreen) submit() (plugin.Screen, tea.Cmd) {
 	return nil, screen.selection.Run(effect)
 }
 
-// fieldLines draws every field, with the focused field's description beneath it, and says which
-// line the focused field is on.
 func (screen *formScreen) fieldLines() (lines []string, focusedLine int) {
 	labelWidth := 0
 	for _, field := range screen.fields {
@@ -274,7 +257,6 @@ func (screen *formScreen) Help() []string {
 	return append(keysAndLabels, "enter", "run")
 }
 
-// View scrolls so that the focused field stays on screen.
 func (screen *formScreen) View(width, height int) string {
 	title := ui.BoldStyle.Render("Start " + screen.workflow.Name + " in " + screen.workflow.Repository.FullName())
 	lines, focusedLine := screen.fieldLines()

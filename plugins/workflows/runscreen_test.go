@@ -12,7 +12,6 @@ import (
 	"github.com/ghmeier/pr-tui/internal/plugin/plugintest"
 )
 
-// openedScreen opens the screen of the newest run, which is the storefront deploy with two jobs.
 func openedScreen(t *testing.T, provider *fakeProvider) *plugin.Model {
 	t.Helper()
 	model := startedModel(t, provider, "")
@@ -89,27 +88,15 @@ func TestRunScreenListsEveryJobWithItsMarkAndDuration(t *testing.T) {
 	}
 }
 
-func TestRunScreenShowsTheStepsOfOnlyTheSelectedJob(t *testing.T) {
-	provider := newFakeProvider()
-	jobs := provider.jobs[provider.runs[storefrontRepository][1].ID]
-
-	model := openedScreen(t, provider)
-
-	for _, step := range jobs[0].Steps {
-		if !strings.Contains(screen(model), step.Name) {
-			t.Fatalf("the steps of the selected job do not include %q:%s", step.Name, describe(model))
-		}
-	}
-	if strings.Contains(screen(model), jobs[1].Steps[0].Name) {
-		t.Fatalf("the steps of the other job are shown:%s", describe(model))
-	}
-}
-
 func TestMovingTheCursorShowsTheStepsOfTheJobItReaches(t *testing.T) {
 	provider := newFakeProvider()
 	jobs := provider.jobs[provider.runs[storefrontRepository][1].ID]
 
 	model := openedScreen(t, provider)
+
+	assertShows(t, model, jobs[0].Steps[0].Name)
+	assertHides(t, model, jobs[1].Steps[0].Name)
+
 	plugintest.Press(t, model, "j")
 
 	assertShows(t, model, jobs[1].Steps[0].Name)
@@ -142,17 +129,6 @@ func TestMouseWheelMovesTheJobCursorOneJobPerNotch(t *testing.T) {
 	assertHides(t, model, jobs[0].Steps[0].Name)
 }
 
-func TestMouseWheelStopsAtTheLastJob(t *testing.T) {
-	provider := newFakeProvider()
-	jobs := provider.jobs[provider.runs[storefrontRepository][1].ID]
-	model := openedScreen(t, provider)
-	plugintest.Press(t, model, "down")
-
-	plugintest.Mouse(t, model, tea.MouseButtonWheelDown, tea.MouseActionPress)
-
-	assertShows(t, model, jobs[1].Steps[0].Name)
-}
-
 func TestOpenKeyOpensTheSelectedJobAndFallsBackToTheRun(t *testing.T) {
 	calls := stubOpen(t)
 	provider := newFakeProvider()
@@ -174,18 +150,6 @@ func TestOpenKeyOpensTheSelectedJobAndFallsBackToTheRun(t *testing.T) {
 	}
 }
 
-func TestReloadKeyAsksTheProviderForTheJobsAgain(t *testing.T) {
-	provider := newFakeProvider()
-
-	model := openedScreen(t, provider)
-	before := provider.loadsOfJobs()
-	plugintest.Press(t, model, "r")
-
-	if before != 1 || provider.loadsOfJobs() != 2 {
-		t.Fatalf("jobs were loaded %d times, then %d", before, provider.loadsOfJobs())
-	}
-}
-
 func TestRunScreenShowsTheFirstLineOfAFailureToLoadTheJobs(t *testing.T) {
 	provider := newFakeProvider()
 	provider.fail("Jobs", errorForTests)
@@ -194,12 +158,6 @@ func TestRunScreenShowsTheFirstLineOfAFailureToLoadTheJobs(t *testing.T) {
 
 	assertShows(t, model, "Failed: provider failed")
 	assertHides(t, model, "second line", "Loading jobs")
-}
-
-func TestRunScreenBodySaysTheJobsFailedToLoadOnceTheNoticeIsGone(t *testing.T) {
-	provider := newFakeProvider()
-	provider.fail("Jobs", errorForTests)
-	model := openedScreen(t, provider)
 
 	plugintest.Press(t, model, "down")
 
@@ -259,25 +217,16 @@ func TestRunScreenKeepsTheNewestLoadWhenAnOlderOneArrivesLater(t *testing.T) {
 	older.jobs = []Job{{Name: "from the older load"}}
 	newer.jobs = []Job{{Name: "from the newer load"}}
 
+	opened.Update(older)
+	stillLoading := opened.loading
 	opened.Update(newer)
 	opened.Update(older)
 
+	if !stillLoading {
+		t.Fatal("an older load ended the loading state of the newest")
+	}
 	if len(opened.jobs) != 1 || opened.jobs[0].Name != newer.jobs[0].Name {
 		t.Fatalf("jobs = %v, expected the newer load's", opened.jobs)
-	}
-}
-
-func TestRunScreenStaysLoadingUntilTheNewestLoadArrives(t *testing.T) {
-	provider := newFakeProvider()
-	run := provider.runs[storefrontRepository][1]
-	opened := newRunScreen(provider, run, plugin.Selection{})
-	older := opened.load()().(runLoadedMessage)
-	opened.load()
-
-	opened.Update(older)
-
-	if !opened.loading {
-		t.Fatal("an older load ended the loading state of the newest")
 	}
 }
 

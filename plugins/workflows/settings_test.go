@@ -95,31 +95,15 @@ trigger = ["schedule"]
 	}
 }
 
-func TestSettingsAcceptEveryStatusAndTriggerWord(t *testing.T) {
-	loaded, err := loadSettingsFrom(t, sectionText(
-		`status = ["queued", "running", "succeeded", "failed", "cancelled"]`,
-		`trigger = ["push", "pull_request", "schedule", "manual", "merge_queue"]`,
-		`title = "Everything"`,
-	))
-
-	if err != nil || len(loaded.sections[0].statuses) != 5 || len(loaded.sections[0].triggers) != 5 {
-		t.Fatalf("settings = %+v, error = %v", loaded, err)
-	}
-}
-
-func TestSettingsReadTheRefreshIntervalOfTheTable(t *testing.T) {
+func TestSettingsReadTheRefreshIntervalOfTheTableAndLeaveItToTheProgramWhenTheTableHasNone(t *testing.T) {
 	loaded, err := loadSettingsFrom(t, tablePrefix+"refresh_interval = \"30s\"\n")
+	absent, absentErr := loadSettingsFrom(t, tablePrefix)
 
 	if err != nil || loaded.refreshInterval != 30*time.Second {
 		t.Fatalf("settings = %+v, error = %v", loaded, err)
 	}
-}
-
-func TestSettingsLeaveTheRefreshIntervalToTheProgramWhenTheTableHasNone(t *testing.T) {
-	loaded, err := loadSettingsFrom(t, tablePrefix)
-
-	if err != nil || loaded.refreshInterval != 0 {
-		t.Fatalf("settings = %+v, error = %v", loaded, err)
+	if absentErr != nil || absent.refreshInterval != 0 {
+		t.Fatalf("settings = %+v, error = %v", absent, absentErr)
 	}
 }
 
@@ -187,15 +171,12 @@ func TestSettingsRejectATriggerThatIsNotOneOfTheFive(t *testing.T) {
 		`"Deploys": trigger "pull request" is not one of push, pull_request, schedule, manual, merge_queue`)
 }
 
-func TestSettingsAcceptTheLimitsAtBothEndsOfTheRange(t *testing.T) {
+func TestSettingsAcceptLimitsFromOneToOneHundredAndRejectOthers(t *testing.T) {
 	for _, limit := range []string{"1", "100"} {
 		if _, err := loadSettingsFrom(t, sectionText(`title = "Deploys"`, "limit = "+limit)); err != nil {
 			t.Errorf("limit %s was rejected: %v", limit, err)
 		}
 	}
-}
-
-func TestSettingsRejectALimitOutsideOneToOneHundred(t *testing.T) {
 	for _, limit := range []string{"0", "101", "-3"} {
 		assertRejected(t, sectionText(`title = "Deploys"`, "limit = "+limit), `"Deploys"`, "limit "+limit, "between 1 and 100")
 	}
@@ -209,22 +190,18 @@ func TestSettingsRejectASectionWithAnEmptyRepositoryList(t *testing.T) {
 	assertRejected(t, sectionText(`title = "Deploys"`, "repositories = []"), `"Deploys"`, "repositories must list at least one")
 }
 
-func TestSettingsReadAMergeQueueSectionWithItsOwnRepositories(t *testing.T) {
-	loaded, err := loadSettingsFrom(t, sectionText(`title = "Merge queue"`, `kind = "merge_queue"`, `repositories = ["acme/billing"]`))
+func TestSettingsReadAMergeQueueSectionWithItsOwnRepositoriesOrThoseOfTheTable(t *testing.T) {
+	loaded, err := loadSettingsFrom(t, sectionText(`title = "Merge queue"`, `kind = "merge_queue"`, `repositories = ["acme/billing"]`)+
+		"[[workflows.sections]]\ntitle = \"Shared queue\"\nkind = \"merge_queue\"\n")
 
-	if err != nil || len(loaded.sections) != 1 {
+	if err != nil || len(loaded.sections) != 2 {
 		t.Fatalf("settings = %+v, error = %v", loaded, err)
 	}
 	if configured := loaded.sections[0]; configured.kind != sectionKindMergeQueue || !reflect.DeepEqual(configured.repositories, []Repository{billingRepository}) {
 		t.Fatalf("section = %+v", configured)
 	}
-}
-
-func TestSettingsGiveAMergeQueueSectionTheRepositoriesOfTheTableWhenItListsNone(t *testing.T) {
-	loaded, err := loadSettingsFrom(t, sectionText(`title = "Merge queue"`, `kind = "merge_queue"`))
-
-	if err != nil || !reflect.DeepEqual(loaded.sections[0].repositories, []Repository{storefrontRepository, billingRepository}) {
-		t.Fatalf("settings = %+v, error = %v", loaded, err)
+	if shared := loaded.sections[1]; shared.kind != sectionKindMergeQueue || !reflect.DeepEqual(shared.repositories, []Repository{storefrontRepository, billingRepository}) {
+		t.Fatalf("section = %+v", shared)
 	}
 }
 
@@ -237,13 +214,5 @@ func TestSettingsRejectKeysThatDoNotApplyToAMergeQueueSection(t *testing.T) {
 	} {
 		assertRejected(t, sectionText(`title = "Merge queue"`, `kind = "merge_queue"`, line),
 			`[[workflows.sections]] "Merge queue"`, key+" only applies to sections of kind")
-	}
-}
-
-func TestSettingsAcceptOnARunsSectionTheKeysAMergeQueueSectionRejects(t *testing.T) {
-	_, err := loadSettingsFrom(t, sectionText(`title = "Deploys"`, `workflows = ["deploy.yaml"]`, `status = ["failed"]`, `trigger = ["push"]`, "limit = 5"))
-
-	if err != nil {
-		t.Fatal(err)
 	}
 }

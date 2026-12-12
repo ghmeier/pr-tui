@@ -32,7 +32,6 @@ func listWorkflowsTool(provider Provider, settings boardSettings) plugin.Tool {
 	}
 }
 
-// workflowSummary is one workflow in the list an agent reads.
 type workflowSummary struct {
 	Repository     string         `json:"repository"`
 	Name           string         `json:"name"`
@@ -108,9 +107,6 @@ func startWorkflowTool(provider Provider, settings boardSettings) plugin.Tool {
 	}
 }
 
-// startAllowedWorkflow finds the workflow and checks the request against it, so that nothing is
-// started unless every part of the request is valid. The workflow's own name and file are only
-// known once it is found, which is why the allowed list is checked here and not earlier.
 func startAllowedWorkflow(provider Provider, settings boardSettings, repository Repository, request startWorkflowInput) (any, error) {
 	workflows, err := provider.Workflows(repository)
 	if err != nil {
@@ -142,9 +138,6 @@ func startAllowedWorkflow(provider Provider, settings boardSettings, repository 
 	return map[string]any{"repository": repository.FullName(), "workflow": workflow.Name, "branch": branch, "started": true}, nil
 }
 
-// withDefaults adds the default of each input the caller left out. The provider passes a
-// required input even when it is empty, so without this a required input that has a default
-// would be sent blank instead of getting that default.
 func withDefaults(workflow Workflow, values map[string]string) map[string]string {
 	filled := make(map[string]string, len(values))
 	maps.Copy(filled, values)
@@ -156,8 +149,6 @@ func withDefaults(workflow Workflow, values map[string]string) map[string]string
 	return filled
 }
 
-// checkInputs rejects values the workflow does not accept, with the same rules as the form for a
-// manual run, plus the ones the form cannot get wrong because it offers only the valid choices.
 func checkInputs(workflow Workflow, values map[string]string) error {
 	refuse := func(format string, arguments ...any) error {
 		return fmt.Errorf("%s in %s: %s; nothing was started", workflow.Name, workflow.Repository.FullName(), fmt.Sprintf(format, arguments...))

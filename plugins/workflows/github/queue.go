@@ -8,8 +8,6 @@ import (
 	"github.com/ghmeier/pr-tui/plugins/workflows"
 )
 
-// mergeQueueQuery fetches the queue of the default branch. The owner and name are variables, so
-// they are never written into the query text.
 const mergeQueueQuery = `query($owner: String!, $name: String!) {
   repository(owner: $owner, name: $name) {
     mergeQueue {
@@ -27,8 +25,7 @@ const mergeQueueQuery = `query($owner: String!, $name: String!) {
 // ghostLogin is what GitHub calls the author of a pull request whose account was deleted.
 const ghostLogin = "ghost"
 
-// MergeQueue lists the queue of the repository's default branch, front first. A repository
-// without a merge queue answers null, which is an empty queue.
+// A repository without a merge queue answers null.
 func (*provider) MergeQueue(repository workflows.Repository) ([]workflows.QueueEntry, error) {
 	output, err := shell.Run("gh", "api", "graphql",
 		"-f", "query="+mergeQueueQuery, "-f", "owner="+repository.Owner, "-f", "name="+repository.Name)

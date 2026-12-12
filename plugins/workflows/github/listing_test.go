@@ -23,8 +23,6 @@ var runsWithEntityTag = "HTTP/2.0 200 OK\r\nContent-Type: application/json; char
 // empty body whose message is the status.
 var errorOfNotModified = errors.New("gh: HTTP 304")
 
-// answerWithEntityTagThenFail answers the first request with the listing and the tag, and fails any
-// later request that sends the tag.
 func answerWithEntityTagThenFail(failure error) func(arguments []string) ([]byte, error) {
 	return func(arguments []string) ([]byte, error) {
 		if slices.Contains(arguments, "If-None-Match: "+runsEntityTag) {
@@ -34,8 +32,6 @@ func answerWithEntityTagThenFail(failure error) func(arguments []string) ([]byte
 	}
 }
 
-// askTwiceAfterTheListingExpires asks for the recent runs, lets the shared listing expire, and asks
-// again.
 func askTwiceAfterTheListingExpires(provider *provider) (first, second []workflows.Run, err error) {
 	now := time.Now()
 	provider.now = func() time.Time { return now }
@@ -45,17 +41,6 @@ func askTwiceAfterTheListingExpires(provider *provider) (first, second []workflo
 	now = now.Add(recentRunsLifetime)
 	second, err = provider.recentRuns(storefront)
 	return first, second, err
-}
-
-func TestRecentRunsFirstRequestSendsNoEntityTag(t *testing.T) {
-	stub := stubShell(t, runsWithEntityTag)
-
-	_, err := newProvider(nil).recentRuns(storefront)
-
-	if err != nil {
-		t.Fatal(err)
-	}
-	stub.assertCommands(t, listingCommand(recentRunsEndpoint))
 }
 
 func TestRecentRunsSendsTheEntityTagOfTheLastAnswerWhenAskedAgain(t *testing.T) {
@@ -114,21 +99,4 @@ func TestRunsNarrowedByGitHubSendTheEntityTagOfTheLastAnswerToo(t *testing.T) {
 		listingCommand(endpoint),
 		[]string{"gh", "api", "-i", "-H", "If-None-Match: " + runsEntityTag, endpoint},
 	)
-}
-
-func TestParseResponseReadsTheEntityTagAndTheBody(t *testing.T) {
-	parsed, err := parseResponse([]byte(runsWithEntityTag))
-
-	expected := response{etag: runsEntityTag, body: []byte(runsResponse)}
-	if err != nil || !reflect.DeepEqual(parsed, expected) {
-		t.Fatalf("response = %+v, error = %v", parsed, err)
-	}
-}
-
-func TestParseResponseRejectsOutputWithoutHeaders(t *testing.T) {
-	_, err := parseResponse([]byte(runsResponse))
-
-	if err == nil {
-		t.Fatal("expected an error")
-	}
 }

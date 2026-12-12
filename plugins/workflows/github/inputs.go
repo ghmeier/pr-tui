@@ -6,9 +6,6 @@ import (
 	"github.com/ghmeier/pr-tui/plugins/workflows"
 )
 
-// parseInputs reads the inputs a workflow asks for on a manual run, in the order the file
-// declares them. A workflow that names the event without a table, or that cannot be read,
-// has none.
 func parseInputs(text string) []workflows.WorkflowInput {
 	on := onNode(text)
 	inputs := valueOfKey(valueOfKey(&on, "workflow_dispatch"), "inputs")
@@ -49,7 +46,6 @@ func inputKindOf(declared string) workflows.InputKind {
 	return workflows.InputKindText
 }
 
-// valueOfKey is what a table maps the key to, or nil when the node is not a table or lacks it.
 func valueOfKey(table *yaml.Node, key string) *yaml.Node {
 	if table == nil || table.Kind != yaml.MappingNode {
 		return nil
@@ -62,8 +58,6 @@ func valueOfKey(table *yaml.Node, key string) *yaml.Node {
 	return nil
 }
 
-// scalarOfKey is the text of a string, boolean, or number the table maps the key to, as it is
-// written in the file. A missing key and an empty value are both empty.
 func scalarOfKey(table *yaml.Node, key string) string {
 	value := valueOfKey(table, key)
 	if value == nil || value.Kind != yaml.ScalarNode || value.Tag == "!!null" {

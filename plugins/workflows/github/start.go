@@ -7,8 +7,6 @@ import (
 	"github.com/ghmeier/pr-tui/plugins/workflows"
 )
 
-// StartWorkflow passes the inputs in the order the workflow declares them. An input left empty
-// is not passed unless it is required, so that the workflow applies its own default.
 func (*provider) StartWorkflow(workflow workflows.Workflow, branch string, values map[string]string) error {
 	arguments := []string{"gh", "workflow", "run", workflow.File, "-R", workflow.Repository.FullName(), "--ref", branch}
 	for _, input := range workflow.Inputs {
