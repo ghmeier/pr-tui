@@ -19,6 +19,10 @@ import (
 // replace it.
 var stateDirectory = config.StateDirectory
 
+// stateWriteDelay is how long a write waits after a change, so that a burst of changes, such as
+// the values of many column fetches arriving one after another, is written once. Tests replace it.
+var stateWriteDelay = 2 * time.Second
+
 // stateFileName names the state file of a kind in a configuration file. Each configuration has its
 // own, so that two configurations with feeds or boards of the same name do not read or overwrite
 // each other's records.
@@ -65,13 +69,15 @@ type stateWriter struct {
 	unwritten bool
 }
 
-// changed records that the state changed and returns a command that writes it. The state must be
-// updated before it is called.
+// changed records that the state changed and returns a command that writes it after stateWriteDelay,
+// by when later changes have usually been recorded too, and the first command to wake finds nothing
+// left for the others. The state must be updated before it is called.
 func (writer *stateWriter) changed() tea.Cmd {
 	writer.mutex.Lock()
 	writer.unwritten = true
 	writer.mutex.Unlock()
 	return func() tea.Msg {
+		time.Sleep(stateWriteDelay)
 		writer.writeIfUnwritten()
 		return nil
 	}
