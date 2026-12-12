@@ -243,7 +243,7 @@ func TestFailedFirstLoadWithoutRowsKeepsTheRestoredRowsAndShowsTheFailure(t *tes
 
 func TestSavedEntryThatFailsToDecodeIsSkippedAndTheBoardShowsLoading(t *testing.T) {
 	directory := useStateDirectory(t)
-	document := savedBoardsDocument{Boards: map[string]savedBoard{"saved": {LoadedAt: firstRunTime, Rows: json.RawMessage(`"not rows"`)}}}
+	document := savedBoardsDocument{Format: savedBoardsFormat, Boards: map[string]savedBoard{"saved": {LoadedAt: firstRunTime, Rows: json.RawMessage(`"not rows"`)}}}
 	if err := writeAtomically(savedBoardsPath(directory), document); err != nil {
 		t.Fatal(err)
 	}
@@ -400,5 +400,56 @@ func TestRestoredColumnValueThatNoFetchRefreshedIsNotSavedAgain(t *testing.T) {
 	}
 	if expected := map[string]string{saved[1].Key(): "5 left"}; !maps.Equal(values, expected) {
 		t.Fatalf("saved values = %v, expected %v", values, expected)
+	}
+}
+
+// savedGroceriesJSON is what a saved board of groceries looks like in the state file.
+func savedGroceriesJSON(t *testing.T, rows ...Row) json.RawMessage {
+	t.Helper()
+	encoded, err := json.Marshal(rows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return encoded
+}
+
+func writeSavedDocument(t *testing.T, directory string, document savedBoardsDocument) {
+	t.Helper()
+	if err := writeAtomically(savedBoardsPath(directory), document); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSavedRowsWithoutAKeyOrWithARepeatedKeyAreNotRestored(t *testing.T) {
+	cases := map[string][]Row{
+		"a row without a key": {savedRow{Name: "apple"}},
+		"a repeated key":      {savedRow{ID: "apple-key", Name: "apple"}, savedRow{ID: "apple-key", Name: "broccoli"}},
+	}
+	for name, rows := range cases {
+		t.Run(name, func(t *testing.T) {
+			directory := useStateDirectory(t)
+			entry := savedBoard{LoadedAt: firstRunTime, Rows: savedGroceriesJSON(t, rows...)}
+			writeSavedDocument(t, directory, savedBoardsDocument{Format: savedBoardsFormat, Boards: map[string]savedBoard{"saved": entry}})
+			session := beginSession(t, restorableBoard(newRowSource(savedGroceries()...), map[string]any{}), restartTime)
+
+			session.model.RefreshAll()
+
+			if len(session.model.current().rows) != 0 {
+				t.Fatalf("rows = %v", session.model.current().rows)
+			}
+		})
+	}
+}
+
+func TestSavedFileOfAnotherFormatIsIgnored(t *testing.T) {
+	directory := useStateDirectory(t)
+	entry := savedBoard{LoadedAt: firstRunTime, Rows: savedGroceriesJSON(t, savedGroceries()...)}
+	writeSavedDocument(t, directory, savedBoardsDocument{Format: savedBoardsFormat + 1, Boards: map[string]savedBoard{"saved": entry}})
+	session := beginSession(t, restorableBoard(newRowSource(savedGroceries()...), map[string]any{}), restartTime)
+
+	session.model.RefreshAll()
+
+	if len(session.model.current().rows) != 0 {
+		t.Fatalf("rows = %v", session.model.current().rows)
 	}
 }

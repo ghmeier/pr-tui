@@ -39,9 +39,15 @@ func RestoreValues[T any](saved []byte) (map[string]any, error) {
 	return values, nil
 }
 
+// savedBoardsFormat numbers the layout of the boards state file. Change it when a saved row or value
+// type changes shape or meaning, so that a file from before the change is ignored and not decoded
+// into rows that look right and are wrong.
+const savedBoardsFormat = 1
+
 // savedBoardsDocument is the content of the boards state file, with an entry for each board that
 // has been saved, keyed by board name.
 type savedBoardsDocument struct {
+	Format int                   `json:"format"`
 	Boards map[string]savedBoard `json:"boards"`
 }
 
@@ -76,7 +82,7 @@ type savedBoardsFile struct {
 
 // openSavedBoardsFile finds the boards state file of the configuration file and reads the entries
 // in it. It returns nil when the state directory is unknown, and a file without entries when the
-// file is missing or cannot be understood.
+// file is missing, has another format, or cannot be understood.
 func openSavedBoardsFile(configurationPath string) *savedBoardsFile {
 	path, err := stateFilePath("boards", configurationPath)
 	if err != nil {
@@ -89,7 +95,7 @@ func openSavedBoardsFile(configurationPath string) *savedBoardsFile {
 		return file
 	}
 	var document savedBoardsDocument
-	if err := json.Unmarshal(text, &document); err == nil {
+	if err := json.Unmarshal(text, &document); err == nil && document.Format == savedBoardsFormat {
 		maps.Copy(file.entries, document.Boards)
 	}
 	return file
@@ -117,7 +123,7 @@ func (file *savedBoardsFile) write() {
 			file.entries[name] = entry
 		}
 	}
-	_ = writeAtomically(file.path, savedBoardsDocument{Boards: file.entries})
+	_ = writeAtomically(file.path, savedBoardsDocument{Format: savedBoardsFormat, Boards: file.entries})
 }
 
 // encodeBoard encodes a snapshot, and reports false when its rows do not encode.
@@ -164,7 +170,8 @@ func (m *Model) rememberBoards(configurationPath string) {
 }
 
 // restore shows the saved rows and column values. A saved entry that does not decode, as one from
-// an older version may not, leaves the board as if nothing was saved. A column whose values do not
+// an older version may not, leaves the board as if nothing was saved, and so does one whose rows
+// lack a key or share one, which is how rows of an older shape decode. A column whose values do not
 // decode is left to load.
 func (board *boardState) restore(entry savedBoard) {
 	rows, err := board.spec.Restore(entry.Rows)
@@ -173,6 +180,9 @@ func (board *boardState) restore(entry savedBoard) {
 	}
 	keys := map[string]bool{}
 	for _, row := range rows {
+		if row.Key() == "" || keys[row.Key()] {
+			return
+		}
 		keys[row.Key()] = true
 	}
 	for index, column := range board.spec.Columns {
