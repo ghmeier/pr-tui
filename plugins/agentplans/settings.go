@@ -19,6 +19,8 @@ type checkout struct {
 	path string
 	// types is shared by every copy of the checkout. Without it the types are read on every load.
 	types *typesCache
+	// recent is shared by every copy of the checkout, like types.
+	recent *recentDocs
 }
 
 type settings struct {
@@ -58,7 +60,7 @@ func loadSettings(decodeSection func(name string, target any) error, resolvePath
 				return settings{}, fmt.Errorf("[%s] repositories: %q and %q are both named %q, and the name is how a repository is told apart", pluginName, earlier.path, path, name)
 			}
 		}
-		loaded.checkouts = append(loaded.checkouts, checkout{name: name, path: path, types: &typesCache{}})
+		loaded.checkouts = append(loaded.checkouts, checkout{name: name, path: path, types: &typesCache{}, recent: &recentDocs{}})
 	}
 	return loaded, nil
 }

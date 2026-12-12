@@ -163,10 +163,10 @@ func (board *pullRequestBoard) section() func(plugin.Row) int {
 }
 
 // loadTeamMembers starts listing the review team's members once per distinct owner of the
-// configured repositories, while the pull requests load. An owner whose members were listed within
-// the last hour is not listed again. The function it returns waits for the listing and gives the
-// members by lowercase owner. Members are a convenience, so an owner whose members cannot be listed
-// simply has none, and is tried again on the next load.
+// configured repositories, while the pull requests load. An owner whose members were listed, or
+// failed to list, within the last hour is not listed again. The function it returns waits for the
+// listing and gives the members by lowercase owner. Members are a convenience, so an owner whose
+// members cannot be listed simply has none, and is not tried again for an hour either.
 func (board *pullRequestBoard) loadTeamMembers() func() map[string][]string {
 	var owners []string
 	var repositories []Repository
@@ -187,9 +187,15 @@ func (board *pullRequestBoard) loadTeamMembers() func() map[string][]string {
 			owner := owners[index]
 			if logins, remembered := board.members.lookup(owner); remembered {
 				listed[index] = logins
-			} else if logins, err := board.provider.TeamMembers(repository); err == nil {
-				listed[index] = logins
-				board.members.remember(owner, logins)
+			} else {
+				// A failure is remembered as no members, because it would fail again until
+				// something changes outside this program, such as an owner that is a user and
+				// has no teams, and the request is charged against the rate limit.
+				logins, err := board.provider.TeamMembers(repository)
+				if err == nil {
+					listed[index] = logins
+				}
+				board.members.remember(owner, listed[index])
 			}
 		})
 	}

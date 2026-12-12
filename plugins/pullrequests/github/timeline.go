@@ -2,6 +2,7 @@ package github
 
 import (
 	"encoding/json"
+	"fmt"
 	"sort"
 	"time"
 
@@ -14,9 +15,9 @@ import (
 // Reviews are asked for apart from the timeline items because GitHub leaves the review that holds a
 // reply on a diff thread out of the timeline.
 const timelineQuery = `
-query($owner: String!, $name: String!) {
+query($owner: String!, $name: String!, $pageSize: Int!) {
   repository(owner: $owner, name: $name) {
-    ` + recentOpenPullRequests + ` {
+    pullRequests(states: OPEN, first: $pageSize, orderBy: {field: UPDATED_AT, direction: DESC}) {
       nodes {
         number
         url
@@ -122,6 +123,7 @@ func (node reviewNode) item() (pullrequests.TimelineItem, bool) {
 func (github *provider) Timeline(source pullrequests.Repository) ([]pullrequests.TimelineItem, error) {
 	output, err := shell.Run(
 		"gh", "api", "graphql", "-f", "query="+timelineQuery, "-f", "owner="+source.Owner, "-f", "name="+source.Name,
+		"-F", fmt.Sprintf("pageSize=%d", github.timelinePageSize(source)),
 	)
 	if err != nil {
 		return nil, err

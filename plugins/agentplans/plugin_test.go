@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/charmbracelet/x/ansi"
 
@@ -444,10 +445,20 @@ func TestLoadRunsAplListInEachCheckoutsDirectory(t *testing.T) {
 	}
 }
 
+// letSharedListingsExpire moves the clock past the time that a listing of a checkout is shared, so
+// that the next refresh lists again.
+func letSharedListingsExpire(t *testing.T) {
+	t.Helper()
+	original := currentTime
+	t.Cleanup(func() { currentTime = original })
+	currentTime = func() time.Time { return original().Add(recentDocsLifetime) }
+}
+
 func TestARefreshDoesNotAskAplForTheTypesOfACheckoutAgain(t *testing.T) {
 	apl := installFakeApl(t, false)
 	model := startedModel(t, apl.newCheckout(t, "storefront", activePlan()))
 	loadsBefore := apl.loadCount()
+	letSharedListingsExpire(t)
 
 	plugintest.Press(t, model, "r")
 
@@ -515,6 +526,7 @@ func TestARefreshDoesNotAskTheProviderAgainAboutEmailsItAnswered(t *testing.T) {
 	apl.provider.loginByEmail["ada@example.test"] = "ada-l"
 	model := startedModel(t, checkout)
 	loadsBefore := apl.loadCount()
+	letSharedListingsExpire(t)
 
 	plugintest.Press(t, model, "r")
 

@@ -9,8 +9,8 @@ import (
 // A team changes rarely, and listing it on every refresh is a request for each owner.
 const teamMemberLifetime = time.Hour
 
-// teamMemberCache remembers the review team's members of each owner. Board loads run on background
-// goroutines, so the mutex guards the entries.
+// teamMemberCache remembers the review team's members of each owner, or that listing them failed.
+// Board loads run on background goroutines, so the mutex guards the entries.
 type teamMemberCache struct {
 	now     func() time.Time
 	mutex   sync.Mutex

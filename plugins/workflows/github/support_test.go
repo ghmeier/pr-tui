@@ -54,6 +54,17 @@ func (stub *stubbedGh) assertCommands(t *testing.T, expected ...[]string) {
 	}
 }
 
+// listingCommand is the request for a listing that is asked for again on a timer, which asks for the
+// headers as well and has no tag the first time.
+func listingCommand(endpoint string) []string {
+	return []string{"gh", "api", "-i", endpoint}
+}
+
+// withHeaders is how gh prints a body that it was asked to print the headers of, for a plain success.
+func withHeaders(body string) string {
+	return "HTTP/2.0 200 OK\r\n\r\n" + body
+}
+
 func apiCommand(endpoint string) []string {
 	return []string{"gh", "api", endpoint}
 }

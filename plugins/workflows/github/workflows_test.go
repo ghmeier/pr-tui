@@ -258,3 +258,19 @@ func TestWorkflowsCanBeLoadedForSeveralRepositoriesAtTheSameTime(t *testing.T) {
 	}
 	group.Wait()
 }
+
+func TestWorkflowsAskedTogetherByCallersListTheRepositoryOnce(t *testing.T) {
+	stub := stubShellWith(t, answerWorkflowCalls)
+	provider := newProvider(nil)
+
+	var group sync.WaitGroup
+	for range 4 {
+		group.Go(func() { provider.Workflows(storefront) })
+	}
+	group.Wait()
+
+	stub.assertCommands(t,
+		apiCommand(workflowsEndpoint),
+		[]string{"gh", "api", "graphql", "-f", "query=" + workflowFilesQuery, "-f", "owner=acme", "-f", "name=storefront"},
+	)
+}

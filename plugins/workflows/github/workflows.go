@@ -24,22 +24,27 @@ const workflowFilesQuery = `query($owner: String!, $name: String!) {
 
 // Workflows lists the repository's active workflows. The answer is kept for a while, because
 // workflow files rarely change, and each caller gets its own copy, because callers filter what
-// they get in place.
+// they get in place. The repository's lock is held while listing, so that sections that load
+// together wait for one listing instead of each making their own.
 func (github *provider) Workflows(repository workflows.Repository) ([]workflows.Workflow, error) {
 	github.mutex.Lock()
-	known, cached := github.workflowsByRepository[repository]
-	github.mutex.Unlock()
-	if cached && github.now().Sub(known.listedAt) < workflowsLifetime {
-		return slices.Clone(known.workflows), nil
+	cache, known := github.workflowsByRepository[repository]
+	if !known {
+		cache = &cachedWorkflows{}
+		github.workflowsByRepository[repository] = cache
 	}
-	listed, err := fetchWorkflows(repository)
-	if err != nil {
-		return nil, err
-	}
-	github.mutex.Lock()
-	github.workflowsByRepository[repository] = cachedWorkflows{workflows: listed, listedAt: github.now()}
 	github.mutex.Unlock()
-	return slices.Clone(listed), nil
+
+	cache.mutex.Lock()
+	defer cache.mutex.Unlock()
+	if !cache.listed || github.now().Sub(cache.listedAt) >= workflowsLifetime {
+		listed, err := fetchWorkflows(repository)
+		if err != nil {
+			return nil, err
+		}
+		cache.workflows, cache.listedAt, cache.listed = listed, github.now(), true
+	}
+	return slices.Clone(cache.workflows), nil
 }
 
 func fetchWorkflows(repository workflows.Repository) ([]workflows.Workflow, error) {

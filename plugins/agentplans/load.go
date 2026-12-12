@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/ghmeier/pr-tui/internal/plugin"
 	"github.com/ghmeier/pr-tui/internal/shell"
@@ -95,8 +96,54 @@ type checkoutResult struct {
 	err  error
 }
 
-// docs runs apl in the checkout and reads its listing, without opening any document.
+// recentDocsLifetime is how long a listing is shared between the plans board and the Plan column of
+// the pull request board, which both read it when the boards refresh together.
+const recentDocsLifetime = 3 * time.Second
+
+// currentTime is the clock that a listing's age is measured by. Tests replace it.
+var currentTime = time.Now
+
+// recentDocs is a checkout's last listing. Its mutex is held while apl runs, so that a caller that
+// arrives meanwhile waits for the listing instead of running apl again.
+type recentDocs struct {
+	mutex    sync.Mutex
+	docs     []Doc
+	listedAt time.Time
+	listed   bool
+}
+
+// docs is the checkout's documents, from a listing that was read a moment ago when there is one.
+// Each caller gets its own copy.
 func (checkout checkout) docs() ([]Doc, error) {
+	recent := checkout.recent
+	if recent == nil {
+		return checkout.listDocs()
+	}
+	recent.mutex.Lock()
+	defer recent.mutex.Unlock()
+	if !recent.listed || currentTime().Sub(recent.listedAt) >= recentDocsLifetime {
+		docs, err := checkout.listDocs()
+		if err != nil {
+			return nil, err
+		}
+		recent.docs, recent.listedAt, recent.listed = docs, currentTime(), true
+	}
+	return slices.Clone(recent.docs), nil
+}
+
+// forgetDocs drops the shared listing, for a change made through this program that the next
+// refresh has to show.
+func (checkout checkout) forgetDocs() {
+	if checkout.recent == nil {
+		return
+	}
+	checkout.recent.mutex.Lock()
+	defer checkout.recent.mutex.Unlock()
+	checkout.recent.listed = false
+}
+
+// listDocs runs apl in the checkout and reads its listing, without opening any document.
+func (checkout checkout) listDocs() ([]Doc, error) {
 	output, err := shell.RunIn(checkout.path, "apl", "ls", "--json")
 	if err != nil {
 		return nil, err
