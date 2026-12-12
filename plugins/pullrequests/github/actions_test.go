@@ -10,11 +10,10 @@ import (
 	"github.com/ghmeier/pr-tui/plugins/pullrequests"
 )
 
-const cannedChangedFiles = `[
-  {"filename": "kept.py", "status": "modified"},
-  {"filename": "deleted.py", "status": "removed"},
-  {"filename": "tests/added.py", "status": "added"}
-]`
+// cannedChangedFiles is what gh prints with --jq '.[]': one object for each file, across every page.
+const cannedChangedFiles = `{"filename": "kept.py", "status": "modified"}
+{"filename": "deleted.py", "status": "removed"}
+{"filename": "tests/added.py", "status": "added"}`
 
 // cannedComments is what gh prints with --jq '.[]': one object for each comment, across every page.
 const cannedComments = `{"id": 10, "in_reply_to_id": null, "path": "first.py", "line": 2, "side": "RIGHT",
@@ -26,16 +25,24 @@ const cannedComments = `{"id": 10, "in_reply_to_id": null, "path": "first.py", "
   {"id": 13, "in_reply_to_id": null, "path": "first.py", "line": null, "side": null, "subject_type": "file",
    "user": {"login": "reviewer"}, "body": "Split this file", "created_at": "2026-11-08T09:00:00Z"}`
 
-func TestDiffReturnsTheTextOfGhPrDiff(t *testing.T) {
+func TestDiffReturnsTheTextOfGhPrDiffWithTheHeadCommitItWasTakenFrom(t *testing.T) {
 	pr := fixturePullRequest(storefront)
-	stub := stubShell(t, "diff --git a/x b/x\n")
+	stub := stubShellWith(t, func(arguments []string) ([]byte, error) {
+		if arguments[2] == "view" {
+			return []byte("abc123\n"), nil
+		}
+		return []byte("diff --git a/x b/x\n"), nil
+	})
 
-	text, err := providerFor(storefront).Diff(pr)
+	text, headCommit, err := providerFor(storefront).Diff(pr)
 
-	if err != nil || text != "diff --git a/x b/x\n" {
-		t.Fatalf("text = %q, err = %v", text, err)
+	if err != nil || text != "diff --git a/x b/x\n" || headCommit != "abc123" {
+		t.Fatalf("text = %q, headCommit = %q, err = %v", text, headCommit, err)
 	}
-	stub.assertCommands(t, []string{"gh", "pr", "diff", pr.URL})
+	stub.assertCommandsInAnyOrder(t,
+		[]string{"gh", "pr", "view", pr.URL, "--json", "headRefOid", "--jq", ".headRefOid"},
+		[]string{"gh", "pr", "diff", pr.URL},
+	)
 }
 
 func TestChangedFilesListsOnlyFilesThatStillExistOnTheBranch(t *testing.T) {
@@ -47,7 +54,7 @@ func TestChangedFilesListsOnlyFilesThatStillExistOnTheBranch(t *testing.T) {
 	if expected := []string{"kept.py", "tests/added.py"}; err != nil || !reflect.DeepEqual(files, expected) {
 		t.Fatalf("files = %v, err = %v, expected %v", files, err, expected)
 	}
-	stub.assertCommands(t, []string{"gh", "api", "repos/" + partners.FullName() + "/pulls/7/files?per_page=100"})
+	stub.assertCommands(t, []string{"gh", "api", "--paginate", "repos/" + partners.FullName() + "/pulls/7/files?per_page=100", "--jq", ".[]"})
 }
 
 func TestDescriptionReadsTheTitleAndTheBodyWithUnixLineEndings(t *testing.T) {
@@ -321,6 +328,23 @@ func TestSubmitReviewThatRequestsChangesSendsTheBodyAndEachCommentWithItsSide(t 
 		`"event":"REQUEST_CHANGES"}`)
 }
 
+func TestSubmitReviewNamesTheCommitTheCommentsWereWrittenAgainst(t *testing.T) {
+	pr := fixturePullRequest(storefront)
+	stub := stubShell(t, "")
+	review := pullrequests.Review{
+		Event:    pullrequests.ReviewEventComment,
+		Comments: []pullrequests.DraftComment{{Path: "first.py", Line: 2, Side: pullrequests.CommentSideNew, Body: "Added line", Commit: "written-against"}},
+		Commit:   "written-against",
+	}
+
+	err := providerFor(storefront).SubmitReview(pr, review)
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	stub.assertInputs(t, `{"comments":[{"body":"Added line","line":2,"path":"first.py","side":"RIGHT"}],"commit_id":"written-against","event":"COMMENT"}`)
+}
+
 func TestSubmitReviewThatOnlyCommentsSendsTheCommentEvent(t *testing.T) {
 	pr := fixturePullRequest(storefront)
 	stub := stubShell(t, "")
@@ -386,6 +410,22 @@ func TestSubmitReviewWithAWholeFileCommentBuildsAPendingReviewAddsTheFileThreadA
 	}
 }
 
+func TestSubmitReviewWithAWholeFileCommentCreatesThePendingReviewOnTheCommentsCommit(t *testing.T) {
+	pr := fixturePullRequest(partners)
+	stub := stubShellWith(t, answerReviewMutations(0, nil))
+	review := wholeFileReview()
+	review.Commit = "written-against"
+
+	err := providerFor(partners).SubmitReview(pr, review)
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !containsAll(stub.inputs[0], "addPullRequestReview(", `"commitOid":"written-against"`) {
+		t.Errorf("input = %s, expected it to name the commit", stub.inputs[0])
+	}
+}
+
 func TestSubmitReviewDeletesThePendingReviewAndReturnsTheErrorWhenTheFileThreadFails(t *testing.T) {
 	pr := fixturePullRequest(partners)
 	failure := errors.New("thread rejected")
@@ -424,7 +464,7 @@ func TestEveryMethodReturnsTheFailureOfTheCommandItRan(t *testing.T) {
 		"PullRequests": func(p *provider) error { _, _, err := p.PullRequests(); return err },
 		"LineCounts":   func(p *provider) error { _, err := p.LineCounts(storefront); return err },
 		"CIStates":     func(p *provider) error { _, err := p.CIStates(storefront); return err },
-		"Diff":         func(p *provider) error { _, err := p.Diff(pr); return err },
+		"Diff":         func(p *provider) error { _, _, err := p.Diff(pr); return err },
 		"ChangedFiles": func(p *provider) error { _, err := p.ChangedFiles(pr); return err },
 		"Description":  func(p *provider) error { _, err := p.Description(pr); return err },
 		"SaveDescription": func(p *provider) error {

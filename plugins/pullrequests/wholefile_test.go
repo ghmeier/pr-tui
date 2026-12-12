@@ -100,7 +100,7 @@ func TestWholeFileCommentAddedToTheReviewIsSubmittedWithTheReview(t *testing.T) 
 
 	press(t, model, "a", "c", "y")
 
-	review := Review{Event: ReviewEventComment, Body: "Overall", Comments: []DraftComment{draftAt(wholeFileTarget, wholeFileRemark)}}
+	review := atFirstCommit(Review{Event: ReviewEventComment, Body: "Overall", Comments: []DraftComment{draftAt(wholeFileTarget, wholeFileRemark)}})
 	assertCalls(t, provider, reviewCall(provider.pullRequest(1), review))
 }
 

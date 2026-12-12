@@ -7,6 +7,8 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
+
+	"github.com/ghmeier/pr-tui/internal/ui"
 )
 
 const (
@@ -314,5 +316,181 @@ func TestResizingKeepsTheCursorOnItsLine(t *testing.T) {
 
 	if screen.cursorLine() != addedLineIndex {
 		t.Fatalf("cursor is on line %d", screen.cursorLine())
+	}
+}
+
+func TestSplitViewShowsTheCursorMarkerOnlyWhileTheCursorIsOnTheRow(t *testing.T) {
+	screen := wrappingScreen(wrapDiff(), true, 60, 30)
+	pairRow := screen.rowForLine(addedLineIndex)
+	screen.diffCursor = pairRow
+	onCursor := screen.renderDiffRow(pairRow, screen.diffWidth())
+
+	screen.diffCursor = 0
+	afterCursorMoved := screen.renderDiffRow(pairRow, screen.diffWidth())
+
+	if !strings.Contains(onCursor, ui.CursorMarker) {
+		t.Fatalf("the cursor row should carry the marker: %q", ansi.Strip(onCursor))
+	}
+
+	if strings.Contains(afterCursorMoved, ui.CursorMarker) {
+		t.Fatalf("the row kept the cursor marker: %q", ansi.Strip(afterCursorMoved))
+	}
+}
+
+func TestDiffScreenIgnoresAnAnswerToAnEarlierCommentLoad(t *testing.T) {
+	screen := wrappingScreen(wrapDiff(), false, 50, 30)
+	screen.commentLoads = 2
+	comments := []ReviewComment{{ID: 1, Path: "wrapped.txt", Line: 1, Side: CommentSideNew, Body: "A remark"}}
+
+	screen.Update(commentsLoadedMessage{load: 1, comments: comments})
+
+	if len(screen.threads) != 0 {
+		t.Fatalf("threads = %v", screen.threads)
+	}
+}
+
+func TestDiffScreenShowsTheAnswerToTheLatestCommentLoad(t *testing.T) {
+	screen := wrappingScreen(wrapDiff(), false, 50, 30)
+	screen.commentLoads = 2
+	comments := []ReviewComment{{ID: 1, Path: "wrapped.txt", Line: 1, Side: CommentSideNew, Body: "A remark"}}
+
+	screen.Update(commentsLoadedMessage{load: 2, comments: comments})
+
+	if len(screen.threads) != 1 {
+		t.Fatalf("threads = %v", screen.threads)
+	}
+}
+
+func TestDiffScreenLeavesAConversationCommentToTheDescriptionScreen(t *testing.T) {
+	screen := wrappingScreen(wrapDiff(), false, 50, 30)
+
+	_, onConversation := screen.Update(commentPostedMessage{target: CommentTarget{Conversation: true}})
+	_, onLine := screen.Update(commentPostedMessage{target: CommentTarget{Path: "wrapped.txt", Line: 1}})
+
+	if onConversation != nil {
+		t.Fatal("the diff screen reacted to a conversation comment")
+	}
+	if onLine == nil {
+		t.Fatal("the diff screen did not reload the comments after a line comment")
+	}
+}
+
+// drawnLineCount is how many drawings the screen's files hold between them.
+func drawnLineCount(screen *diffScreen) int {
+	count := 0
+	for _, file := range screen.files {
+		count += len(file.drawn.drawn)
+	}
+	return count
+}
+
+func TestLeavingTheDiffScreenDropsTheDrawnLinesOfItsFiles(t *testing.T) {
+	screen := wrappingScreen(wrapDiff(), true, 60, 30)
+	screen.renderedRows()
+	if drawnLineCount(screen) == 0 {
+		t.Fatal("drawing the rows kept nothing")
+	}
+
+	next, _ := screen.Update(keyMessage("esc"))
+
+	if next != nil || drawnLineCount(screen) != 0 {
+		t.Fatalf("the screen closed = %v and holds %d drawings", next == nil, drawnLineCount(screen))
+	}
+}
+
+func TestLeavingAfterConfirmingDropsTheDrawnLinesOfItsFiles(t *testing.T) {
+	screen := wrappingScreen(wrapDiff(), true, 60, 30)
+	screen.renderedRows()
+
+	next, _ := screen.Update(leaveConfirmedMessage{screen: screen})
+
+	if next != nil || drawnLineCount(screen) != 0 {
+		t.Fatalf("the screen closed = %v and holds %d drawings", next == nil, drawnLineCount(screen))
+	}
+}
+
+func TestDrawnLinesAreKeptWhenOnlyTheReviewChanges(t *testing.T) {
+	screen := wrappingScreen(wrapDiff(), true, 60, 30)
+	screen.renderedRows()
+	drawn := drawnLineCount(screen)
+
+	screen.board.reviews.save(screen.pullRequest.URL, draftCommentFor(CommentTarget{Path: "wrapped.txt", Line: 1}, "", "Remark"))
+	screen.keepPositionVisible()
+
+	if drawnLineCount(screen) != drawn {
+		t.Fatalf("drawings went from %d to %d", drawn, drawnLineCount(screen))
+	}
+}
+
+func TestDrawnLinesAreDroppedWhenTheWidthChanges(t *testing.T) {
+	screen := wrappingScreen(wrapDiff(), true, 60, 30)
+	screen.renderedRows()
+
+	screen.width = 80
+	screen.keepPositionVisible()
+
+	if drawnLineCount(screen) != 0 {
+		t.Fatalf("%d drawings of the old width were kept", drawnLineCount(screen))
+	}
+}
+
+func TestDiffScreenIgnoresAnAnswerToAnEarlierDiffLoad(t *testing.T) {
+	screen := wrappingScreen(wrapDiff(), false, 50, 30)
+	screen.diffLoad = 2
+	shown := screen.files
+
+	screen.Update(diffLoadedMessage{load: 1, diff: loadedDiff{files: parseDiff(removedFileDiff)}})
+
+	if len(screen.files) != len(shown) || screen.files[0].path != shown[0].path {
+		t.Fatalf("the files were replaced by %v", screen.files)
+	}
+}
+
+func TestDiffScreenShowsTheAnswerToTheLatestDiffLoad(t *testing.T) {
+	screen := wrappingScreen(wrapDiff(), false, 50, 30)
+	screen.diffLoad = 2
+
+	screen.Update(diffLoadedMessage{load: 2, diff: loadedDiff{files: parseDiff(removedFileDiff)}})
+
+	if len(screen.files) != 1 || screen.files[0].path == "wrapped.txt" {
+		t.Fatalf("the files were not replaced: %v", screen.files)
+	}
+}
+
+// bodyAt is what the screen shows when drawn at the size.
+func bodyAt(screen *diffScreen, width, height int) string {
+	return ansi.Strip(screen.View(width, height))
+}
+
+func TestWrappedRowsAfterAResizeMatchAScreenBuiltAtTheNewWidth(t *testing.T) {
+	for _, split := range []bool{false, true} {
+		t.Run(fmt.Sprintf("split=%v", split), func(t *testing.T) {
+			resized := wrappingScreen(wrapDiff(), split, 50, 30)
+			bodyAt(resized, 50, 30)
+
+			afterResize := bodyAt(resized, 90, 30)
+
+			fresh := bodyAt(wrappingScreen(wrapDiff(), split, 90, 30), 90, 30)
+			if afterResize != fresh {
+				t.Fatalf("after the resize:\n%s\nbuilt fresh:\n%s", afterResize, fresh)
+			}
+		})
+	}
+}
+
+func TestWrappedRowsAfterTogglingTheLayoutMatchAScreenBuiltInThatLayout(t *testing.T) {
+	for _, startSplit := range []bool{false, true} {
+		t.Run(fmt.Sprintf("startsSplit=%v", startSplit), func(t *testing.T) {
+			toggled := wrappingScreen(wrapDiff(), startSplit, 50, 30)
+			bodyAt(toggled, 50, 30)
+			toggled.handleKey("s")
+
+			afterToggle := bodyAt(toggled, 50, 30)
+
+			fresh := bodyAt(wrappingScreen(wrapDiff(), !startSplit, 50, 30), 50, 30)
+			if afterToggle != fresh {
+				t.Fatalf("after the toggle:\n%s\nbuilt fresh:\n%s", afterToggle, fresh)
+			}
+		})
 	}
 }

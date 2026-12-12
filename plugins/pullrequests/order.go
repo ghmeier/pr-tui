@@ -99,6 +99,8 @@ func (settings boardSettings) section(row plugin.Row) int {
 
 // inStackOrder puts each pull request whose base branch is the head branch of another open pull
 // request in the same repository right after that pull request, so a stack reads parent first.
+// A pull request from another repository's branch is never a parent, because its branch name may
+// be the same as one here.
 // Pull requests keep their given order otherwise, and a loop of bases leaves its members where
 // they were.
 func inStackOrder(rows []plugin.Row) []plugin.Row {
@@ -107,6 +109,9 @@ func inStackOrder(rows []plugin.Row) []plugin.Row {
 	owners := map[branch]int{}
 	for index, row := range rows {
 		pr := row.(Row).PullRequest
+		if pr.HeadInAnotherRepository {
+			continue
+		}
 		key := branch{pr.Repository.FullName(), pr.HeadBranch}
 		if _, taken := owners[key]; !taken {
 			owners[key] = index

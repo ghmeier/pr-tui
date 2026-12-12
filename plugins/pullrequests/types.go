@@ -65,6 +65,9 @@ type PullRequest struct {
 	HeadBranch string
 	// BaseBranch is the branch the pull request merges into.
 	BaseBranch string
+	// HeadInAnotherRepository is true when HeadBranch is a branch of a different repository than
+	// the one the pull request is in, so the branch name says nothing about branches here.
+	HeadInAnotherRepository bool
 	// HasConflicts is true when the pull request cannot merge cleanly into its base branch.
 	HasConflicts bool
 	AutoMerge    bool
@@ -241,6 +244,9 @@ type DraftComment struct {
 	// WholeFile is true for a comment on the file as a whole rather than on a line.
 	WholeFile bool
 	Body      string
+	// Commit is the head commit of the diff the comment was written against, or empty when that
+	// is not known.
+	Commit string
 }
 
 // Review is what a reviewer submits in one go.
@@ -248,6 +254,9 @@ type Review struct {
 	Event    ReviewEvent
 	Body     string
 	Comments []DraftComment
+	// Commit is the head commit that the comments were written against, or empty when none of
+	// them knows one. The review is made on that commit, so that their line numbers hold.
+	Commit string
 }
 
 // ReviewComment is one comment on a line of a diff, or on a whole file. A line comment whose

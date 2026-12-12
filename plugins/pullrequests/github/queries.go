@@ -33,6 +33,7 @@ fragment pullRequestNodeFields on PullRequest {
   headRefOid
   headRefName
   baseRefName
+  isCrossRepository
   mergeable
   autoMergeRequest { enabledAt }
   isInMergeQueue
@@ -78,20 +79,21 @@ query($owner: String!, $name: String!) {
 `
 
 type pullRequestNode struct {
-	Number           int
-	Title            string
-	URL              string `json:"url"`
-	IsDraft          bool
-	HeadRefOid       string
-	HeadRefName      string
-	BaseRefName      string
-	Mergeable        string
-	AutoMergeRequest *struct{ EnabledAt string }
-	IsInMergeQueue   bool
-	UpdatedAt        time.Time
-	ReviewDecision   string
-	Author           *authorNode
-	ReviewRequests   struct {
+	Number            int
+	Title             string
+	URL               string `json:"url"`
+	IsDraft           bool
+	HeadRefOid        string
+	HeadRefName       string
+	BaseRefName       string
+	IsCrossRepository bool
+	Mergeable         string
+	AutoMergeRequest  *struct{ EnabledAt string }
+	IsInMergeQueue    bool
+	UpdatedAt         time.Time
+	ReviewDecision    string
+	Author            *authorNode
+	ReviewRequests    struct {
 		Nodes []struct {
 			RequestedReviewer *struct {
 				Typename string `json:"__typename"`
@@ -143,16 +145,17 @@ func ciStateFrom(text string) pullrequests.CIState {
 
 func (node pullRequestNode) pullRequest(source pullrequests.Repository) pullrequests.PullRequest {
 	result := pullrequests.PullRequest{
-		Repository: source,
-		Number:     node.Number,
-		Title:      node.Title,
-		URL:        node.URL,
-		Author:     node.Author.login(),
-		IsBot:      node.Author.isBot(),
-		IsDraft:    node.IsDraft,
-		HeadCommit: node.HeadRefOid,
-		HeadBranch: node.HeadRefName,
-		BaseBranch: node.BaseRefName,
+		Repository:              source,
+		Number:                  node.Number,
+		Title:                   node.Title,
+		URL:                     node.URL,
+		Author:                  node.Author.login(),
+		IsBot:                   node.Author.isBot(),
+		IsDraft:                 node.IsDraft,
+		HeadCommit:              node.HeadRefOid,
+		HeadBranch:              node.HeadRefName,
+		BaseBranch:              node.BaseRefName,
+		HeadInAnotherRepository: node.IsCrossRepository,
 		// GitHub reports UNKNOWN while it is still working the answer out, which is not a conflict.
 		HasConflicts:   node.Mergeable == "CONFLICTING",
 		AutoMerge:      node.AutoMergeRequest != nil,

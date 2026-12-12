@@ -63,6 +63,9 @@ type diffFile struct {
 	oneSided    bool
 	splitRows   []splitRow
 	numberWidth int
+	// drawn is shared by the copies of the file. A file that was not parsed has none, and is drawn
+	// afresh each time.
+	drawn *renderCache
 }
 
 const wholeFileLabel = "whole file"
@@ -79,7 +82,9 @@ var diffLineSourceCleaner = strings.NewReplacer("\r", "", "\x1b", "")
 var diffLineSanitizer = strings.NewReplacer("\t", "    ", "\r", "", "\x1b", "␛")
 
 // parseDiff splits a unified diff into its files. Lines before a file's first hunk are
-// metadata, so a leading + or - only counts as a change once a hunk has started.
+// metadata, so a leading + or - only counts as a change once a hunk has started. A file's path
+// comes from its --- and +++ lines, because the first line is ambiguous for a path that holds
+// " b/". That line is the path of a file that has no such pair, such as a binary file.
 func parseDiff(text string) []diffFile {
 	var files []diffFile
 	inHunk := false
@@ -90,7 +95,7 @@ func parseDiff(text string) []diffFile {
 			if index := strings.LastIndex(line, " b/"); index >= 0 {
 				path = line[index+3:]
 			}
-			files = append(files, diffFile{path: path, lines: []diffLine{{text: wholeFileLabel, source: wholeFileLabel, kind: fileLine}}})
+			files = append(files, diffFile{path: path, drawn: &renderCache{}, lines: []diffLine{{text: wholeFileLabel, source: wholeFileLabel, kind: fileLine}}})
 			inHunk = false
 			continue
 		}
@@ -108,8 +113,8 @@ func parseDiff(text string) []diffFile {
 				newNumber, _ = strconv.Atoi(numbers[2])
 			}
 		case !inHunk || strings.HasPrefix(line, `\`):
-			if !inHunk && (strings.HasPrefix(line, "new file mode") || strings.HasPrefix(line, "deleted file mode")) {
-				file.oneSided = true
+			if !inHunk {
+				file.readMetadata(line)
 			}
 		case strings.HasPrefix(line, "+"):
 			file.additions++
@@ -131,6 +136,27 @@ func parseDiff(text string) []diffFile {
 		files[index].pairLines()
 	}
 	return files
+}
+
+// readMetadata takes what a line before the file's first hunk says about the file. The path comes
+// from the --- line and then the +++ line, so a deleted file, whose +++ line has no path, keeps
+// the path of its --- line.
+func (file *diffFile) readMetadata(line string) {
+	switch {
+	case strings.HasPrefix(line, "new file mode") || strings.HasPrefix(line, "deleted file mode"):
+		file.oneSided = true
+	case strings.HasPrefix(line, "--- a/"):
+		file.path = pathBeforeTab(line[len("--- a/"):])
+	case strings.HasPrefix(line, "+++ b/"):
+		file.path = pathBeforeTab(line[len("+++ b/"):])
+	}
+}
+
+// pathBeforeTab drops what a --- or +++ line may add after the path: a tab, and then a timestamp
+// or nothing.
+func pathBeforeTab(text string) string {
+	path, _, _ := strings.Cut(text, "\t")
+	return path
 }
 
 // highlight tokenises each hunk as one block of source, so a string or comment that spans
@@ -235,11 +261,62 @@ func (file diffFile) splitRowHeight(row splitRow, width int) int {
 	return height
 }
 
+// renderCache keeps the drawn lines of diff lines, so that a line that wraps onto many rows is
+// drawn once and not once for each row. A nil cache draws every time.
+type renderCache struct {
+	drawn map[renderKey][]string
+}
+
+// forget empties the cache, for when the width or the layout has changed or the screen has closed,
+// and the old drawings would only take up room.
+func (cache *renderCache) forget() {
+	if cache != nil {
+		cache.drawn = nil
+	}
+}
+
+type renderKey struct {
+	index int
+	width int
+	// side is which drawing of the line this is: the whole line, or one side of a side-by-side row.
+	side renderSide
+}
+
+type renderSide int
+
+const (
+	renderWhole renderSide = iota
+	renderOldSide
+	renderNewSide
+)
+
+func (cache *renderCache) lines(key renderKey, draw func() []string) []string {
+	if cache == nil {
+		return draw()
+	}
+	if lines, found := cache.drawn[key]; found {
+		return lines
+	}
+	if cache.drawn == nil {
+		cache.drawn = map[renderKey][]string{}
+	}
+	lines := draw()
+	cache.drawn[key] = lines
+	return lines
+}
+
+// renderWholeLine draws a diff line across the full width.
+func (file diffFile) renderWholeLine(index, width int) []string {
+	return file.drawn.lines(renderKey{index, width, renderWhole}, func() []string { return file.lines[index].renderLines(width) })
+}
+
 // renderSplitRow draws the row as one string per terminal line. The first line has the given
-// separator between the sides, and the lines that a long line wraps onto have the plain one.
+// separator between the sides, and the lines that a long line wraps onto have the plain one. The
+// separator is added after the sides are drawn, so that the cache holds them whichever separator
+// the row has.
 func (file diffFile) renderSplitRow(row splitRow, width int, firstSeparator string) []string {
 	if row.spansBothSides(file) {
-		return file.lines[row.left].renderLines(width)
+		return file.renderWholeLine(row.left, width)
 	}
 	sideWidth := splitSideWidth(width)
 	left, right := file.renderSide(row.left, sideWidth, true), file.renderSide(row.right, sideWidth, false)
@@ -267,6 +344,14 @@ func (file diffFile) renderSide(index, width int, isOldSide bool) []string {
 	if index < 0 {
 		return nil
 	}
+	side := renderNewSide
+	if isOldSide {
+		side = renderOldSide
+	}
+	return file.drawn.lines(renderKey{index, width, side}, func() []string { return file.drawSide(index, width, isOldSide) })
+}
+
+func (file diffFile) drawSide(index, width int, isOldSide bool) []string {
 	line := file.lines[index]
 	number := line.newNumber
 	if isOldSide {

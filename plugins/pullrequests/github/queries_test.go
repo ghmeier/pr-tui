@@ -17,7 +17,7 @@ const cannedPullRequests = `{"data": {
      "updatedAt": "2026-11-10T10:00:00Z", "reviewDecision": null,
      "author": {"login": "person", "__typename": "User"},
      "reviewRequests": {"nodes": []}},
-    {"number": 2, "title": "Dependency update", "url": "https://example.test/storefront/2", "isDraft": false, "headRefName": "renovate/dependency", "baseRefName": "develop", "mergeable": "MERGEABLE",
+    {"number": 2, "title": "Dependency update", "url": "https://example.test/storefront/2", "isDraft": false, "headRefName": "renovate/dependency", "baseRefName": "develop", "isCrossRepository": true, "mergeable": "MERGEABLE",
      "updatedAt": "2026-11-10T11:00:00Z", "reviewDecision": "APPROVED",
      "author": {"login": "renovate", "__typename": "Bot"},
      "reviewRequests": {"nodes": []}}
@@ -131,6 +131,16 @@ func TestPullRequestsReadDraftHeadCommitAndAuthor(t *testing.T) {
 	}
 	if !reflect.DeepEqual(draft, expected) {
 		t.Fatalf("pull request = %+v, expected %+v", draft, expected)
+	}
+}
+
+func TestPullRequestsReadWhetherTheHeadBranchIsInAnotherRepository(t *testing.T) {
+	pullRequests, _, _ := loadCannedPullRequests(t)
+
+	fromAnotherRepository, sameRepository := pullRequestNumbered(t, pullRequests, 2), pullRequestNumbered(t, pullRequests, 1)
+
+	if !fromAnotherRepository.HeadInAnotherRepository || sameRepository.HeadInAnotherRepository {
+		t.Fatalf("pull request 2: %v, pull request 1: %v", fromAnotherRepository.HeadInAnotherRepository, sameRepository.HeadInAnotherRepository)
 	}
 }
 

@@ -9,28 +9,40 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/ghmeier/pr-tui/internal/shell"
 	"github.com/ghmeier/pr-tui/plugins/pullrequests"
 )
 
-func (github *provider) Diff(pr pullrequests.PullRequest) (string, error) {
-	output, err := shell.Run("gh", "pr", "diff", pr.URL)
-	return string(output), err
+// Diff returns the diff with the head commit that the pull request has when it is read. The two
+// are read at once, so a push that lands in between can leave the commit newer than the diff.
+func (github *provider) Diff(pr pullrequests.PullRequest) (string, string, error) {
+	var group sync.WaitGroup
+	var diff, headCommit []byte
+	var diffErr, headCommitErr error
+	group.Go(func() { diff, diffErr = shell.Run("gh", "pr", "diff", pr.URL) })
+	group.Go(func() {
+		headCommit, headCommitErr = shell.Run("gh", "pr", "view", pr.URL, "--json", "headRefOid", "--jq", ".headRefOid")
+	})
+	group.Wait()
+	if diffErr != nil {
+		return "", "", diffErr
+	}
+	if headCommitErr != nil {
+		return "", "", headCommitErr
+	}
+	return string(diff), strings.TrimSpace(string(headCommit)), nil
 }
 
 // ChangedFiles lists the files the pull request touches that still exist on its branch.
 func (github *provider) ChangedFiles(pr pullrequests.PullRequest) ([]string, error) {
-	output, err := shell.Run("gh", "api", apiEndpoint(pr)+"/files?per_page=100")
-	if err != nil {
-		return nil, err
-	}
-	var files []struct {
+	files, err := listEach[struct {
 		Filename string
 		Status   string
-	}
-	if err := json.Unmarshal(output, &files); err != nil {
+	}](apiEndpoint(pr) + "/files?per_page=100")
+	if err != nil {
 		return nil, err
 	}
 	var names []string
@@ -231,9 +243,10 @@ func (github *provider) SubmitReview(pr pullrequests.PullRequest, review pullreq
 	if slices.ContainsFunc(review.Comments, func(comment pullrequests.DraftComment) bool { return comment.WholeFile }) {
 		return submitReviewWithWholeFileComments(pr, review)
 	}
-	// The commit is left out so that GitHub reviews the latest one, whose line numbers are the
-	// ones the diff screen shows.
 	payload := map[string]any{"event": reviewEventText(review.Event)}
+	if review.Commit != "" {
+		payload["commit_id"] = review.Commit
+	}
 	if review.Body != "" {
 		payload["body"] = review.Body
 	}
@@ -269,9 +282,13 @@ func submitReviewWithWholeFileComments(pr pullrequests.PullRequest, review pullr
 			lineThreads = append(lineThreads, lineCommentFields(comment))
 		}
 	}
-	data, err := graphQLMutation(`mutation($pullRequestId: ID!, $threads: [DraftPullRequestReviewThread]) {
-  addPullRequestReview(input: {pullRequestId: $pullRequestId, threads: $threads}) { pullRequestReview { id } }
-}`, map[string]any{"pullRequestId": strings.TrimSpace(string(output)), "threads": lineThreads})
+	variables := map[string]any{"pullRequestId": strings.TrimSpace(string(output)), "threads": lineThreads}
+	if review.Commit != "" {
+		variables["commitOid"] = review.Commit
+	}
+	data, err := graphQLMutation(`mutation($pullRequestId: ID!, $threads: [DraftPullRequestReviewThread], $commitOid: GitObjectID) {
+  addPullRequestReview(input: {pullRequestId: $pullRequestId, threads: $threads, commitOID: $commitOid}) { pullRequestReview { id } }
+}`, variables)
 	if err != nil {
 		return err
 	}

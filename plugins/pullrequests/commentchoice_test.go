@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/ghmeier/pr-tui/internal/plugin"
+	"github.com/ghmeier/pr-tui/internal/plugin/plugintest"
 )
 
 // commentRecipient stands in for a plugin that takes written comments, such as one that sends
@@ -105,6 +106,111 @@ func TestChoosingToPostPostsTheNewCommentOnItsLine(t *testing.T) {
 	assertCalls(t, provider, postCommentCall(provider.pullRequest(1), addedLineTarget, "Looks good"))
 	assertShows(t, model, "Comment posted on first.py line 2 (new)")
 	assertDoesNotShow(t, model, "pending")
+}
+
+func TestPostingALineCommentNamesTheCommitTheDiffWasTakenFrom(t *testing.T) {
+	provider := newFakeProvider()
+	provider.diffCommit = "commit-of-the-diff"
+	editorWrites(t, "Looks good")
+	model := loadedBoardWith(t, provider)
+
+	press(t, model, append(pressToTheAddedLine(), "c", "p")...)
+
+	diffed := provider.pullRequest(1)
+	diffed.HeadCommit = provider.diffCommit
+	assertCalls(t, provider, postCommentCall(diffed, addedLineTarget, "Looks good"))
+}
+
+// aNewerDiffArrives delivers a refreshed diff of the first pull request, taken from another commit.
+func aNewerDiffArrives(t *testing.T, model *plugin.Model, provider *fakeProvider, commit string) {
+	t.Helper()
+	plugintest.Send(t, model, diffLoadedMessage{
+		pullRequest: provider.pullRequest(1), load: laterThanAnyDiffLoad,
+		diff: loadedDiff{files: parseDiff(provider.diff), headCommit: commit},
+	})
+}
+
+func TestPostingALineCommentNamesTheCommitItWasWrittenAgainstWhenANewerDiffArrivesFirst(t *testing.T) {
+	provider := newFakeProvider()
+	provider.diffCommit = "commit-written-against"
+	editorWrites(t, "Looks good")
+	model := loadedBoardWith(t, provider)
+	press(t, model, "enter", "esc")
+	press(t, model, append(pressToTheAddedLine(), "c")...)
+
+	aNewerDiffArrives(t, model, provider, "commit-of-the-newer-diff")
+	press(t, model, "p")
+
+	written := provider.pullRequest(1)
+	written.HeadCommit = "commit-written-against"
+	assertCalls(t, provider, postCommentCall(written, addedLineTarget, "Looks good"))
+}
+
+func TestPostingAKeptCommentAgainNamesTheCommitItWasWrittenAgainst(t *testing.T) {
+	provider := newFakeProvider()
+	provider.diffCommit = "commit-written-against"
+	editorWrites(t, "Looks good", "")
+	model := loadedBoardWith(t, provider)
+	press(t, model, append(pressToTheAddedLine(), "c", "esc")...)
+	aNewerDiffArrives(t, model, provider, "commit-of-the-newer-diff")
+
+	press(t, model, "c", "p")
+
+	written := provider.pullRequest(1)
+	written.HeadCommit = "commit-written-against"
+	assertCalls(t, provider, postCommentCall(written, addedLineTarget, "Looks good"))
+}
+
+func TestFailedCommentIsReportedOnceWhileItsScreenIsOpen(t *testing.T) {
+	provider := newFakeProvider()
+	provider.fail("PostComment", errorForTests)
+	editorWrites(t, "Looks good")
+	model := loadedBoardWith(t, provider)
+
+	press(t, model, append(pressToTheAddedLine(), "c", "p")...)
+
+	shown := view(model)
+	if count := strings.Count(shown, "Failed:"); count != 1 {
+		t.Fatalf("the failure is shown %d times:\n%s", count, shown)
+	}
+	assertShows(t, model, "the comment began: Looks good")
+}
+
+// postingAfterTheScreenClosed chooses to post, closes the diff screen before the post has run, and
+// then lets the post finish.
+func postingAfterTheScreenClosed(t *testing.T, model *plugin.Model) {
+	t.Helper()
+	press(t, model, append(pressToTheAddedLine(), "c")...)
+	_, posting := model.Update(keyMessage("p"))
+	press(t, model, "esc")
+	plugintest.Settle(t, model, posting)
+}
+
+func TestFailedCommentIsReportedOnTheBoardWithItsFirstLineAfterTheScreenClosed(t *testing.T) {
+	provider := newFakeProvider()
+	provider.fail("PostComment", errorForTests)
+	editorWrites(t, "First line of the remark\nand a second line")
+	model := loadedBoardWith(t, provider)
+
+	postingAfterTheScreenClosed(t, model)
+
+	assertShows(t, model, "Failed: "+errorForTests.Error(), "First line of the remark")
+	assertDoesNotShow(t, model, "and a second line")
+}
+
+func TestPostedCommentReloadsItsRowAfterTheScreenClosed(t *testing.T) {
+	provider := newFakeProvider()
+	editorWrites(t, "Looks good")
+	model := loadedBoardWith(t, provider)
+	_, reloadedBefore := provider.loads()
+
+	postingAfterTheScreenClosed(t, model)
+
+	_, reloaded := provider.loads()
+	if expected := []string{provider.pullRequest(1).URL}; !slices.Equal(reloaded[len(reloadedBefore):], expected) {
+		t.Fatalf("reloaded %v, expected %v", reloaded[len(reloadedBefore):], expected)
+	}
+	assertShows(t, model, "Comment posted on "+addedLineTarget.label())
 }
 
 func TestPostingACommentReloadsItsPullRequestSoTheBoardCanReportIt(t *testing.T) {

@@ -95,3 +95,44 @@ func TestSplitViewPutsRemovedLineBesideItsReplacement(t *testing.T) {
 		t.Fatalf("rows = %q", rows)
 	}
 }
+
+const spacedPathDiff = `diff --git a/docs b/notes.md b/docs b/notes.md
+index 111..222 100644
+--- a/docs b/notes.md
++++ b/docs b/notes.md
+@@ -1 +1 @@
+-before
++after
+diff --git a/gone.txt b/gone.txt
+deleted file mode 100644
+--- a/gone.txt
++++ /dev/null
+@@ -1 +0,0 @@
+-bye
+diff --git a/image.png b/image.png
+Binary files a/image.png and b/image.png differ
+`
+
+func TestParseDiffTakesAPathThatHoldsASpaceAndBFromItsFileLines(t *testing.T) {
+	files := parseDiff(spacedPathDiff)
+
+	if files[0].path != "docs b/notes.md" {
+		t.Fatalf("path = %q", files[0].path)
+	}
+}
+
+func TestParseDiffKeepsTheOldPathOfADeletedFile(t *testing.T) {
+	files := parseDiff(spacedPathDiff)
+
+	if files[1].path != "gone.txt" {
+		t.Fatalf("path = %q", files[1].path)
+	}
+}
+
+func TestParseDiffFallsBackToTheHeaderForAFileWithoutFileLines(t *testing.T) {
+	files := parseDiff(spacedPathDiff)
+
+	if files[2].path != "image.png" {
+		t.Fatalf("path = %q", files[2].path)
+	}
+}
