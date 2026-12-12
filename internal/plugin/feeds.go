@@ -18,17 +18,31 @@ const seenEventLimit = 5000
 // delivered, which covers a clock on the source that runs behind this machine's.
 const startMargin = 5 * time.Minute
 
+// catchUpWindow is how far back the first poll after a restart delivers events that happened while
+// prs was closed.
+const catchUpWindow = 24 * time.Hour
+
 type pendingFeed struct {
 	plugin string
 	feed   Feed
 }
 
 // AddFeed registers a source of events. The host calls its Poll on a background goroutine once
-// the program starts, and then every Interval after each poll finishes. The first poll only
-// records which events the source already lists, so the events that existed before the program
-// started are not delivered; every later poll delivers the events whose ID it has not seen. Call
-// it from Setup. A feed without a Name or a Poll, with a negative Interval, or with the name of
-// another feed is an error when the host starts.
+// the program starts, and then every Interval after each poll finishes. The first poll of a feed
+// that has never run only records which events the source already lists, so the events that
+// existed before are not delivered; every later poll delivers the events whose ID it has not seen.
+//
+// The host remembers each feed by its Name in a file of its own for each configuration file, in the
+// state directory ($XDG_STATE_HOME/prs, or ~/.local/state/prs). It saves the IDs the feed has seen
+// and when its last successful poll started, so the first poll after prs starts again also delivers
+// the events that appeared while it was closed. It delivers an event whose ID it has not seen and
+// that is dated within the last 24 hours and no earlier than the saved start, less a small margin
+// for a clock that runs behind. The saved start is that of the last successful poll that was saved,
+// which can be older than the last poll itself. An event with no Time is recorded and not delivered
+// then, because it cannot be placed. Keep the Name of a feed stable, and give an event the ID the
+// source gives it, since a changed name loses what was remembered and an event without an ID cannot
+// be recognised as seen. Call it from Setup. A feed without a Name or a Poll, with a negative Interval, or with the
+// name of another feed is an error when the host starts.
 func (host *Host) AddFeed(feed Feed) {
 	host.feeds = append(host.feeds, pendingFeed{plugin: host.current, feed: feed})
 }
@@ -36,7 +50,8 @@ func (host *Host) AddFeed(feed Feed) {
 // PollFeed returns a command that polls the named feed now instead of waiting for its timer, as
 // an action does when its result will show up in the feed. Return it as Effect.After, so that it
 // runs once the action's command has succeeded. It returns nil for a name no feed has. The poll
-// delivers events like any other, except that a poll that is the feed's first only records them.
+// delivers events like any other, except that the first poll of a feed that has no remembered state
+// only records them.
 func (host *Host) PollFeed(name string) tea.Cmd {
 	index := slices.IndexFunc(host.feeds, func(added pendingFeed) bool { return added.feed.Name == name })
 	if index < 0 {
@@ -69,6 +84,12 @@ type feedState struct {
 	plugin    string
 	seen      seenEvents
 	baselined bool
+	// restored is true from the start of a feed that has a saved record until its first poll
+	// finishes. That poll delivers what happened while prs was closed.
+	restored bool
+	// lastPollStart is when the last successful poll started, from the saved record until a poll of
+	// this run succeeds. It is zero for a feed that has not had one.
+	lastPollStart time.Time
 	// baselineStart is when the poll that became the baseline started. Events dated before it are
 	// not delivered.
 	baselineStart time.Time
@@ -153,6 +174,7 @@ func (m *Model) requestPoll(index int) tea.Cmd {
 // was asked for meanwhile, or else the feed's next timer.
 func (m *Model) feedPolled(message feedPolledMessage) tea.Cmd {
 	feed := m.feeds[message.feed]
+	started := feed.pollStarted
 	feed.polling = false
 	next := m.scheduleFeedPoll(message.feed)
 	if feed.pollAgain {
@@ -166,25 +188,66 @@ func (m *Model) feedPolled(message feedPolledMessage) tea.Cmd {
 			return next
 		}
 	}
-	if !feed.baselined {
-		feed.baselineStart = feed.pollStarted
+	catchingUp := feed.restored
+	firstEver := !feed.baselined && !feed.restored
+	// A poll with an error may lack the events of the source that failed, so the catch-up goes on
+	// with the next poll, using the same earliest time.
+	catchUpFinished := catchingUp && message.err == nil
+	if catchUpFinished || firstEver {
+		feed.baselineStart = started
 	}
 	earliest := feed.baselineStart.Add(-startMargin)
+	if catchingUp {
+		earliest = m.catchUpStart(feed)
+	}
 	polled := make(map[string]bool, len(message.events))
 	var fresh []Event
+	sawNewID := false
 	for _, event := range message.events {
-		isNew := event.ID == "" || feed.seen.add(event.ID)
+		isNew := event.ID == ""
 		if event.ID != "" {
+			isNew = feed.seen.add(event.ID)
+			sawNewID = sawNewID || isNew
 			polled[event.ID] = true
 		}
 		happenedBefore := !event.Time.IsZero() && event.Time.Before(earliest)
-		if isNew && feed.baselined && !happenedBefore {
+		cannotBePlaced := catchingUp && event.Time.IsZero()
+		if isNew && !firstEver && !happenedBefore && !cannotBePlaced {
 			fresh = append(fresh, event)
 		}
 	}
 	feed.seen.trim(polled)
 	feed.baselined = true
-	return tea.Batch(m.deliver(stampTimes(fresh, m.now())), next)
+	feed.restored = catchingUp && !catchUpFinished
+	if message.err == nil {
+		feed.lastPollStart = started
+	}
+	return tea.Batch(m.deliver(stampTimes(fresh, m.now())), m.rememberFeed(feed, message.err == nil, sawNewID), next)
+}
+
+// catchUpStart is the earliest time of an event that the first poll after a restart delivers: just
+// before the last poll that was saved, but never more than catchUpWindow ago.
+func (m *Model) catchUpStart(feed *feedState) time.Time {
+	earliest := feed.lastPollStart.Add(-startMargin)
+	if oldest := m.now().Add(-catchUpWindow); earliest.Before(oldest) {
+		return oldest
+	}
+	return earliest
+}
+
+// rememberFeed saves what the feed has seen after a poll that listed an event it had not seen, and
+// after the first successful poll of a feed with no record. The saved start time is that of the last
+// successful poll, so a poll with an error saves the IDs it delivered without moving it. A poll that
+// changed nothing writes nothing, so a quiet feed does not touch the disk, and the older start time
+// it leaves is harmless because events it has already seen are never delivered twice.
+func (m *Model) rememberFeed(feed *feedState, succeeded, sawNewID bool) tea.Cmd {
+	if m.feedFile == nil || feed.lastPollStart.IsZero() {
+		return nil
+	}
+	if !sawNewID && (!succeeded || m.feedFile.has(feed.spec.Name)) {
+		return nil
+	}
+	return m.feedFile.remember(feed.spec.Name, feedRecord{LastPollStart: feed.lastPollStart, Seen: slices.Clone(feed.seen.order)})
 }
 
 // reportFeedFailure shows a failed poll on every board of the plugin that added the feed, except
