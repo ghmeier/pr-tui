@@ -34,7 +34,7 @@ func descriptionOpenedBeforeItsData(t *testing.T, provider *fakeProvider) (model
 	loaded = descriptionLoadedMessage{pullRequest: pr, description: description}
 	conversation = func() conversationLoadedMessage {
 		entries, err := provider.Conversation(pr)
-		return conversationLoadedMessage{pullRequest: pr, entries: entries, err: err}
+		return conversationLoadedMessage{pullRequest: pr, load: 1, entries: entries, err: err}
 	}
 	return model, loaded, conversation
 }
@@ -309,4 +309,20 @@ func TestSavingTheDescriptionLoadsTheCommentsAgain(t *testing.T) {
 	if shown := view(model); !strings.Contains(shown, provider.conversation[0].Body) || strings.Contains(shown, "No comments") {
 		t.Fatalf("view:\n%s", shown)
 	}
+}
+
+func TestDescriptionIgnoresAnAnswerToAnEarlierConversationLoad(t *testing.T) {
+	provider := newFakeProvider()
+	model, loaded, conversation := descriptionOpenedBeforeItsData(t, provider)
+	plugintest.Send(t, model, loaded)
+	provider.conversation = []ConversationEntry{{Author: "stale", Body: "From the earlier load.", Created: time.Now()}}
+	earlier := conversation()
+	provider.conversation = []ConversationEntry{{Author: "fresh", Body: "From the later load.", Created: time.Now()}}
+	pr := provider.pullRequest(1)
+	plugintest.Send(t, model, commentPostedMessage{url: pr.URL, target: CommentTarget{Conversation: true}})
+
+	plugintest.Send(t, model, earlier)
+
+	assertShows(t, model, provider.conversation[0].Body)
+	assertDoesNotShow(t, model, earlier.entries[0].Body)
 }

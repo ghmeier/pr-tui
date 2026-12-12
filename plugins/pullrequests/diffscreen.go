@@ -21,7 +21,10 @@ type (
 		err         error
 	}
 	commentsLoadedMessage struct {
-		url      string
+		url string
+		// load numbers the request that this answers, so that a slower answer to an earlier one
+		// does not replace a later one.
+		load     int
 		comments []ReviewComment
 		err      error
 	}
@@ -103,10 +106,10 @@ func (board *pullRequestBoard) loadDiff(pr PullRequest) tea.Cmd {
 	}
 }
 
-func (board *pullRequestBoard) loadComments(pr PullRequest) tea.Cmd {
+func (board *pullRequestBoard) loadComments(pr PullRequest, load int) tea.Cmd {
 	return func() tea.Msg {
 		comments, err := board.provider.Comments(pr)
-		return commentsLoadedMessage{url: pr.URL, comments: comments, err: err}
+		return commentsLoadedMessage{url: pr.URL, load: load, comments: comments, err: err}
 	}
 }
 
@@ -170,6 +173,9 @@ type diffScreen struct {
 	// seenSubmissions is how many reviews of this pull request had been submitted when the
 	// comments were last loaded.
 	seenSubmissions int
+	// commentLoads counts the fetches of the comments, and only the answer to the latest one is
+	// shown.
+	commentLoads int
 }
 
 func (board *pullRequestBoard) newDiffScreen(selection plugin.Selection) *diffScreen {
@@ -195,8 +201,14 @@ func (screen *diffScreen) useHeadCommit(commit string) {
 	}
 }
 
+// loadComments fetches the comments, and makes any fetch started before this one stale.
+func (screen *diffScreen) loadComments() tea.Cmd {
+	screen.commentLoads++
+	return screen.board.loadComments(screen.pullRequest, screen.commentLoads)
+}
+
 func (screen *diffScreen) Init() tea.Cmd {
-	return tea.Batch(screen.board.loadDiff(screen.pullRequest), screen.board.loadComments(screen.pullRequest))
+	return tea.Batch(screen.board.loadDiff(screen.pullRequest), screen.loadComments())
 }
 
 // selectedFile is the file being shown, if there is one.
@@ -598,7 +610,7 @@ func (screen *diffScreen) reloadCommentsAfterSubmission() tea.Cmd {
 		return nil
 	}
 	screen.seenSubmissions = submissions
-	return screen.board.loadComments(screen.pullRequest)
+	return screen.loadComments()
 }
 
 func (screen *diffScreen) update(message tea.Msg) (plugin.Screen, tea.Cmd) {
@@ -625,9 +637,9 @@ func (screen *diffScreen) update(message tea.Msg) (plugin.Screen, tea.Cmd) {
 		if failure := screen.finishPost(message); failure != "" {
 			return screen, screen.say(failure)
 		}
-		return screen, screen.board.loadComments(screen.pullRequest)
+		return screen, screen.loadComments()
 	case commentsLoadedMessage:
-		if message.url != screen.pullRequest.URL {
+		if message.url != screen.pullRequest.URL || message.load != screen.commentLoads {
 			return screen, nil
 		}
 		if message.err != nil {

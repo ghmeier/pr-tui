@@ -336,3 +336,27 @@ func TestSplitViewShowsTheCursorMarkerOnlyWhileTheCursorIsOnTheRow(t *testing.T)
 		t.Fatalf("the row kept the cursor marker: %q", ansi.Strip(afterCursorMoved))
 	}
 }
+
+func TestDiffScreenIgnoresAnAnswerToAnEarlierCommentLoad(t *testing.T) {
+	screen := wrappingScreen(wrapDiff(), false, 50, 30)
+	screen.commentLoads = 2
+	comments := []ReviewComment{{ID: 1, Path: "wrapped.txt", Line: 1, Side: CommentSideNew, Body: "A remark"}}
+
+	screen.Update(commentsLoadedMessage{load: 1, comments: comments})
+
+	if len(screen.threads) != 0 {
+		t.Fatalf("threads = %v", screen.threads)
+	}
+}
+
+func TestDiffScreenShowsTheAnswerToTheLatestCommentLoad(t *testing.T) {
+	screen := wrappingScreen(wrapDiff(), false, 50, 30)
+	screen.commentLoads = 2
+	comments := []ReviewComment{{ID: 1, Path: "wrapped.txt", Line: 1, Side: CommentSideNew, Body: "A remark"}}
+
+	screen.Update(commentsLoadedMessage{load: 2, comments: comments})
+
+	if len(screen.threads) != 1 {
+		t.Fatalf("threads = %v", screen.threads)
+	}
+}

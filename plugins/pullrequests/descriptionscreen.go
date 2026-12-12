@@ -20,8 +20,11 @@ type (
 	}
 	conversationLoadedMessage struct {
 		pullRequest PullRequest
-		entries     []ConversationEntry
-		err         error
+		// load numbers the request that this answers, so that a slower answer to an earlier one
+		// does not replace a later one.
+		load    int
+		entries []ConversationEntry
+		err     error
 	}
 	descriptionSavedMessage struct {
 		pullRequest PullRequest
@@ -37,10 +40,10 @@ func (board *pullRequestBoard) loadDescription(pr PullRequest) tea.Cmd {
 	}
 }
 
-func (board *pullRequestBoard) loadConversation(pr PullRequest) tea.Cmd {
+func (board *pullRequestBoard) loadConversation(pr PullRequest, load int) tea.Cmd {
 	return func() tea.Msg {
 		entries, err := board.provider.Conversation(pr)
-		return conversationLoadedMessage{pullRequest: pr, entries: entries, err: err}
+		return conversationLoadedMessage{pullRequest: pr, load: load, entries: entries, err: err}
 	}
 }
 
@@ -81,6 +84,9 @@ type descriptionScreen struct {
 	conversation        []ConversationEntry
 	conversationLoaded  bool
 	conversationFailure string
+	// conversationLoads counts the fetches of the conversation, and only the answer to the latest
+	// one is shown.
+	conversationLoads int
 	// renderedWidth is the width the lines were wrapped for.
 	renderedWidth int
 	loading       bool
@@ -99,8 +105,14 @@ func (board *pullRequestBoard) newDescriptionScreen(selection plugin.Selection) 
 	}
 }
 
+// loadConversation fetches the conversation, and makes any fetch started before this one stale.
+func (screen *descriptionScreen) loadConversation() tea.Cmd {
+	screen.conversationLoads++
+	return screen.board.loadConversation(screen.pullRequest, screen.conversationLoads)
+}
+
 func (screen *descriptionScreen) Init() tea.Cmd {
-	return tea.Batch(screen.board.loadDescription(screen.pullRequest), screen.board.loadConversation(screen.pullRequest))
+	return tea.Batch(screen.board.loadDescription(screen.pullRequest), screen.loadConversation())
 }
 
 func (screen *descriptionScreen) rows() int {
@@ -314,7 +326,7 @@ func (screen *descriptionScreen) update(message tea.Msg) (plugin.Screen, tea.Cmd
 		screen.title = message.description.Title
 		screen.show(message.description.Body)
 	case conversationLoadedMessage:
-		if message.pullRequest.URL != screen.pullRequest.URL {
+		if message.pullRequest.URL != screen.pullRequest.URL || message.load != screen.conversationLoads {
 			return screen, nil
 		}
 		screen.showConversation(message.entries, message.err)
@@ -331,7 +343,7 @@ func (screen *descriptionScreen) update(message tea.Msg) (plugin.Screen, tea.Cmd
 		screen.show(message.description.Body)
 		return screen, tea.Batch(
 			screen.selection.Run(plugin.Effect{Notice: "Description updated", RefreshRow: screen.selection.Row}),
-			screen.board.loadConversation(screen.pullRequest),
+			screen.loadConversation(),
 		)
 	case commentPostedMessage:
 		if message.url != screen.pullRequest.URL || !message.target.Conversation {
@@ -340,7 +352,7 @@ func (screen *descriptionScreen) update(message tea.Msg) (plugin.Screen, tea.Cmd
 		if failure := screen.finishPost(message); failure != "" {
 			return screen, screen.say(failure)
 		}
-		return screen, screen.board.loadConversation(screen.pullRequest)
+		return screen, screen.loadConversation()
 	case plugin.CommandFinished:
 		return screen, screen.finishOffer(message)
 	case tea.MouseMsg:
