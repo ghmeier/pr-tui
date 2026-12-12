@@ -1,6 +1,7 @@
 package github
 
 import (
+	"sync"
 	"testing"
 	"time"
 
@@ -18,7 +19,7 @@ const runsResponse = `{"workflow_runs": [
    "html_url": "https://github.com/acme/storefront/actions/runs/12", "actor": {"login": "other"}}
 ]}`
 
-func TestRunsAsksForTheMostRecentRunsOfTheRepository(t *testing.T) {
+func TestRunsAsksForTheLargestPageOfTheRepositorysRecentRuns(t *testing.T) {
 	stub := stubShell(t, `{"workflow_runs": []}`)
 
 	_, err := newProvider(nil).Runs(workflows.RunQuery{Repository: storefront, Limit: 20})
@@ -26,7 +27,17 @@ func TestRunsAsksForTheMostRecentRunsOfTheRepository(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stub.assertCommands(t, apiCommand("repos/acme/storefront/actions/runs?per_page=20"))
+	stub.assertCommands(t, apiCommand("repos/acme/storefront/actions/runs?per_page=100"))
+}
+
+func TestRunsKeepsTheNewestRunsUpToTheLimitFromTheSharedListing(t *testing.T) {
+	stubShell(t, runsResponse)
+
+	runs, err := newProvider(nil).Runs(workflows.RunQuery{Repository: storefront, Limit: 1})
+
+	if err != nil || len(runs) != 1 || runs[0].ID != 11 {
+		t.Fatalf("runs = %+v, error = %v", runs, err)
+	}
 }
 
 func TestRunsOfOneWorkflowUseTheWorkflowsEndpointWithTheSameParameters(t *testing.T) {
@@ -123,9 +134,9 @@ func TestRunsAsksGitHubToNarrowByAStatusOnlyWhenOneValueSelectsExactlyIt(t *test
 		{[]workflows.RunStatus{workflows.RunStatusRunning}, "repos/acme/storefront/actions/runs?per_page=20&status=in_progress"},
 		{[]workflows.RunStatus{workflows.RunStatusSucceeded}, "repos/acme/storefront/actions/runs?per_page=20&status=success"},
 		{[]workflows.RunStatus{workflows.RunStatusCancelled}, "repos/acme/storefront/actions/runs?per_page=20&status=cancelled"},
-		{[]workflows.RunStatus{workflows.RunStatusQueued}, "repos/acme/storefront/actions/runs?per_page=20"},
-		{[]workflows.RunStatus{workflows.RunStatusFailed}, "repos/acme/storefront/actions/runs?per_page=20"},
-		{[]workflows.RunStatus{workflows.RunStatusQueued, workflows.RunStatusRunning}, "repos/acme/storefront/actions/runs?per_page=20"},
+		{[]workflows.RunStatus{workflows.RunStatusQueued}, "repos/acme/storefront/actions/runs?per_page=100"},
+		{[]workflows.RunStatus{workflows.RunStatusFailed}, "repos/acme/storefront/actions/runs?per_page=100"},
+		{[]workflows.RunStatus{workflows.RunStatusQueued, workflows.RunStatusRunning}, "repos/acme/storefront/actions/runs?per_page=100"},
 	}
 
 	for _, example := range cases {
@@ -146,8 +157,8 @@ func TestRunsAsksGitHubToNarrowByAnEventOnlyWhenOneTriggerIsAskedForAndOneEventS
 		{[]workflows.Trigger{workflows.TriggerSchedule}, "repos/acme/storefront/actions/runs?per_page=20&event=schedule"},
 		{[]workflows.Trigger{workflows.TriggerManual}, "repos/acme/storefront/actions/runs?per_page=20&event=workflow_dispatch"},
 		{[]workflows.Trigger{workflows.TriggerMergeQueue}, "repos/acme/storefront/actions/runs?per_page=20&event=merge_group"},
-		{[]workflows.Trigger{workflows.TriggerPullRequest}, "repos/acme/storefront/actions/runs?per_page=20"},
-		{[]workflows.Trigger{workflows.TriggerPush, workflows.TriggerSchedule}, "repos/acme/storefront/actions/runs?per_page=20"},
+		{[]workflows.Trigger{workflows.TriggerPullRequest}, "repos/acme/storefront/actions/runs?per_page=100"},
+		{[]workflows.Trigger{workflows.TriggerPush, workflows.TriggerSchedule}, "repos/acme/storefront/actions/runs?per_page=100"},
 	}
 
 	for _, example := range cases {
@@ -320,4 +331,54 @@ func TestJobsReturnsTheErrorOfGh(t *testing.T) {
 	if err != errorFromGh || jobs != nil {
 		t.Fatalf("jobs = %v, error = %v", jobs, err)
 	}
+}
+
+func TestRunsAskedTwiceWithinTheLifetimeRunGhOnce(t *testing.T) {
+	stub := stubShell(t, runsResponse)
+	provider := newProvider(nil)
+
+	provider.Runs(workflows.RunQuery{Repository: storefront, Limit: 50})
+	provider.LatestRuns(storefront)
+	provider.Runs(workflows.RunQuery{Repository: storefront, Limit: 20})
+
+	stub.assertCommands(t, apiCommand("repos/acme/storefront/actions/runs?per_page=100"))
+}
+
+func TestRunsAskedAgainAfterTheLifetimeRunGhAgain(t *testing.T) {
+	stub := stubShell(t, runsResponse)
+	provider := newProvider(nil)
+	now := time.Now()
+	provider.now = func() time.Time { return now }
+
+	provider.Runs(workflows.RunQuery{Repository: storefront, Limit: 20})
+	now = now.Add(recentRunsLifetime)
+	provider.Runs(workflows.RunQuery{Repository: storefront, Limit: 20})
+
+	endpoint := apiCommand("repos/acme/storefront/actions/runs?per_page=100")
+	stub.assertCommands(t, endpoint, endpoint)
+}
+
+func TestRunsFilteredByOneCallerDoNotChangeWhatTheNextCallerSees(t *testing.T) {
+	stubShell(t, runsResponse)
+	provider := newProvider(nil)
+
+	provider.Runs(workflows.RunQuery{Repository: storefront, Statuses: []workflows.RunStatus{workflows.RunStatusFailed}, Limit: 20})
+	all, err := provider.Runs(workflows.RunQuery{Repository: storefront, Limit: 20})
+
+	if err != nil || len(all) != 2 {
+		t.Fatalf("runs = %+v, error = %v", all, err)
+	}
+}
+
+func TestRunsAskedTogetherByCallersRunGhOnce(t *testing.T) {
+	stub := stubShell(t, runsResponse)
+	provider := newProvider(nil)
+
+	var group sync.WaitGroup
+	for range 8 {
+		group.Go(func() { provider.Runs(workflows.RunQuery{Repository: storefront, Limit: 20}) })
+	}
+	group.Wait()
+
+	stub.assertCommands(t, apiCommand("repos/acme/storefront/actions/runs?per_page=100"))
 }
