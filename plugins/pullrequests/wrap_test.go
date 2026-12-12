@@ -456,3 +456,41 @@ func TestDiffScreenShowsTheAnswerToTheLatestDiffLoad(t *testing.T) {
 		t.Fatalf("the files were not replaced: %v", screen.files)
 	}
 }
+
+// bodyAt is what the screen shows when drawn at the size.
+func bodyAt(screen *diffScreen, width, height int) string {
+	return ansi.Strip(screen.View(width, height))
+}
+
+func TestWrappedRowsAfterAResizeMatchAScreenBuiltAtTheNewWidth(t *testing.T) {
+	for _, split := range []bool{false, true} {
+		t.Run(fmt.Sprintf("split=%v", split), func(t *testing.T) {
+			resized := wrappingScreen(wrapDiff(), split, 50, 30)
+			bodyAt(resized, 50, 30)
+
+			afterResize := bodyAt(resized, 90, 30)
+
+			fresh := bodyAt(wrappingScreen(wrapDiff(), split, 90, 30), 90, 30)
+			if afterResize != fresh {
+				t.Fatalf("after the resize:\n%s\nbuilt fresh:\n%s", afterResize, fresh)
+			}
+		})
+	}
+}
+
+func TestWrappedRowsAfterTogglingTheLayoutMatchAScreenBuiltInThatLayout(t *testing.T) {
+	for _, startSplit := range []bool{false, true} {
+		t.Run(fmt.Sprintf("startsSplit=%v", startSplit), func(t *testing.T) {
+			toggled := wrappingScreen(wrapDiff(), startSplit, 50, 30)
+			bodyAt(toggled, 50, 30)
+			toggled.handleKey("s")
+
+			afterToggle := bodyAt(toggled, 50, 30)
+
+			fresh := bodyAt(wrappingScreen(wrapDiff(), !startSplit, 50, 30), 50, 30)
+			if afterToggle != fresh {
+				t.Fatalf("after the toggle:\n%s\nbuilt fresh:\n%s", afterToggle, fresh)
+			}
+		})
+	}
+}
