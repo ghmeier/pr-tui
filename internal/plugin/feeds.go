@@ -39,9 +39,9 @@ type pendingFeed struct {
 // that is dated within the last 24 hours and no earlier than the saved start, less a small margin
 // for a clock that runs behind. The saved start is that of the last successful poll that was saved,
 // which can be older than the last poll itself. An event with no Time is recorded and not delivered
-// then, because it cannot be placed. Keep the Name of a feed stable, and give an event the ID the source gives it,
-// since a changed name loses what was remembered and an event without an ID cannot be recognised as
-// seen. Call it from Setup. A feed without a Name or a Poll, with a negative Interval, or with the
+// then, because it cannot be placed. Keep the Name of a feed stable, and give an event the ID the
+// source gives it, since a changed name loses what was remembered and an event without an ID cannot
+// be recognised as seen. Call it from Setup. A feed without a Name or a Poll, with a negative Interval, or with the
 // name of another feed is an error when the host starts.
 func (host *Host) AddFeed(feed Feed) {
 	host.feeds = append(host.feeds, pendingFeed{plugin: host.current, feed: feed})
