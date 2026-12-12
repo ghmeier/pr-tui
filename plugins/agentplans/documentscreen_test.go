@@ -530,3 +530,16 @@ func TestDocumentScreenWrapsTheMarkdownToTheDocumentColumnWhenTheScreenGrowsWide
 		t.Fatalf("the paragraph is on %d lines:\n%s", wrapped, strings.Join(screenLines(model), "\n"))
 	}
 }
+
+func TestDocumentScreenWrapsTheNotesAgainWhenTheWidthChanges(t *testing.T) {
+	selection := plugin.Selection{Row: Row{Repository: "storefront", Doc: Doc{File: "plan/a.md"}}}
+	screen := newDocumentScreen(settings{}, selection)
+	screen.Update(notesLoadedMessage{key: screen.row.Key(), notes: []note{{Author: "Avery Quinn", Text: strings.Repeat("wrapword ", 40)}}})
+
+	wide := len(screen.noteLines(80))
+	narrow := len(screen.noteLines(30))
+
+	if narrow <= wide {
+		t.Fatalf("a narrower panel wrapped into %d lines, a wider one into %d", narrow, wide)
+	}
+}
