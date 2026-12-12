@@ -88,3 +88,24 @@ func aplVersionFinding() plugin.Finding {
 	}
 	return plugin.Finding{Severity: plugin.Passed, Text: fmt.Sprintf("apl %s can change a document's status and show notes about documents.", version)}
 }
+
+// checkoutChecks says whether apl can list the documents of each configured checkout. The board
+// shows the checkouts that load and says nothing about one that does not, so this is where a
+// failing checkout is named.
+func checkoutChecks(settings settings) []plugin.Check {
+	return []plugin.Check{{Title: "apl checkouts", Run: func() []plugin.Finding {
+		var findings []plugin.Finding
+		for _, checkout := range settings.checkouts {
+			if _, err := checkout.docs(); err != nil {
+				findings = append(findings, plugin.Finding{
+					Severity: plugin.Problem,
+					Text:     fmt.Sprintf("apl cannot list the documents of %s (%s): %v", checkout.name, checkout.path, err),
+					Fix:      "Run apl ls in that directory to see the error, or remove it from [agent_plans] repositories.",
+				})
+				continue
+			}
+			findings = append(findings, plugin.Finding{Severity: plugin.Passed, Text: "apl lists the documents of " + checkout.name + "."})
+		}
+		return findings
+	}}}
+}

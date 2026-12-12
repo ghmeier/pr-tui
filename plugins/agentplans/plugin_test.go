@@ -378,6 +378,19 @@ func TestLoadNamesTheCheckoutWhoseListingFails(t *testing.T) {
 	}
 }
 
+func TestLoadShowsTheDocumentsOfCheckoutsThatWorkWhenAnotherCheckoutFails(t *testing.T) {
+	apl := installFakeApl(t, false)
+	working := apl.newCheckout(t, "storefront", doc{file: "plan/a.md", kind: "plan", title: "A plan", updated: "2026-11-12"})
+	broken := checkoutIn(t, t.TempDir(), "warehouse")
+	apl.listings[broken] = []byte("not json")
+
+	model := startedModel(t, working, broken)
+
+	if lineWith(model, "A plan") == "" {
+		t.Fatalf("the working checkout's plan should be shown:\n%s", strings.Join(screenLines(model), "\n"))
+	}
+}
+
 var gitLogArguments = []string{"git", "log", "--diff-filter=A", "--name-only", "--format=@%an%x00%ae%x00%H"}
 
 func TestLoadRunsAplListInEachCheckoutsDirectory(t *testing.T) {

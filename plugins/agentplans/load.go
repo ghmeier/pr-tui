@@ -45,17 +45,29 @@ type typeListing struct {
 
 // load runs on a background goroutine. apl acts on its working directory, so it is started in
 // each checkout.
+// A checkout that fails does not hide the others: the host cannot show rows together with an
+// error, so the board shows what loaded and the checks name the checkout that did not. Only when
+// every checkout fails is the failure returned.
 func (settings settings) load() ([]plugin.Row, error) {
+	results := make([]checkoutResult, len(settings.checkouts))
+	for index, checkout := range settings.checkouts {
+		results[index].rows, results[index].err = checkout.rows(settings.logins)
+	}
+
 	var rows []Row
-	for _, checkout := range settings.checkouts {
-		found, err := checkout.rows(settings.logins)
-		if errors.Is(err, exec.ErrNotFound) {
+	var failures []string
+	for index, result := range results {
+		if errors.Is(result.err, exec.ErrNotFound) {
 			return nil, errors.New("apl is not installed, so there are no plans to list")
 		}
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", checkout.name, err)
+		if result.err != nil {
+			failures = append(failures, fmt.Sprintf("%s: %v", settings.checkouts[index].name, result.err))
+			continue
 		}
-		rows = append(rows, found...)
+		rows = append(rows, result.rows...)
+	}
+	if len(failures) == len(results) {
+		return nil, errors.New(strings.Join(failures, "; "))
 	}
 	slices.SortFunc(rows, func(left, right Row) int {
 		return cmp.Or(
@@ -69,6 +81,12 @@ func (settings settings) load() ([]plugin.Row, error) {
 		loaded[index] = row
 	}
 	return loaded, nil
+}
+
+// checkoutResult is what loading one checkout produced.
+type checkoutResult struct {
+	rows []Row
+	err  error
 }
 
 // docs runs apl in the checkout and reads its listing, without opening any document.
@@ -166,10 +184,8 @@ func (checkout checkout) rows(resolver *loginResolver) ([]Row, error) {
 	if err != nil {
 		return nil, err
 	}
-	statuses, err := checkout.statusesByType()
-	if err != nil {
-		return nil, err
-	}
+	// Documents are still worth listing when the types cannot be read, only without statuses.
+	statuses, _ := checkout.statusesByType()
 	authors := checkout.authors()
 	logins := resolver.logins(filepath.Join(checkout.path, ".apl"), commitsByEmail(docs, authors))
 	rows := make([]Row, len(docs))
