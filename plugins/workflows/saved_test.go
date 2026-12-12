@@ -10,9 +10,10 @@ import (
 
 func TestRowsOfEachSectionKindSurviveBeingSavedAndRestored(t *testing.T) {
 	provider := newFakeProvider()
-	// The fixture takes its times from the clock, whose reading a saved time does not keep.
+	// The fixture takes its times from the clock, whose monotonic reading and local zone a saved
+	// time does not keep, so the expected time is in UTC without the reading.
 	queued := provider.queues[storefrontRepository][0]
-	queued.EnqueuedAt = queued.EnqueuedAt.Round(0)
+	queued.EnqueuedAt = queued.EnqueuedAt.Round(0).UTC()
 	boards := map[string]struct {
 		board plugin.Board
 		row   plugin.Row
