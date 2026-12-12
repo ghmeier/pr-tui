@@ -9,39 +9,31 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/ghmeier/pr-tui/internal/shell"
 	"github.com/ghmeier/pr-tui/plugins/pullrequests"
 )
 
-// Diff returns the diff with the head commit it belongs to. The head commit is read before and
-// after the diff, and the diff is fetched again once when a push landed in between, so that the
-// commit is not older than the diff it is returned with.
+// Diff returns the diff with the head commit that the pull request has when it is read. The two
+// are read at once, so a push that lands in between can leave the commit newer than the diff.
 func (github *provider) Diff(pr pullrequests.PullRequest) (string, string, error) {
-	before, err := headCommitOf(pr)
-	if err != nil {
-		return "", "", err
+	var group sync.WaitGroup
+	var diff, headCommit []byte
+	var diffErr, headCommitErr error
+	group.Go(func() { diff, diffErr = shell.Run("gh", "pr", "diff", pr.URL) })
+	group.Go(func() {
+		headCommit, headCommitErr = shell.Run("gh", "pr", "view", pr.URL, "--json", "headRefOid", "--jq", ".headRefOid")
+	})
+	group.Wait()
+	if diffErr != nil {
+		return "", "", diffErr
 	}
-	output, err := shell.Run("gh", "pr", "diff", pr.URL)
-	if err != nil {
-		return "", "", err
+	if headCommitErr != nil {
+		return "", "", headCommitErr
 	}
-	after, err := headCommitOf(pr)
-	if err != nil {
-		return "", "", err
-	}
-	if after != before {
-		if output, err = shell.Run("gh", "pr", "diff", pr.URL); err != nil {
-			return "", "", err
-		}
-	}
-	return string(output), after, nil
-}
-
-func headCommitOf(pr pullrequests.PullRequest) (string, error) {
-	output, err := shell.Run("gh", "pr", "view", pr.URL, "--json", "headRefOid", "--jq", ".headRefOid")
-	return strings.TrimSpace(string(output)), err
+	return string(diff), strings.TrimSpace(string(headCommit)), nil
 }
 
 // ChangedFiles lists the files the pull request touches that still exist on its branch.

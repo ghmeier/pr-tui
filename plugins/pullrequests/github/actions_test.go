@@ -39,31 +39,10 @@ func TestDiffReturnsTheTextOfGhPrDiffWithTheHeadCommitItWasTakenFrom(t *testing.
 	if err != nil || text != "diff --git a/x b/x\n" || headCommit != "abc123" {
 		t.Fatalf("text = %q, headCommit = %q, err = %v", text, headCommit, err)
 	}
-	view := []string{"gh", "pr", "view", pr.URL, "--json", "headRefOid", "--jq", ".headRefOid"}
-	stub.assertCommands(t, view, []string{"gh", "pr", "diff", pr.URL}, view)
-}
-
-func TestDiffFetchesTheDiffAgainWhenAPushLandedWhileItWasLoading(t *testing.T) {
-	pr := fixturePullRequest(storefront)
-	commits, diffs := []string{"old-commit", "new-commit"}, []string{"old diff", "new diff"}
-	stub := stubShellWith(t, func(arguments []string) ([]byte, error) {
-		var next *[]string = &diffs
-		if arguments[2] == "view" {
-			next = &commits
-		}
-		output := (*next)[0]
-		*next = (*next)[1:]
-		return []byte(output), nil
-	})
-
-	text, headCommit, err := providerFor(storefront).Diff(pr)
-
-	if err != nil || text != "new diff" || headCommit != "new-commit" {
-		t.Fatalf("text = %q, headCommit = %q, err = %v", text, headCommit, err)
-	}
-	if len(stub.commands) != 4 {
-		t.Fatalf("commands = %v, expected two reads of the head commit around two diffs", stub.commands)
-	}
+	stub.assertCommandsInAnyOrder(t,
+		[]string{"gh", "pr", "view", pr.URL, "--json", "headRefOid", "--jq", ".headRefOid"},
+		[]string{"gh", "pr", "diff", pr.URL},
+	)
 }
 
 func TestChangedFilesListsOnlyFilesThatStillExistOnTheBranch(t *testing.T) {
