@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/ghmeier/pr-tui/plugins/pullrequests"
 )
@@ -23,6 +24,11 @@ var repositoryPartPattern = regexp.MustCompile(`^[A-Za-z0-9_.-]+$`)
 type provider struct {
 	repositories []pullrequests.Repository
 	reviewTeam   string
+
+	// mutex guards openPullRequestCounts, which the board load writes and the timeline feed reads
+	// from another goroutine.
+	mutex                 sync.Mutex
+	openPullRequestCounts map[pullrequests.Repository]int
 }
 
 func parseRepository(text string) (pullrequests.Repository, bool) {

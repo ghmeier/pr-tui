@@ -1,6 +1,7 @@
 package github
 
 import (
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -40,7 +41,7 @@ func TestTimelineAsksForTheRepositoryUnderItsOwnOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	stub.assertCommands(t, []string{
-		"gh", "api", "graphql", "-f", "query=" + timelineQuery, "-f", "owner=" + partners.Owner, "-f", "name=" + partners.Name,
+		"gh", "api", "graphql", "-f", "query=" + timelineQuery, "-f", "owner=" + partners.Owner, "-f", "name=" + partners.Name, "-F", "pageSize=100",
 	})
 }
 
@@ -132,5 +133,64 @@ func TestTimelineReturnsTheFailureOfGh(t *testing.T) {
 
 	if err != errorFromGh {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+// boardResponseWithOpenPullRequests answers the board's query with the given number of open pull
+// requests in each repository.
+func boardResponseWithOpenPullRequests(repositories, count int) string {
+	nodes := strings.TrimSuffix(strings.Repeat(`{"number": 1},`, count), ",")
+	response := `{"data": {"viewer": {"login": "person"}`
+	for index := 0; index < repositories; index++ {
+		response += fmt.Sprintf(`, "repository%d": {"pullRequests": {"nodes": [%s]}}`, index, nodes)
+	}
+	return response + "}}"
+}
+
+func timelinePageSizeAfterLoading(t *testing.T, openPullRequests int) string {
+	t.Helper()
+	stub := stubShell(t, boardResponseWithOpenPullRequests(2, openPullRequests))
+	github := providerFor(storefront, partners)
+	if _, _, err := github.PullRequests(); err != nil {
+		t.Fatal(err)
+	}
+	stub.respond = func([]string) ([]byte, error) { return []byte(cannedTimeline), nil }
+	stub.commands = nil
+
+	if _, err := github.Timeline(partners); err != nil {
+		t.Fatal(err)
+	}
+
+	command := stub.commands[0]
+	return command[len(command)-1]
+}
+
+func TestTimelineAsksForTheOpenPullRequestCountPlusAMarginOnceTheBoardHasLoaded(t *testing.T) {
+	pageSize := timelinePageSizeAfterLoading(t, 25)
+
+	if expected := fmt.Sprintf("pageSize=%d", 25+openPullRequestCountMargin); pageSize != expected {
+		t.Fatalf("page size argument = %q, expected %q", pageSize, expected)
+	}
+}
+
+func TestTimelineAsksForAtLeastTheSmallestPageForARepositoryWithFewPullRequests(t *testing.T) {
+	pageSize := timelinePageSizeAfterLoading(t, 1)
+
+	if expected := fmt.Sprintf("pageSize=%d", smallestTimelinePage); pageSize != expected {
+		t.Fatalf("page size argument = %q, expected %q", pageSize, expected)
+	}
+}
+
+func TestTimelineAsksForAtMostTheLargestPageForARepositoryAtTheBoardLimit(t *testing.T) {
+	pageSize := timelinePageSizeAfterLoading(t, 100)
+
+	if expected := fmt.Sprintf("pageSize=%d", largestTimelinePage); pageSize != expected {
+		t.Fatalf("page size argument = %q, expected %q", pageSize, expected)
+	}
+}
+
+func TestTimelineQueryTakesItsPageSizeFromAVariable(t *testing.T) {
+	if !strings.Contains(timelineQuery, "first: $pageSize") {
+		t.Fatalf("the query does not page by the pageSize variable:\n%s", timelineQuery)
 	}
 }

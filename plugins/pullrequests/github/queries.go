@@ -16,6 +16,37 @@ import (
 // ones people are working on.
 const recentOpenPullRequests = `pullRequests(states: OPEN, first: 100, orderBy: {field: UPDATED_AT, direction: DESC})`
 
+// openPullRequestCountMargin leaves room for pull requests opened since the last board load, and
+// the bounds keep a page from being pointless to ask for or larger than GitHub allows.
+const (
+	openPullRequestCountMargin = 5
+	smallestTimelinePage       = 10
+	largestTimelinePage        = 100
+)
+
+// timelinePageSize is how many pull requests of a repository the timeline asks for. GitHub charges
+// for the items a page could hold, so a page sized to the repository's open pull requests costs far
+// less than the largest page. Before the board has loaded, the count is unknown and the largest
+// page is used.
+func (github *provider) timelinePageSize(source pullrequests.Repository) int {
+	github.mutex.Lock()
+	defer github.mutex.Unlock()
+	count, known := github.openPullRequestCounts[source]
+	if !known {
+		return largestTimelinePage
+	}
+	return min(max(count+openPullRequestCountMargin, smallestTimelinePage), largestTimelinePage)
+}
+
+func (github *provider) rememberOpenPullRequestCount(source pullrequests.Repository, count int) {
+	github.mutex.Lock()
+	defer github.mutex.Unlock()
+	if github.openPullRequestCounts == nil {
+		github.openPullRequestCounts = map[pullrequests.Repository]int{}
+	}
+	github.openPullRequestCounts[source] = count
+}
+
 const pullRequestFields = `
 fragment pullRequestFields on Repository {
   ` + recentOpenPullRequests + ` {
@@ -207,6 +238,7 @@ func (github *provider) PullRequests() (pullRequests []pullrequests.PullRequest,
 		if err := json.Unmarshal(response.Data[fmt.Sprintf("repository%d", index)], &repositoryNode); err != nil {
 			return nil, "", err
 		}
+		github.rememberOpenPullRequestCount(source, len(repositoryNode.PullRequests.Nodes))
 		for _, node := range repositoryNode.PullRequests.Nodes {
 			pullRequests = append(pullRequests, node.pullRequest(source))
 		}
