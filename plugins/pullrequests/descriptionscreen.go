@@ -294,12 +294,12 @@ func (screen *descriptionScreen) conversationTarget() (target CommentTarget, pre
 // selected entry or from the text kept from the last try.
 func (screen *descriptionScreen) comment() tea.Cmd {
 	target, prefill := screen.conversationTarget()
-	return screen.editComment(cmp.Or(screen.keptComments[target], prefill), func(text string) tea.Cmd {
+	return screen.editComment(cmp.Or(screen.keptComments[target].body, prefill), func(text string) tea.Cmd {
 		if text == "" || text == strings.TrimSpace(prefill) {
 			delete(screen.keptComments, target)
 			return screen.say("Comment discarded.")
 		}
-		return screen.askWhere(target, text, nil)
+		return screen.askWhere(target, text, screen.commitFor(target), nil)
 	})
 }
 

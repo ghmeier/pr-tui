@@ -11,8 +11,11 @@ import (
 // addedLineTarget is the comment target of the added line that pressToTheAddedLine moves to.
 var addedLineTarget = CommentTarget{Path: "first.py", Line: 2, Side: CommentSideNew}
 
+// draftAt is the draft of a comment written on the first pull request's diff when the provider
+// reports no commit of its own, so the diff is taken to be at the pull request's head commit.
 func draftAt(target CommentTarget, body string) DraftComment {
-	return DraftComment{Path: target.Path, Line: target.Line, Side: target.Side, WholeFile: target.WholeFile, Body: body}
+	commit := newFakeProvider().pullRequests[0].HeadCommit
+	return DraftComment{Path: target.Path, Line: target.Line, Side: target.Side, WholeFile: target.WholeFile, Body: body, Commit: commit}
 }
 
 // postedThreadRows are the presses that move from the diff's first line to the first posted

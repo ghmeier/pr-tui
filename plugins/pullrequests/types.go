@@ -244,6 +244,9 @@ type DraftComment struct {
 	// WholeFile is true for a comment on the file as a whole rather than on a line.
 	WholeFile bool
 	Body      string
+	// Commit is the head commit of the diff the comment was written against, or empty when that
+	// is not known.
+	Commit string
 }
 
 // Review is what a reviewer submits in one go.

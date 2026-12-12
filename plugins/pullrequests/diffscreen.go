@@ -35,6 +35,8 @@ type (
 		url    string
 		target CommentTarget
 		body   string
+		// commit is the head commit the comment was posted against.
+		commit string
 		err    error
 	}
 )
@@ -119,7 +121,7 @@ func (board *pullRequestBoard) loadComments(pr PullRequest, load int) tea.Cmd {
 func (board *pullRequestBoard) sendComment(selection plugin.Selection, pr PullRequest, target CommentTarget, body string) tea.Cmd {
 	return func() tea.Msg {
 		err := board.provider.PostComment(pr, target, body)
-		posted := commentPostedMessage{url: pr.URL, target: target, body: body, err: err}
+		posted := commentPostedMessage{url: pr.URL, target: target, body: body, commit: pr.HeadCommit, err: err}
 		if err != nil {
 			notice := "Failed: " + ui.FirstLine(err) + " · the comment began: " + ui.FirstLineOfText(body)
 			return withBoardEffect(selection, plugin.Effect{Notice: notice}, posted)
@@ -461,21 +463,22 @@ func (screen *diffScreen) cursorCommentTarget() (CommentTarget, bool) {
 // written.
 func (screen *diffScreen) comment() tea.Cmd {
 	target, isCodeLine := screen.cursorCommentTarget()
+	commit := screen.commitFor(target)
 	switch {
 	case !isCodeLine:
 		return screen.say("Move to a code line to comment on it.")
 	case target.ReplyTo != 0:
-		return screen.reply(target)
+		return screen.reply(target, commit)
 	}
-	return screen.writePendingComment(target)
+	return screen.writePendingComment(target, commit)
 }
 
-func (screen *diffScreen) writePendingComment(target CommentTarget) tea.Cmd {
+func (screen *diffScreen) writePendingComment(target CommentTarget, commit string) tea.Cmd {
 	url := screen.pullRequest.URL
 	existing, isPending := screen.board.reviews.draftFor(url, target)
 	opening := existing.Body
 	if !isPending {
-		opening = screen.keptComments[target]
+		opening = screen.keptComments[target].body
 	}
 	return screen.editComment(opening, func(text string) tea.Cmd {
 		switch {
@@ -486,39 +489,39 @@ func (screen *diffScreen) writePendingComment(target CommentTarget) tea.Cmd {
 			delete(screen.keptComments, target)
 			return screen.say("Comment discarded.")
 		case isPending:
-			screen.board.reviews.save(url, draftCommentFor(target, text))
+			screen.board.reviews.save(url, draftCommentFor(target, commit, text))
 			return screen.say("Pending comment updated.")
 		}
-		return screen.askWhereCommentGoes(target, text)
+		return screen.askWhereCommentGoes(target, commit, text)
 	})
 }
 
-func (screen *diffScreen) reply(target CommentTarget) tea.Cmd {
-	return screen.editComment(screen.keptComments[target], func(text string) tea.Cmd {
+func (screen *diffScreen) reply(target CommentTarget, commit string) tea.Cmd {
+	return screen.editComment(screen.keptComments[target].body, func(text string) tea.Cmd {
 		if text == "" {
 			delete(screen.keptComments, target)
 			return screen.say("Comment discarded.")
 		}
-		return screen.askWhereCommentGoes(target, text)
+		return screen.askWhereCommentGoes(target, commit, text)
 	})
 }
 
 // askWhereCommentGoes asks what to do with a comment that was just written. A reply cannot join
 // a review, so it is posted at once when no other plugin offers a place for it.
-func (screen *diffScreen) askWhereCommentGoes(target CommentTarget, body string) tea.Cmd {
-	var addToReview func(CommentTarget, string) string
+func (screen *diffScreen) askWhereCommentGoes(target CommentTarget, commit, body string) tea.Cmd {
+	var addToReview func(CommentTarget, string, string) string
 	if target.ReplyTo == 0 {
 		addToReview = screen.addToReview
 	}
-	return screen.askWhere(target, body, addToReview)
+	return screen.askWhere(target, body, commit, addToReview)
 }
 
-func draftCommentFor(target CommentTarget, body string) DraftComment {
-	return DraftComment{Path: target.Path, Line: target.Line, Side: target.Side, WholeFile: target.WholeFile, Body: body}
+func draftCommentFor(target CommentTarget, commit, body string) DraftComment {
+	return DraftComment{Path: target.Path, Line: target.Line, Side: target.Side, WholeFile: target.WholeFile, Body: body, Commit: commit}
 }
 
-func (screen *diffScreen) addToReview(target CommentTarget, body string) string {
-	pending := screen.board.reviews.save(screen.pullRequest.URL, draftCommentFor(target, body))
+func (screen *diffScreen) addToReview(target CommentTarget, commit, body string) string {
+	pending := screen.board.reviews.save(screen.pullRequest.URL, draftCommentFor(target, commit, body))
 	return fmt.Sprintf("Added to your review (%d pending) · a submits it", pending)
 }
 
