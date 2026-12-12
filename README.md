@@ -599,6 +599,15 @@ do not share it. A feed with no saved state, or a file that cannot be read, star
 baseline as before. A change of state on a board, such as CI turning red, is not caught up. Run
 with `--once`, `prs` neither reads nor writes the file.
 
+The pull request, agent plans, and workflow boards also keep their rows from the last session, so
+that `prs` shows them at once instead of "Loading…" and replaces them when the first load lands. The
+status line then reads "saved 09:15 · refreshing…" until that load finishes, with the date when the
+rows were saved on another day. A few columns keep their values the same way: the CI and line
+counts of a pull request, the last run of a workflow, and the plan and session of an agent plan.
+These are saved after each load that succeeds, in `boards-<twelve characters>.json` beside the feeds
+file, and nothing in them is reported as a change. A file that cannot be read is ignored. Run with
+`--once`, `prs` neither reads nor writes it.
+
 ## Extending
 
 A plugin is a Go package, compiled in, that registers boards and may add columns and keys to

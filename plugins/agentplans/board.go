@@ -2,6 +2,7 @@ package agentplans
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 
 	"github.com/ghmeier/pr-tui/internal/plugin"
@@ -29,6 +30,7 @@ func board(settings settings) plugin.Board {
 		Title:   "Agent plans",
 		RowNoun: "docs",
 		Load:    settings.load,
+		Restore: settings.restoreRows,
 		Actions: []plugin.Action{
 			{Key: "enter", Label: "view", Run: func(selection plugin.Selection) plugin.Effect {
 				return plugin.Effect{Screen: newDocumentScreen(settings, selection)}
@@ -76,6 +78,28 @@ func board(settings settings) plugin.Board {
 			},
 		},
 	}
+}
+
+// restoreRows decodes saved rows and points each at the checkout as it is configured now, because
+// the paths in a saved row are those of the last session. A row whose repository is no longer
+// configured is dropped.
+func (settings settings) restoreRows(saved []byte) ([]plugin.Row, error) {
+	restored, err := plugin.RestoreRows[Row](saved)
+	if err != nil {
+		return nil, err
+	}
+	rows := make([]plugin.Row, 0, len(restored))
+	for _, saved := range restored {
+		row := saved.(Row)
+		checkout, found := settings.checkoutNamed(row.Repository)
+		if !found {
+			continue
+		}
+		row.Checkout = checkout.path
+		row.Path = filepath.Join(checkout.path, ".apl", row.Doc.File)
+		rows = append(rows, row)
+	}
+	return rows, nil
 }
 
 // pullRequestSegments spells out the largest numbers and counts the others.

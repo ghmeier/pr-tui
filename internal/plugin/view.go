@@ -41,11 +41,8 @@ func (m *Model) statusLine(board *boardState) string {
 		return line
 	}
 	status := ui.DimStyle.Render("Loading…")
-	if !board.loadedAt.IsZero() {
-		freshness := "updated " + board.loadedAt.Format("15:04")
-		if board.loading {
-			freshness = "refreshing…"
-		}
+	if !board.loadedAt.IsZero() || !board.restoredAt.IsZero() {
+		freshness := m.freshnessOf(board)
 		status = ui.DimStyle.Render(fmt.Sprintf(
 			"%d of %d %s · %s · refreshes every %s",
 			len(board.visible), len(board.rows), board.spec.RowNoun, freshness, intervalText(m.delayOf(board)),
@@ -55,6 +52,31 @@ func (m *Model) statusLine(board *boardState) string {
 		return m.toolNotice + ui.DimStyle.Render(" · ") + status
 	}
 	return status
+}
+
+// freshnessOf says how current the rows of a board that has some are.
+func (m *Model) freshnessOf(board *boardState) string {
+	if board.loadedAt.IsZero() {
+		saved := "saved " + m.savedTimeText(board.restoredAt)
+		if board.loading {
+			return saved + " · refreshing…"
+		}
+		return saved
+	}
+	if board.loading {
+		return "refreshing…"
+	}
+	return "updated " + board.loadedAt.Format("15:04")
+}
+
+// savedTimeText is the time of day that rows were saved, with the date when it was not today.
+func (m *Model) savedTimeText(saved time.Time) string {
+	now := m.now()
+	saved = saved.In(now.Location())
+	if saved.YearDay() == now.YearDay() && saved.Year() == now.Year() {
+		return saved.Format("15:04")
+	}
+	return saved.Format("Jan 2 15:04")
 }
 
 // intervalText says a refresh interval in whole minutes where it can, as in "3 minutes". A

@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -38,7 +40,7 @@ func feedStatePath(directory string) string {
 }
 
 func feedStatePathFor(directory, configurationPath string) string {
-	return filepath.Join(directory, feedStateFileName(configurationPath))
+	return filepath.Join(directory, stateFileName("feeds", configurationPath))
 }
 
 func writeFeedState(t *testing.T, directory string, records map[string]feedRecord) {
@@ -418,5 +420,28 @@ func TestShutdownDoesNotWriteFeedStateThatIsAlreadyWritten(t *testing.T) {
 
 	if _, err := os.Stat(feedStatePath(directory)); !os.IsNotExist(err) {
 		t.Fatalf("stat error = %v, expected the file to stay missing", err)
+	}
+}
+
+func TestBurstOfChangesIsWrittenOnceAfterTheDelay(t *testing.T) {
+	previous := stateWriteDelay
+	stateWriteDelay = 50 * time.Millisecond
+	t.Cleanup(func() { stateWriteDelay = previous })
+	var writes atomic.Int32
+	writer := &stateWriter{write: func() { writes.Add(1) }}
+	var finished sync.WaitGroup
+	for range 5 {
+		command := writer.changed()
+		finished.Add(1)
+		go func() {
+			defer finished.Done()
+			command()
+		}()
+	}
+
+	finished.Wait()
+
+	if writes.Load() != 1 {
+		t.Fatalf("writes = %d, expected the burst to be written once", writes.Load())
 	}
 }

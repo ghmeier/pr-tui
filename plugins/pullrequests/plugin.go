@@ -95,6 +95,7 @@ func (pullRequests *pullRequestsPlugin) Setup(host *plugin.Host) error {
 		RowNoun: "open pull requests",
 		Load:    board.load,
 		Reload:  board.reload,
+		Restore: board.restoreRows,
 		Section: board.section(),
 		Changes: pullRequestChanges,
 		Columns: board.columns(),
@@ -136,6 +137,22 @@ func (board *pullRequestBoard) newRow(pr PullRequest, viewer string, teamMembers
 	}
 	row.AgentsMayChange = board.settings.agentsMayChange(row)
 	return row
+}
+
+// restoreRows decodes saved rows and builds each again from the current settings, because the
+// checkout and whether agents may change the pull request come from the configuration, which may
+// have changed since the rows were saved.
+func (board *pullRequestBoard) restoreRows(saved []byte) ([]plugin.Row, error) {
+	restored, err := plugin.RestoreRows[Row](saved)
+	if err != nil {
+		return nil, err
+	}
+	rows := make([]plugin.Row, len(restored))
+	for index, row := range restored {
+		previous := row.(Row)
+		rows[index] = board.newRow(previous.PullRequest, previous.Viewer, previous.TeamMembers)
+	}
+	return rows, nil
 }
 
 func (board *pullRequestBoard) load() ([]plugin.Row, error) {

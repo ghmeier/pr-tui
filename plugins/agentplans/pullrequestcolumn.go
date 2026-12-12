@@ -19,6 +19,7 @@ func (settings settings) pullRequestColumn() plugin.Column {
 	return plugin.Column{
 		Header:   "Plan",
 		MaxWidth: 30,
+		Restore:  plugin.RestoreValues[linkedDocs],
 		Cell: func(_ plugin.Row, data any) []ui.Segment {
 			docs, loaded := data.(linkedDocs)
 			if !loaded || len(docs) == 0 {

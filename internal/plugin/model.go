@@ -129,6 +129,9 @@ type Model struct {
 	// feedFile is where the feeds' records are saved. It is nil unless rememberFeeds switched it on
 	// and there is a state directory.
 	feedFile *feedStateFile
+	// boardsFile is where the rows of the boards that can restore them are saved. It is nil unless
+	// rememberBoards switched it on and there is a state directory.
+	boardsFile *savedBoardsFile
 	// now is the clock that decides how old a board's data is. Tests replace it.
 	now      func() time.Time
 	width    int
@@ -160,21 +163,24 @@ type Model struct {
 }
 
 // Model builds the interactive program for the boards the plugins registered. It neither reads
-// nor writes the state that feeds keep between runs, which only InteractiveModel switches on, so
-// that printing once and driving a model from a test leave the state directory alone.
+// nor writes the state that feeds and boards keep between runs, which only InteractiveModel
+// switches on, so that printing once and driving a model from a test leave the state directory
+// alone.
 func (host *Host) Model() *Model {
 	model := &Model{refreshInterval: host.file.RefreshInterval, now: time.Now, width: 120, height: 30, textCommand: host.file.Editor.TextCommand, events: host.events, tools: newToolHub(host), shutdowns: host.shutdowns}
 	for index, spec := range host.boards {
 		next := &boardState{
-			spec:        spec,
-			owner:       host.boardOwners[index],
-			index:       index,
-			data:        make([]map[string]any, len(spec.Columns)),
-			dataOrigins: make([]map[string]fetchOrigin, len(spec.Columns)),
+			spec:           spec,
+			owner:          host.boardOwners[index],
+			index:          index,
+			data:           make([]map[string]any, len(spec.Columns)),
+			dataOrigins:    make([]map[string]fetchOrigin, len(spec.Columns)),
+			restoredValues: make([]map[string]bool, len(spec.Columns)),
 		}
 		for column := range next.data {
 			next.data[column] = map[string]any{}
 			next.dataOrigins[column] = map[string]fetchOrigin{}
+			next.restoredValues[column] = map[string]bool{}
 		}
 		for _, facet := range spec.Facets {
 			next.facets = append(next.facets, newFacetState(facet))
@@ -197,6 +203,7 @@ func (host *Host) InteractiveModel() (*Model, error) {
 	}
 	model := host.Model()
 	model.rememberFeeds(host.path)
+	model.rememberBoards(host.path)
 	return model, nil
 }
 
@@ -448,11 +455,10 @@ func (m *Model) finishLoad(index int, rows []Row, generation int) []tea.Cmd {
 	for _, row := range rows {
 		keys[row.Key()] = true
 	}
-	for column, values := range board.data {
+	for _, values := range board.data {
 		for key := range values {
 			if !keys[key] {
-				delete(values, key)
-				delete(board.dataOrigins[column], key)
+				board.forgetData(key)
 			}
 		}
 	}
@@ -570,7 +576,7 @@ func (m *Model) update(message tea.Msg) tea.Cmd {
 		events := board.storeColumnValues(message, m.now())
 		board.arrange()
 		board.applyFilters()
-		return m.deliver(events)
+		return tea.Batch(m.deliver(events), m.save(message.board))
 	case commandFinishedMessage:
 		return tea.Batch(m.finishCommand(message), m.updateEveryScreen(CommandFinished{Err: message.err, Offered: message.offered}))
 	case refreshTickMessage:
@@ -673,10 +679,12 @@ func (m *Model) applyLoaded(message loadedMessage) []tea.Cmd {
 		return nil
 	}
 	commands := m.finishLoad(message.board, message.rows, message.generation)
+	board.loadedWhole = message.err == nil
 	if message.err != nil {
 		board.notice = "Refresh failed: " + ui.FirstLine(message.err)
+		return commands
 	}
-	return commands
+	return append(commands, m.save(message.board))
 }
 
 func (m *Model) updateTopScreen(message tea.Msg) tea.Cmd {

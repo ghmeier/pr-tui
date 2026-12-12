@@ -15,18 +15,34 @@ import (
 	"github.com/ghmeier/pr-tui/internal/config"
 )
 
-// stateDirectory is where the host keeps what feeds remember between runs. Tests replace it.
+// stateDirectory is where the host keeps what feeds and boards remember between runs. Tests
+// replace it.
 var stateDirectory = config.StateDirectory
 
-// feedStateFileName names the state file of a configuration file. Each configuration has its own, so
-// that two configurations with feeds of the same name do not read or overwrite each other's records.
-func feedStateFileName(configurationPath string) string {
+// stateWriteDelay is how long a write waits after a change, so that a burst of changes, such as
+// the values of many column fetches arriving one after another, is written once. Tests replace it.
+var stateWriteDelay = 2 * time.Second
+
+// stateFileName names the state file of a kind in a configuration file. Each configuration has its
+// own, so that two configurations with feeds or boards of the same name do not read or overwrite
+// each other's records.
+func stateFileName(kind, configurationPath string) string {
 	absolute, err := filepath.Abs(configurationPath)
 	if err != nil {
 		absolute = configurationPath
 	}
 	digest := sha256.Sum256([]byte(absolute))
-	return "feeds-" + hex.EncodeToString(digest[:])[:12] + ".json"
+	return kind + "-" + hex.EncodeToString(digest[:])[:12] + ".json"
+}
+
+// stateFilePath is where the state file of a kind in a configuration file lives. It fails when the
+// state directory is unknown.
+func stateFilePath(kind, configurationPath string) (string, error) {
+	directory, err := stateDirectory()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(directory, stateFileName(kind, configurationPath)), nil
 }
 
 // feedRecord is what is remembered of one feed: when its last successful poll started, and the
@@ -41,25 +57,63 @@ type feedStateDocument struct {
 	Feeds map[string]feedRecord `json:"feeds"`
 }
 
-// feedStateFile holds the records of every feed and writes them to disk. Writes run on background
-// goroutines, and each writes the latest records, so the order they run in does not matter.
+// stateWriter writes a state file from background goroutines. Writes run one at a time and each
+// writes the latest state, so the order the commands that start them run in does not matter and a
+// burst of changes is written by few of them.
+type stateWriter struct {
+	// write saves the latest state. It runs with writing held.
+	write   func()
+	writing sync.Mutex
+	mutex   sync.Mutex
+	// unwritten is true while the state holds something the file does not.
+	unwritten bool
+}
+
+// changed records that the state changed and returns a command that writes it after stateWriteDelay,
+// by when later changes have usually been recorded too, and the first command to wake finds nothing
+// left for the others. The state must be updated before it is called.
+func (writer *stateWriter) changed() tea.Cmd {
+	writer.mutex.Lock()
+	writer.unwritten = true
+	writer.mutex.Unlock()
+	return func() tea.Msg {
+		time.Sleep(stateWriteDelay)
+		writer.writeIfUnwritten()
+		return nil
+	}
+}
+
+// writeIfUnwritten writes the state unless the file already has it.
+func (writer *stateWriter) writeIfUnwritten() {
+	writer.writing.Lock()
+	defer writer.writing.Unlock()
+	writer.mutex.Lock()
+	unwritten := writer.unwritten
+	writer.unwritten = false
+	writer.mutex.Unlock()
+	if unwritten {
+		writer.write()
+	}
+}
+
+// feedStateFile holds the records of every feed and writes them to disk.
 type feedStateFile struct {
 	path    string
 	mutex   sync.Mutex
 	records map[string]feedRecord
-	// unwritten is true while the records hold something the file does not.
-	unwritten bool
+	writer  stateWriter
 }
 
 // openFeedStateFile finds the state file of the configuration file and reads the records in it. It returns nil when the
 // state directory is unknown, and a file without records when the file is missing or cannot be
 // understood, so a feed without a record starts as if it had never run.
 func openFeedStateFile(configurationPath string) *feedStateFile {
-	directory, err := stateDirectory()
+	path, err := stateFilePath("feeds", configurationPath)
 	if err != nil {
 		return nil
 	}
-	file := &feedStateFile{path: filepath.Join(directory, feedStateFileName(configurationPath)), records: map[string]feedRecord{}}
+	file := &feedStateFile{path: path, records: map[string]feedRecord{}}
+	file.writer.write = file.write
 	text, err := os.ReadFile(file.path)
 	if err != nil {
 		return file
@@ -83,7 +137,7 @@ func (m *Model) rememberFeeds(configurationPath string) {
 	}
 	// The program ends without waiting for a write that is still pending, so the last one is made
 	// here.
-	m.shutdowns = append(m.shutdowns, m.feedFile.writeIfUnwritten)
+	m.shutdowns = append(m.shutdowns, m.feedFile.writer.writeIfUnwritten)
 	for _, feed := range m.feeds {
 		record, found := m.feedFile.record(feed.spec.Name)
 		if !found {
@@ -117,28 +171,20 @@ func (file *feedStateFile) has(name string) bool {
 func (file *feedStateFile) remember(name string, record feedRecord) tea.Cmd {
 	file.mutex.Lock()
 	file.records[name] = record
-	file.unwritten = true
 	file.mutex.Unlock()
-	return func() tea.Msg {
-		file.writeIfUnwritten()
-		return nil
-	}
+	return file.writer.changed()
 }
 
-// writeIfUnwritten writes the records unless the file already has them.
-func (file *feedStateFile) writeIfUnwritten() {
+func (file *feedStateFile) write() {
 	file.mutex.Lock()
-	defer file.mutex.Unlock()
-	if !file.unwritten {
-		return
-	}
-	file.unwritten = false
-	_ = writeAtomically(file.path, feedStateDocument{Feeds: file.records})
+	records := maps.Clone(file.records)
+	file.mutex.Unlock()
+	_ = writeAtomically(file.path, feedStateDocument{Feeds: records})
 }
 
 // writeAtomically replaces the file in one step, so a program that stops half way through leaves
 // the old content and not a torn file.
-func writeAtomically(path string, document feedStateDocument) error {
+func writeAtomically(path string, document any) error {
 	text, err := json.Marshal(document)
 	if err != nil {
 		return err

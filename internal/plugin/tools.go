@@ -247,9 +247,13 @@ func (m *Model) boardIndexOf(name string) (int, bool) {
 }
 
 // toolRows lists every loaded row of the board, whether or not the filters show it, in the order
-// the board shows them.
+// the board shows them. A board that has not loaded in this run lists none, because rows restored
+// from the last run may no longer be what the source says, and an agent acts on what it reads.
 func (m *Model) toolRows(index int) []ToolRow {
 	board := m.boards[index]
+	if board.loadedAt.IsZero() {
+		return nil
+	}
 	rows := make([]ToolRow, len(board.rows))
 	for position, row := range board.rows {
 		cells := make(map[string]string, len(board.spec.Columns))

@@ -25,8 +25,9 @@ const sessionMark = "🤖"
 // a matcher for each row key the column applies to.
 func sessionColumn(provider Provider, within string, matchersFor func(rows []plugin.Row) map[string]matcher) plugin.Column {
 	return plugin.Column{
-		Header: columnHeader,
-		Within: within,
+		Header:  columnHeader,
+		Within:  within,
+		Restore: plugin.RestoreValues[matchedSessions],
 		Cell: func(_ plugin.Row, data any) []ui.Segment {
 			sessions, loaded := data.(matchedSessions)
 			if !loaded || len(sessions) == 0 {

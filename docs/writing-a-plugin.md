@@ -591,6 +591,16 @@ returns findings that suggest turning it on. A plugin with providers keeps them 
 goroutine that ran the program. Use it to stop work that runs beside the interface, such as a
 background loop. Functions run in the order they were registered, so each returns quickly.
 
+## Restoring rows
+
+A board that sets `Board.Restore` has its rows saved after each load that succeeds and shown at
+once the next time the interactive program starts, until the first load replaces them. Set it to
+`plugin.RestoreRows[Row]` with the board's row type, whose fields must encode and decode with
+`encoding/json`. A column opts in the same way with `Column.Restore` set to
+`plugin.RestoreValues[Value]`. Restored rows and values are never what `Changes` compares a
+first load or fetch with, so they report nothing. `plugins/tickets` does not opt in, because its
+rows come from a file that loads at once.
+
 ## Writing a provider for the pull request plugin
 
 A provider is a data source behind a plugin. The pull request plugin never talks to a forge
